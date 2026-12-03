@@ -11,6 +11,15 @@
 
 name: kinetune
 
+# Logs of every container: stdout/stderr -> Docker's json-file driver,
+# rotated (at most 3 files x 10 MB per container), never written to files
+# inside the containers.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 # Two isolated networks: the database is reachable only from "data"; the
 # frontend reaches only the backend through "web".
 networks:
@@ -55,11 +64,21 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+    # PostgreSQL gets time for a clean shutdown (checkpoint) before SIGKILL
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits: {cpus: "1.0", memory: 512M}
+        reservations: {memory: 128M}
+    logging: *default-logging
 
   migrate:
     build: ./db
     image: kinetune-db-tools:${APP_VERSION:-0.1.0}
-    restart: "no"                 # runs once and exits
+    # runs once and exits; a failed migration must stop the start-up (the
+    # backend waits for exit code 0), so it is never restarted automatically.
+    # No healthcheck: a one-shot container is judged by its exit code.
+    restart: "no"
     environment:
       DB_HOST: db
       DB_PORT: 5432
@@ -73,6 +92,10 @@ services:
       db:
         condition: service_healthy
     command: ["alembic", "upgrade", "head"]
+    deploy:
+      resources:
+        limits: {cpus: "0.5", memory: 256M}
+    logging: *default-logging
 
   backend:
     build: ./backend
@@ -94,6 +117,14 @@ services:
       migrate:
         condition: service_completed_successfully
     # healthcheck: defined in backend/Dockerfile (GET /health, checks the database)
+    # uvicorn stops accepting requests on SIGTERM and gets up to 10 s to
+    # finish open ones (--timeout-graceful-shutdown), before Docker's SIGKILL
+    stop_grace_period: 15s
+    deploy:
+      resources:
+        limits: {cpus: "1.0", memory: 512M}
+        reservations: {memory: 128M}
+    logging: *default-logging
 
   frontend:
     build: ./frontend
@@ -108,6 +139,12 @@ services:
       backend:
         condition: service_healthy
     # healthcheck: defined in frontend/Dockerfile
+    stop_grace_period: 10s
+    deploy:
+      resources:
+        limits: {cpus: "0.5", memory: 128M}
+        reservations: {memory: 32M}
+    logging: *default-logging
 
   # Exercise library import — NOT part of the default stack. Run it after
   # the migrations, from the repository root:
@@ -136,6 +173,11 @@ services:
       - ./db/library:/data:ro
     entrypoint: ["python", "library/import_library.py"]
     command: ["/data/kinetune_library.xlsx"]
+    deploy:
+      resources:
+        # openpyxl keeps the whole workbook in memory
+        limits: {cpus: "0.5", memory: 512M}
+    logging: *default-logging
 
   # Test/demo data — NOT part of the default stack. Load it AFTER the library
   # import (it references the imported exercises by name):
@@ -157,6 +199,11 @@ services:
     volumes:
       - ./db/seed:/seed:ro
     entrypoint: ["psql", "-v", "ON_ERROR_STOP=1", "--single-transaction", "-f", "/seed/test_data.sql"]
+    restart: "no"
+    deploy:
+      resources:
+        limits: {cpus: "0.5", memory: 256M}
+    logging: *default-logging
 
 volumes:
   pgdata:

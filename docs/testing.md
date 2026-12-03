@@ -20,8 +20,8 @@ Naming: backend `test_*.py` in `tests/unit` and `tests/integration`, test functi
 
 | Suite | Tests | Coverage (lines) |
 |---|---|---|
-| Backend without database | 38 passed, 3 skipped | **91 %** |
-| Backend with database (`TEST_DATABASE=1`) | 41 passed | **98 %** |
+| Backend without database | 39 passed, 3 skipped | **91 %** |
+| Backend with database (`TEST_DATABASE=1`) | 42 passed | **98 %** |
 | Frontend | 33 passed | **97.5 %** statements, 91 % branches |
 
 The frontend coverage run fails below 70 % (thresholds in `frontend/vite.config.ts`). The backend report is printed by `pytest-cov` (`--cov=app --cov-report=term-missing`).

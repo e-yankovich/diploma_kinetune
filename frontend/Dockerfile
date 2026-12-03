@@ -13,7 +13,11 @@ RUN npm run build
 
 FROM nginxinc/nginx-unprivileged:1.28.2-alpine AS runtime
 # backend address used by the /api proxy (envsubst at container start)
-ENV BACKEND_URL=http://backend:8000
+ENV BACKEND_URL=http://backend:8000 \
+    NGINX_ENTRYPOINT_QUIET_LOGS=1
+# (quiet: the start-up scripts of the base image print plain-text lines;
+#  the access log below is JSON)
+COPY nginx/nginx.conf /etc/nginx/nginx.conf
 COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html
 # the base image already runs as the non-root user "nginx" (uid 101)

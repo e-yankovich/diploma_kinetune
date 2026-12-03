@@ -17,7 +17,8 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 REQUEST_ID_HEADER = "X-Request-ID"
-_RESERVED = set(logging.makeLogRecord({}).__dict__) | {"message", "asctime"}
+# "color_message" is uvicorn's copy of the message with terminal colour codes
+_RESERVED = set(logging.makeLogRecord({}).__dict__) | {"message", "asctime", "color_message"}
 
 
 class JsonFormatter(logging.Formatter):
@@ -41,6 +42,12 @@ def configure_logging(level: str) -> None:
     root = logging.getLogger()
     root.handlers = [handler]
     root.setLevel(level.upper())
+    # uvicorn's own messages (start, shutdown, errors) go through the same
+    # JSON handler instead of uvicorn's plain-text handlers
+    for name in ("uvicorn", "uvicorn.error"):
+        uvicorn_logger = logging.getLogger(name)
+        uvicorn_logger.handlers = []
+        uvicorn_logger.propagate = True
     logging.getLogger("uvicorn.access").disabled = True
 
 

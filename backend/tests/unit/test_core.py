@@ -1,4 +1,5 @@
 """Unit tests of settings, JSON logging and error classes."""
+
 import json
 import logging
 
@@ -7,7 +8,7 @@ from pydantic import ValidationError
 
 from app.core.config import Settings
 from app.core.errors import AppError, NotFoundError
-from app.core.logging import JsonFormatter
+from app.core.logging import JsonFormatter, configure_logging
 
 
 class TestSettings:
@@ -51,6 +52,18 @@ class TestJsonFormatter:
             record.exc_info = sys.exc_info()
         entry = json.loads(JsonFormatter().format(record))
         assert "ValueError: boom" in entry["exception"]
+
+
+def test_uvicorn_messages_use_the_json_handler():
+    plain = logging.StreamHandler()
+    logging.getLogger("uvicorn.error").handlers = [plain]
+    logging.getLogger("uvicorn.error").propagate = False
+    configure_logging("INFO")
+    for name in ("uvicorn", "uvicorn.error"):
+        uvicorn_logger = logging.getLogger(name)
+        assert uvicorn_logger.handlers == [] and uvicorn_logger.propagate
+    assert isinstance(logging.getLogger().handlers[0].formatter, JsonFormatter)
+    assert logging.getLogger("uvicorn.access").disabled
 
 
 def test_error_classes_carry_status_and_code():

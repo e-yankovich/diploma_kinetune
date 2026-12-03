@@ -26,6 +26,6 @@ EXPOSE 8000
 HEALTHCHECK --interval=10s --timeout=3s --retries=5 \
     CMD ["python", "-c", "import os, urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ[\"UVICORN_PORT\"]}/health', timeout=2)"]
 # Exec form: uvicorn is PID 1 and receives SIGTERM directly from
-# "docker stop", so it finishes open requests and exits cleanly.
+# "docker stop", so it finishes open requests (at most 10 s) and exits cleanly.
 # --no-access-log: the uvicorn access log contains client IPs (NFR7)
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--no-access-log"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--no-access-log", "--timeout-graceful-shutdown", "10"]

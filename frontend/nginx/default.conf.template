@@ -2,7 +2,14 @@
 # Privacy (NFR7): the access log has no client IP address; the error log is
 # kept at "crit" because lower levels include the client address.
 
-log_format kinetune_noip '$time_iso8601 "$request" $status $body_bytes_sent $request_time rid=$kinetune_request_id';
+# One JSON object per request (escape=json quotes values safely); the field
+# names match the backend's request log, so both can be joined by request_id.
+log_format kinetune_json escape=json
+    '{"time":"$time_iso8601","level":"INFO","logger":"nginx.access",'
+    '"message":"request","request_id":"$kinetune_request_id",'
+    '"method":"$request_method","path":"$request_uri","status":$status,'
+    '"bytes":$body_bytes_sent,"duration_s":$request_time,'
+    '"upstream_s":"$upstream_response_time"}';
 
 # pass the client's X-Request-ID on, or create one
 map $http_x_request_id $kinetune_request_id {
@@ -16,7 +23,7 @@ server {
     root /usr/share/nginx/html;
     index index.html;
 
-    access_log /dev/stdout kinetune_noip;
+    access_log /dev/stdout kinetune_json;
     error_log /dev/stderr crit;
 
     # API: same origin for the browser, so no CORS is needed
