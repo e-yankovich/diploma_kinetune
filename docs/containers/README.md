@@ -32,7 +32,7 @@ flowchart LR
         be[backend<br/>FastAPI / uvicorn<br/>user api]
     end
     subgraph data[network: data]
-        db[(db<br/>postgres:18)]
+        db[(db<br/>postgres:18.7)]
         mig[migrate<br/>one-shot: alembic upgrade head]
         imp[import-library<br/>profile import]
         seed[seed-test<br/>profile test]
@@ -53,18 +53,22 @@ Start order (`depends_on`): `db` healthy → `migrate` completed successfully �
 
 | Service | Image (tag = `APP_VERSION`) | Dockerfile | Purpose | Base | Size | User |
 |---|---|---|---|---|---|---|
-| `frontend` | `kinetune-frontend:0.1.0` | `frontend/Dockerfile` | Serves the built SPA, proxies `/api` to the backend | build: `node:22.12-alpine` → runtime: `nginxinc/nginx-unprivileged:1.27-alpine` | ~76 MB | `nginx` (101) |
-| `backend` | `kinetune-backend:0.1.0` | `backend/Dockerfile` | REST API (FastAPI, uvicorn) | build: `python:3.12-slim` (venv) → runtime: `python:3.12-slim` | ~337 MB | `api` |
-| `migrate`, `import-library` | `kinetune-db-tools:0.1.0` | `db/Dockerfile` | Alembic migrations; library import script | `python:3.12-slim` | ~271 MB | `migrator` |
-| `db`, `seed-test` | `postgres:18` (official) | — | Database; test data loader (psql) | — | — | `postgres` |
+| `frontend` | `kinetune-frontend:0.1.0` | `frontend/Dockerfile` | Serves the built SPA, proxies `/api` to the backend | build: `node:22.12-alpine` → runtime: `nginxinc/nginx-unprivileged:1.28.2-alpine` | ~82 MB | `nginx` (101) |
+| `backend` | `kinetune-backend:0.1.0` | `backend/Dockerfile` | REST API (FastAPI, uvicorn) | build: `python:3.12.16-slim` (venv) → runtime: `python:3.12.16-slim` | ~320 MB | `api` |
+| `migrate`, `import-library` | `kinetune-db-tools:0.1.0` | `db/Dockerfile` | Alembic migrations; library import script | build: `python:3.12.16-slim` (venv) → runtime: `python:3.12.16-slim` | ~271 MB | `migrator` |
+| `db`, `seed-test` | `postgres:18.7` (official) | — | Database; test data loader (psql) | — | — | `postgres` |
 
 Build rules used in all Dockerfiles:
+- **Pinned base images:** every base image has an exact version (`python:3.12.16-slim`, `node:22.12-alpine`, `nginx-unprivileged:1.28.2-alpine`, `postgres:18.7`), so a rebuild gives the same result; no floating or `latest` tags.
 - **Layer order:** dependency files are copied and installed first, application code last, so code changes reuse the cached dependency layers.
-- **Multi-stage:** frontend (Node only in the build stage) and backend (pip/venv built in a separate stage); no compilers or dev tools in runtime images; pip runs with `PIP_NO_CACHE_DIR`, npm cache stays in the build stage.
+- **Multi-stage:** frontend (Node only in the build stage), backend and db-tools (the venv is built in a separate stage and copied into the runtime stage); no compilers or dev tools in runtime images; pip runs with `PIP_NO_CACHE_DIR` and is removed from the venv after the install; the npm cache stays in the build stage.
+- **No `COPY . .`:** each Dockerfile copies only the files it names (backend: `requirements.txt`, `app/`; frontend: `package*.json`, build config, `src/`; db: SQL files, `migrations/`, the import script, `checks/`).
 - **Non-root:** every image ends with `USER`.
 - **No secrets in images:** all settings come from environment variables at run time; `.env` is excluded by `.dockerignore`.
-- **`.dockerignore`** in `backend/`, `frontend/` and `db/` (caches, `node_modules`, build output, tests, the library workbook).
+- **`.dockerignore`** in `backend/`, `frontend/` and `db/` (`.git`, caches, `node_modules`, build output, tests, docs, the Dockerfile itself, the library workbook).
 - **Versioned tags:** images are tagged with `APP_VERSION` (default `0.1.0`), never `latest`.
+- **Signals and exit codes:** the main process is PID 1 and gets the stop signal directly, so `docker stop` ends it cleanly with exit code 0. Backend: exec-form `CMD` (no shell), uvicorn finishes open requests on SIGTERM; the port comes from `UVICORN_PORT`, which uvicorn reads itself. Frontend: the base image stops nginx with SIGQUIT (graceful). db: the wrapper `exec`s the official entrypoint, so PostgreSQL is PID 1.
+- **No default passwords:** the `db` service starts through `db/guard/check_passwords.sh`, which stops the container if any password still has the sample value `change_me...` from `.env.example`. The check runs before the cluster is initialised, so a database is never created with a sample password.
 - **Healthchecks:** backend `GET /health` (also checks the database), frontend HTTP check of nginx, db `pg_isready`.
 - **EXPOSE:** backend 8000, frontend 8080 (the unprivileged nginx does not bind ports below 1024).
 
@@ -86,7 +90,7 @@ All values are read from `.env` (template: `.env.example`). `.env` is git-ignore
 | `LOG_LEVEL` | backend | `DEBUG`, `INFO` (default), `WARNING`, `ERROR` |
 | `APP_VERSION` | all built images | Image tag (default `0.1.0`) |
 
-Variables set inside `docker-compose.yml` (not in `.env`): backend `DB_HOST=db`, `DB_PORT=5432`, `DB_NAME`, `DB_USER=kinetune_api`, `DB_PASSWORD`; frontend `BACKEND_URL=http://backend:8000`.
+Variables set inside `docker-compose.yml` (not in `.env`): backend `DB_HOST=db`, `DB_PORT=5432`, `DB_NAME`, `DB_USER=kinetune_api`, `DB_PASSWORD`; frontend `BACKEND_URL=http://backend:8000`. Set in the backend image: `UVICORN_PORT=8000` (port uvicorn listens on inside the container).
 
 ## Volumes and persistent data
 

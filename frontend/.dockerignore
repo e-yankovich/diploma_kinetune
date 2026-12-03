@@ -1,6 +1,11 @@
+# The Dockerfile copies only package*.json, the build config and src/;
+# everything else stays out of the build context.
+.git
 node_modules/
 dist/
 coverage/
 *.tsbuildinfo
-.env
 Dockerfile
+.dockerignore
+*.md
+.env

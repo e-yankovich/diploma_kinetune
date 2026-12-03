@@ -1,5 +1,13 @@
+# The Dockerfile copies only the files it names; this keeps the rest
+# (tests, seed data, init scripts, the workbook) out of the build context.
+.git
 tests/
+seed/
+init/
 **/__pycache__/
 *.pyc
+Dockerfile
+.dockerignore
+*.md
 .env
 library/*.xlsx

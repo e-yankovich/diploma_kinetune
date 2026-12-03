@@ -1,13 +1,23 @@
-# One-shot image that applies database migrations (alembic upgrade head)
-FROM python:3.12-slim
-
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
-
-WORKDIR /app
-
+# Database tools image: applies migrations (alembic upgrade head) and runs
+# the library import. Multi-stage: pip runs only in the build stage, the
+# runtime image gets the ready virtual environment and runs as non-root.
+# Base image pinned to an exact version (no floating tags).
+FROM python:3.12.16-slim AS build
+ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+WORKDIR /build
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# pip is removed from the venv afterwards: the runtime never installs packages
+RUN python -m venv /opt/venv \
+ && /opt/venv/bin/pip install -r requirements.txt \
+ && /opt/venv/bin/pip uninstall -y pip
+
+FROM python:3.12.16-slim AS runtime
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PATH="/opt/venv/bin:$PATH"
+WORKDIR /app
+COPY --from=build /opt/venv /opt/venv
+RUN useradd --system --no-create-home migrator
 
 COPY alembic.ini \
      01_schema.sql 02_triggers.sql 03_reference_data.sql \
@@ -18,8 +28,5 @@ COPY library/import_library.py ./library/
 # data quality checks, run by the import inside its transaction
 COPY checks ./checks
 
-# run without root privileges
-RUN useradd --system --no-create-home migrator
 USER migrator
-
 CMD ["alembic", "upgrade", "head"]

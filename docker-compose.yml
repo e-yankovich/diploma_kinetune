@@ -19,8 +19,12 @@ networks:
 
 services:
   db:
-    image: postgres:18
+    image: postgres:18.7          # exact version, never "latest"
     restart: unless-stopped
+    # refuses to start with the sample passwords from .env.example, then
+    # hands over to the official entrypoint (db/guard/check_passwords.sh)
+    entrypoint: ["bash", "/kinetune/check_passwords.sh"]
+    command: ["postgres"]
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
       # the cluster superuser: used only to bootstrap and for maintenance,
@@ -39,6 +43,7 @@ services:
       - pgdata:/var/lib/postgresql
       # login roles are created once, when the data volume is first initialised
       - ./db/init:/docker-entrypoint-initdb.d:ro
+      - ./db/guard:/kinetune:ro
     networks: [data]
     ports:
       # reachable only from this machine, not from the network
@@ -137,7 +142,7 @@ services:
   #   docker compose --profile test run --rm seed-test
   # Guarded: it refuses to run on a database that already has users.
   seed-test:
-    image: postgres:18
+    image: postgres:18.7
     profiles: ["test"]
     environment:
       PGHOST: db

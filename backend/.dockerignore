@@ -1,7 +1,17 @@
+# Only requirements.txt and app/ are copied into the image; everything
+# else stays out of the build context.
+.git
 .venv/
 **/__pycache__/
 *.pyc
 .pytest_cache/
 .coverage
 .ruff_cache/
+tests/
+scripts/
+requirements-dev.txt
+pyproject.toml
+Dockerfile
+.dockerignore
+*.md
 .env

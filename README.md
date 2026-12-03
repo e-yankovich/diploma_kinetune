@@ -62,6 +62,10 @@ docker compose exec db psql -U postgres -d kinetune -c '\dt kinetune.*'
 
 The database structure is **never created by hand**. 
 
+On **every** start, `db/guard/check_passwords.sh` runs before the PostgreSQL entrypoint
+and stops the container if any password in `.env` still has the sample value
+`change_me...` from `.env.example`.
+
 On the **first** `docker compose up` (empty data volume):
 
 1. The `db` container initialises PostgreSQL and, from `db/init/`, runs
@@ -137,6 +141,8 @@ db/
   init/                      run once on an empty volume (first start only)
     10_login_roles.sh        creates login roles with passwords from .env
     login_roles.psql         the role DDL it executes (passwords, never in Git)
+  guard/
+    check_passwords.sh       db entrypoint wrapper: refuses the sample passwords
   seed/
     test_data.sql            test/demo dataset on top of the imported library (seed-test service)
   library/
@@ -148,7 +154,7 @@ db/
     ddl_smoke_test.sql       valid flow + every constraint/trigger rejects bad data
     privileges_test.sql      each role can do exactly what it should, nothing more
     run_ddl_test.sh          runs the smoke test on a scratch database
-  Dockerfile, requirements.txt          image of the "migrate" service
+  Dockerfile, requirements.txt          image of the "migrate" and "import-library" services
 docs/
   api/                       API documentation and OpenAPI specification
   frontend/                  frontend architecture
