@@ -29,7 +29,7 @@ flowchart LR
         fe[frontend<br/>nginx-unprivileged<br/>static SPA + /api proxy]
     end
     subgraph both[ ]
-        be[backend<br/>FastAPI / uvicorn<br/>user api]
+        be[backend<br/>FastAPI / uvicorn<br/>user app]
     end
     subgraph data[network: data]
         db[(db<br/>postgres:18.7)]
@@ -53,24 +53,86 @@ Start order (`depends_on`): `db` healthy → `migrate` completed successfully �
 
 | Service | Image (tag = `APP_VERSION`) | Dockerfile | Purpose | Base | Size | User |
 |---|---|---|---|---|---|---|
+| — (build only) | `kinetune-python-base:0.1.0` | `docker/python-base/Dockerfile` | Project base image of `backend` and `db-tools`: pinned Python + OS, shared Python/pip settings, venv path, non-root user `app` | `python:3.12.16-alpine` | ~79 MB | (root; the final images switch to `app`) |
 | `frontend` | `kinetune-frontend:0.1.0` | `frontend/Dockerfile` | Serves the built SPA, proxies `/api` to the backend | build: `node:22.12-alpine` → runtime: `nginxinc/nginx-unprivileged:1.28.2-alpine` | ~82 MB | `nginx` (101) |
-| `backend` | `kinetune-backend:0.1.0` | `backend/Dockerfile` | REST API (FastAPI, uvicorn) | build: `python:3.12.16-slim` (venv) → runtime: `python:3.12.16-slim` | ~320 MB | `api` |
-| `migrate`, `import-library` | `kinetune-db-tools:0.1.0` | `db/Dockerfile` | Alembic migrations; library import script | build: `python:3.12.16-slim` (venv) → runtime: `python:3.12.16-slim` | ~271 MB | `migrator` |
+| `backend` | `kinetune-backend:0.1.0` | `backend/Dockerfile` | REST API (FastAPI, uvicorn) | build and runtime: `kinetune-python-base` | ~191 MB | `app` (10001) |
+| `migrate`, `import-library` | `kinetune-db-tools:0.1.0` | `db/Dockerfile` | Alembic migrations; library import script | build and runtime: `kinetune-python-base` | ~141 MB | `app` (10001) |
 | `db`, `seed-test` | `postgres:18.7` (official) | — | Database; test data loader (psql) | — | — | `postgres` |
 
+### Main optimizations per image
+
+| Image | Main optimizations |
+|---|---|
+| `kinetune-python-base` | Alpine instead of Debian slim (79 MB vs 205 MB); system pip removed; wheels only (`PIP_ONLY_BINARY=:all:`), so no compiler is ever installed; one non-root user for all Python images; shared layers for backend and db-tools |
+| `kinetune-backend` | Two stages: the venv is built in `build`, only the venv and `app/` go to `runtime`; pip removed from the venv; pip download cache in a BuildKit cache mount; only `requirements.txt` and `app/` copied (tests, scripts, dev requirements excluded); code in the last layer; exec-form `CMD` (no shell process) |
+| `kinetune-db-tools` | Same two-stage pattern as the backend; only the SQL files, `migrations/`, the import script and `checks/` copied; the workbook is mounted at run time, never baked into the image |
+| `kinetune-frontend` | Node only in the build stage, the runtime has only nginx and the static build (~200 KB of files); npm cache in a BuildKit cache mount; dependencies installed from `package-lock.json` (`npm ci`) in a layer cached until the lock file changes; own `nginx.conf` (2 workers, gzip, error log `crit`) |
+
+### Image size before and after optimization
+
+Measured with `docker image ls` (uncompressed size, linux/arm64).
+
+| Image | Initial (Nov 2026) | After pinning, multi-stage db-tools, pip removed (step 1) | After own Alpine base image (step 3) | Change |
+|---|---|---|---|---|
+| `kinetune-backend` | 337 MB (`python:3.12-slim`) | 320 MB | **191 MB** | −43 % |
+| `kinetune-db-tools` | 271 MB (`python:3.12-slim`, one stage) | 271 MB | **141 MB** | −48 % |
+| `kinetune-frontend` | 76 MB (nginx 1.27) | 82 MB (nginx 1.28: newer supported branch, +5 MB) | **82 MB** | +7 % |
+| Sum of the three images | 684 MB | 673 MB | **414 MB** | −39 % |
+
+### Base images and why they were chosen
+
+| Base | Used for | Why |
+|---|---|---|
+| `python:3.12.16-alpine` (via `kinetune-python-base`) | backend, db-tools | Smallest official Python image (79 MB against 205 MB for `slim`). Every dependency (`psycopg[binary]`, `uvloop`, `httptools`, SQLAlchemy, openpyxl, …) ships a ready musllinux wheel, so no compiler is needed (`PIP_ONLY_BINARY=:all:` enforces it). Checked: all 42 backend tests (with the database) pass inside this image. |
+| own `kinetune-python-base` | backend, db-tools | One place for the Python version, the OS, the Python/pip settings and the non-root user; both images share its layers on disk and in the registry, and a Python update is one line. |
+| `node:22.12-alpine` | frontend build stage | Node 22 LTS, small; used only to build, never shipped. |
+| `nginxinc/nginx-unprivileged:1.28.2-alpine` | frontend runtime | nginx stable branch, runs as a non-root user out of the box (port 8080), Alpine, ~80 MB. |
+| `postgres:18.7` (Debian) | db, seed-test | Official image; the Debian variant is the reference build of PostgreSQL (glibc collation and locale behaviour stay the same as on usual servers). |
+
+Not chosen: **`python:3.12-slim`** (the previous base: backend 320 MB, db-tools 271 MB, with the same dependencies); **distroless** Python images (they ship a different Python version than the one the code is tested with, and have no shell, which the healthchecks and the nginx start-up use; the size gain over Alpine is small); **`postgres:18-alpine`** (musl collations differ from glibc ones, a risk for text sorting with no real benefit for one database container).
+
 Build rules used in all Dockerfiles:
-- **Pinned base images:** every base image has an exact version (`python:3.12.16-slim`, `node:22.12-alpine`, `nginx-unprivileged:1.28.2-alpine`, `postgres:18.7`), so a rebuild gives the same result; no floating or `latest` tags.
-- **Layer order:** dependency files are copied and installed first, application code last, so code changes reuse the cached dependency layers.
-- **Multi-stage:** frontend (Node only in the build stage), backend and db-tools (the venv is built in a separate stage and copied into the runtime stage); no compilers or dev tools in runtime images; pip runs with `PIP_NO_CACHE_DIR` and is removed from the venv after the install; the npm cache stays in the build stage.
+- **Pinned base images:** every base image has an exact version (`python:3.12.16-alpine`, `node:22.12-alpine`, `nginx-unprivileged:1.28.2-alpine`, `postgres:18.7`), so a rebuild gives the same result; no floating or `latest` tags.
+- **Layer order:** dependency files are copied and installed first, application code last, so code changes reuse the cached dependency layers (see "Layer caching strategy").
+- **Multi-stage:** frontend (Node only in the build stage), backend and db-tools (the venv is built in a separate stage and copied into the runtime stage); no compilers or dev tools in any image; pip is removed from the base image and from the venvs; the pip and npm download caches live in BuildKit cache mounts, never in a layer.
+- **Labels:** every image has OCI labels (`org.opencontainers.image.title`, `.description`, `.version`) and `kinetune.project=kinetune` (used to find and clean up project images). The labels come last in each Dockerfile, so a new version does not invalidate any cached layer.
 - **No `COPY . .`:** each Dockerfile copies only the files it names (backend: `requirements.txt`, `app/`; frontend: `package*.json`, build config, `src/`; db: SQL files, `migrations/`, the import script, `checks/`).
-- **Non-root:** every image ends with `USER`.
+- **Non-root:** every image ends with `USER` (`app`, uid 10001, created once in the base image; `nginx`, uid 101). The application code is owned by root, so the running process cannot change it.
 - **No secrets in images:** all settings come from environment variables at run time; `.env` is excluded by `.dockerignore`.
-- **`.dockerignore`** in `backend/`, `frontend/` and `db/` (`.git`, caches, `node_modules`, build output, tests, docs, the Dockerfile itself, the library workbook).
+- **`.dockerignore`** in `docker/python-base/`, `backend/`, `frontend/` and `db/` (`.git`, caches, `node_modules`, build output, tests, docs, the Dockerfile itself, the library workbook).
 - **Versioned tags:** images are tagged with `APP_VERSION` (default `0.1.0`), never `latest`.
 - **Signals and exit codes:** the main process is PID 1 and gets the stop signal directly, so `docker stop` ends it cleanly with exit code 0. Backend: exec-form `CMD` (no shell), uvicorn finishes open requests on SIGTERM; the port comes from `UVICORN_PORT`, which uvicorn reads itself. Frontend: the base image stops nginx with SIGQUIT (graceful). db: the wrapper `exec`s the official entrypoint, so PostgreSQL is PID 1.
 - **No default passwords:** the `db` service starts through `db/guard/check_passwords.sh`, which stops the container if any password still has the sample value `change_me...` from `.env.example`. The check runs before the cluster is initialised, so a database is never created with a sample password.
 - **Healthchecks:** backend `GET /health` (also checks the database), frontend HTTP check of nginx, db `pg_isready`.
 - **EXPOSE:** backend 8000, frontend 8080 (the unprivileged nginx does not bind ports below 1024).
+
+## Layer caching strategy
+
+The builds use BuildKit (the default builder of Docker Compose v2). Each Dockerfile is ordered from the content that changes least to the content that changes most, so a change rebuilds only the layers after it:
+
+| Order | Layer | Changes when | Rebuilt then |
+|---|---|---|---|
+| 1 | Base image (`kinetune-python-base`, `node`, `nginx`) | the pinned version changes | everything |
+| 2 | Dependency list (`requirements.txt`, `package*.json`) | a dependency is added or updated | dependency install and all later layers |
+| 3 | Dependency install (`pip install`, `npm ci`) | — (follows layer 2) | — |
+| 4 | Static configuration (SQL files, nginx config) | rarely | the layers after it |
+| 5 | Application code (`app/`, `src/`, `migrations/`) | almost every commit | only this layer (and the SPA build) |
+| 6 | Labels (`APP_VERSION`) | each release | metadata only |
+
+On top of the layer cache:
+- **Cache mounts** (`RUN --mount=type=cache,target=/root/.cache/pip` and `target=/root/.npm`): when the dependency list changes, pip and npm take the packages from the local download cache instead of the network. The cache is not part of any image.
+- **Small build contexts:** `.dockerignore` keeps tests, caches, `node_modules` and docs out of the context, so changing them never invalidates a `COPY` layer.
+- **Shared base:** `backend` and `db-tools` start from the same `kinetune-python-base`; its layers are built once and shared.
+- **Build order:** Compose builds `python-base` first, because the other builds name it as the build context `python-base: service:python-base`. Building only one service (`docker compose build migrate`) builds the base too when it is missing. Without Compose: `docker build --build-context python-base=docker-image://kinetune-python-base:0.1.0 backend`.
+
+Measured on the development machine (Apple Silicon, base images already downloaded):
+
+| Build | Time | What happens |
+|---|---|---|
+| All images, empty build cache | 29 s | everything is built |
+| All images, nothing changed | 2.6 s | every layer from the cache |
+| Backend, only `app/` changed | 1.6 s | only `COPY app` is rebuilt; dependency layers `CACHED` |
+| Backend, `requirements.txt` changed | 12 s | `pip install` runs again, but 0 packages downloaded (44 taken from the cache mount) |
 
 ## Containers
 

@@ -12,8 +12,56 @@ The prototype slice covers one feature end to end — the **exercise library** (
 | **Backend** | `backend/` | FastAPI with layered architecture (routers → services → repositories behind a protocol), async SQLAlchemy 2.x ORM over the existing schema, Pydantic validation, settings only from environment variables, global error handling (one JSON error body, correct status codes 404/405/422/500/503), structured JSON logs without client IP addresses (uvicorn messages included), `/health`. Endpoints: `GET /api/v1/exercises`, `GET /api/v1/exercises/{id}`, `GET /api/v1/families`. Unit, API and repository tests: 42 tests, 98 % coverage ([`docs/testing.md`](docs/testing.md)). |
 | **API documentation** | [`docs/api/`](docs/api/README.md) | OpenAPI 3.1 generated from the code ([`schemas/openapi.json`](docs/api/schemas/openapi.json)), linted with Redocly CLI; Swagger UI at `/docs`. Getting started guide, step-by-step tutorial, reference with real request/response examples and status codes, data models, error taxonomy, architecture diagrams, documentation strategy, versioning, changelog, runnable examples. |
 | **Frontend** | `frontend/`, [`docs/frontend/architecture.md`](docs/frontend/architecture.md) | React 18 + TypeScript SPA built with Vite; 5 routes (`/exercises`, `/exercises/:id`, `/families`, `/about`, 404); pages / reusable components / hooks / centralised API client; global state (filters, notifications) with Context + useReducer; controlled filter form with validation, sortable table; error boundary, toasts, 401/403/404/500 handling, skeleton loading; responsive layout (phone/tablet/desktop, 44 px touch targets, WCAG AA contrast); ESLint + Prettier; Vitest + Testing Library tests: 33 tests, 97 % coverage. Docs: architecture and user-flow diagrams, approach, stack justification. |
-| **Containerization** | `backend/Dockerfile`, `frontend/Dockerfile`, `db/Dockerfile`, `docker-compose.yml`, [`docs/containers/`](docs/containers/README.md) | One Dockerfile per service, multi-stage builds, pinned base images, non-root users, `.dockerignore`, versioned image tags, healthchecks, graceful shutdown, resource limits, restart policies, JSON logs with rotation; Compose with start order db → migrate → backend → frontend, isolated networks, volume for the database, settings from `.env` (`.env.example`). Docs: images, variables, container diagram, resource requirements. |
+| **Containerization** | `backend/Dockerfile`, `frontend/Dockerfile`, `db/Dockerfile`, `docker-compose.yml`, [`docs/containers/`](docs/containers/README.md) | One Dockerfile per service, own Python base image (Alpine) shared by backend and db-tools, multi-stage builds, BuildKit cache mounts, pinned base images, OCI labels, non-root users, `.dockerignore`, versioned image tags, healthchecks, graceful shutdown, resource limits, restart policies, JSON logs with rotation; Compose with start order db → migrate → backend → frontend, isolated networks, volume for the database, settings from `.env` (`.env.example`). Docs: images (purpose, base and why, size, optimizations, sizes before/after), containers, variables, container diagram, layer caching strategy with build times, logging, resource requirements. Checklist with commands: [below](#containerization-requirement--where--how-to-check). |
 | **CI/CD** | — | Not implemented yet (planned: lint/format → build → tests → images → deploy). |
+
+### Containerization: requirement → where → how to check
+
+Commands run from the repository root with the stack started (`docker compose up -d --build`). Details: [`docs/containers/README.md`](docs/containers/README.md).
+
+| Requirement | Where it is implemented | How to check |
+|---|---|---|
+| **Minimum — images** | | |
+| Separate Dockerfile per service | `backend/Dockerfile`, `frontend/Dockerfile`, `db/Dockerfile` (migrate, import-library), `docker/python-base/Dockerfile` (base image); PostgreSQL: official image | `ls */Dockerfile docker/*/Dockerfile` |
+| Correct layer order | all Dockerfiles: base → dependency list → install → code → labels; [Layer caching strategy](docs/containers/README.md#layer-caching-strategy) | change a file in `backend/app/`, run `docker compose build --progress=plain backend`: the dependency layers are `CACHED`, only `COPY app` runs |
+| `.dockerignore` | `backend/`, `frontend/`, `db/`, `docker/python-base/` | `ls */.dockerignore docker/*/.dockerignore` |
+| Settings only from environment variables | `docker-compose.yml` (`${VAR}` from `.env`), `backend/app/core/config.py`, `frontend/nginx/default.conf.template` (`${BACKEND_URL}`) | `docker compose config --no-interpolate \| grep '\${'` lists the variables; no host, port or password is written in the code |
+| Volumes for persistent data | `docker-compose.yml`: named volume `pgdata` | `docker volume ls \| grep pgdata`; `docker compose down && docker compose up -d`: the data is still there |
+| `EXPOSE` | backend 8000, frontend 8080 | `docker inspect -f '{{.Config.ExposedPorts}}' kinetune-backend:0.1.0 kinetune-frontend:0.1.0` |
+| Reasonable image size (< 1 GB backend, < 500 MB frontend) | backend 191 MB, frontend 82 MB, db-tools 141 MB; [sizes before/after](docs/containers/README.md#image-size-before-and-after-optimization) | `docker image ls --filter label=kinetune.project=kinetune` |
+| Package manager cache removed | pip/npm caches only in BuildKit cache mounts; pip removed from the base image and the venvs | `docker run --rm --user root --entrypoint sh kinetune-backend:0.1.0 -c 'ls -A /root/.cache \| wc -l; python -m pip --version'` → `0`, `No module named pip` |
+| No compilers or dev tools | wheels only (`PIP_ONLY_BINARY=:all:` in the base image); Node only in the frontend build stage | `docker run --rm --entrypoint sh kinetune-backend:0.1.0 -c 'command -v gcc cc make \|\| echo "no compiler"'` |
+| Multi-stage build | backend, db-tools, frontend: stages `build` → `runtime` | `grep -n '^FROM' backend/Dockerfile db/Dockerfile frontend/Dockerfile` |
+| No secrets in images | settings at run time only; `.env` in every `.dockerignore`; `.env` git-ignored | `docker history --no-trunc kinetune-backend:0.1.0 \| grep -ciE 'password\|secret\|token'` → `0` |
+| Non-root user | `USER app` (uid 10001, from the base image), `USER 101` (nginx) | `docker compose exec backend id` → `uid=10001(app)` |
+| Versioned images, no `latest` | tag `APP_VERSION` (`.env`), pinned base images (`python:3.12.16-alpine`, `node:22.12-alpine`, `nginx-unprivileged:1.28.2-alpine`, `postgres:18.7`) | `docker compose images`; `grep -nE ':latest\b' docker-compose.yml */Dockerfile docker/*/Dockerfile` → nothing |
+| No default passwords | `db/guard/check_passwords.sh` (db entrypoint wrapper) | copy `.env` to `.env.try` with `API_PASSWORD=change_me_api`, run `docker compose -p kinetune_try --env-file .env.try up db` → `ERROR: API_PASSWORD still has the sample value`; then `docker compose -p kinetune_try down -v` |
+| **Minimum — Compose** | | |
+| `docker-compose.yml`, everything starts with `up` | `docker-compose.yml` (commented) | `docker compose up -d --build && docker compose ps` → db, backend, frontend `healthy`, migrate `exited (0)` |
+| Dependencies between services | `depends_on` with conditions: db `service_healthy` → migrate `service_completed_successfully` → backend `service_healthy` → frontend | start order in the output of `docker compose up -d` |
+| Isolated networks | networks `data` (db, migrate, backend, one-shot tools) and `web` (backend, frontend) | `docker compose exec frontend wget -q -T 2 -O /dev/null http://db:5432` → `bad address 'db:5432'` (the frontend cannot even resolve the database) |
+| Volumes for the database and uploaded files | `pgdata`; the application stores no uploaded files | `docker compose config --volumes` |
+| Environment variables through `.env`, `.env.example` | `.env.example` (sample values, refused by the db guard); `.env` git-ignored | `git check-ignore .env`; `cat .env.example` |
+| **Minimum — documentation** | | |
+| Launch instructions | this README ([Quick start](#quick-start)), [Launch](docs/containers/README.md#launch) | follow the commands on a clean clone |
+| Description of each image | [Images](docs/containers/README.md#images): purpose, base and why, size, optimizations | — |
+| List of environment variables | [Environment variables](docs/containers/README.md#environment-variables) | compare with `.env.example` |
+| Container architecture diagram | [Container architecture](docs/containers/README.md#container-architecture) (Mermaid) | renders on GitHub |
+| Resource requirements | [Resource requirements](docs/containers/README.md#resource-requirements) | `docker stats --no-stream` |
+| **Maximum (done so far)** | | |
+| Custom base image | `docker/python-base/Dockerfile` → `kinetune-python-base`, used by backend and db-tools | `docker image inspect -f '{{.Config.Labels}}' kinetune-python-base:0.1.0` |
+| Caching without rebuild when code is unchanged | layer order + BuildKit cache mounts | `docker compose build` twice: the second run takes ~3 s, all layers `CACHED` |
+| Alpine base images where possible | backend, db-tools (via the base image), frontend runtime and build; PostgreSQL stays on Debian (reason in the docs) | `docker run --rm --entrypoint cat kinetune-backend:0.1.0 /etc/alpine-release` |
+| Layer caching strategy documented | [Layer caching strategy](docs/containers/README.md#layer-caching-strategy) | — |
+| Healthcheck for each container | db, backend, frontend; one-shot containers are judged by their exit code | `docker compose ps` |
+| Resource limits | `deploy.resources` for every service | `docker stats --no-stream` (column `MEM USAGE / LIMIT`) |
+| Graceful shutdown with signal handling | exec-form `CMD`, PID 1 handles SIGTERM/SIGQUIT, `stop_grace_period` | `docker compose stop backend; docker compose logs backend \| tail -2` → `Application shutdown complete`; `docker inspect -f '{{.State.ExitCode}}' kinetune-backend-1` → `0` |
+| Automatic restart on failure | `restart: unless-stopped` (long-running), `"no"` (one-shot) | `docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' kinetune-backend-1` |
+| Structured (JSON) logs | backend `app/core/logging.py`; nginx `log_format kinetune_json`; rotation `x-logging` | `docker compose logs --no-log-prefix backend frontend \| jq -c .` |
+| **Restrictions** | | |
+| No `--privileged`, no `latest`, no fat container | one process per container, one service per image | `grep -nE 'privileged: *true\|:latest\b' docker-compose.yml */Dockerfile docker/*/Dockerfile` → nothing |
+| No `node_modules`, venv, `.git` in images; no `COPY . .` | `.dockerignore` + explicit `COPY` lists | `docker run --rm --entrypoint ls kinetune-backend:0.1.0 /app` → `app` only |
+| Logs to stdout/stderr, not files | all services; PostgreSQL text log on stderr | `docker compose logs <service>` |
 
 ## Quick start
 
@@ -125,6 +173,7 @@ The full privilege matrix and the checklist for new objects are in
 
 ```text
 docker-compose.yml           db, migrate, backend, frontend; import-library (profile "import"); seed-test (profile "test")
+docker/python-base/          Dockerfile of the project Python base image (backend, db-tools)
 backend/                     FastAPI app, tests, Dockerfile
 frontend/                    React SPA, tests, Dockerfile (nginx)
 .env.example                 template for secrets (.env is git-ignored)

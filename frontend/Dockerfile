@@ -1,11 +1,15 @@
+# syntax=docker/dockerfile:1
 # Kinetune frontend: build the SPA with Node, serve the static files with an
 # unprivileged nginx (no Node, no build tools in the runtime image).
 # Base images pinned to exact versions (no floating tags).
 FROM node:22.12-alpine AS build
 WORKDIR /app
-# dependencies first: this layer is cached until package*.json change
+# dependencies first: this layer is cached until package*.json change;
+# the npm download cache lives in a BuildKit cache mount (reused by the
+# next build, never in an image layer)
 COPY package.json package-lock.json ./
-RUN npm ci --no-audit --no-fund
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci --no-audit --no-fund
 # only the files the build needs (no "COPY . .")
 COPY index.html vite.config.ts tsconfig.json ./
 COPY src ./src
@@ -27,3 +31,10 @@ HEALTHCHECK --interval=10s --timeout=3s --retries=5 \
     CMD wget -q -O /dev/null http://127.0.0.1:8080/ || exit 1
 # The base image sets STOPSIGNAL SIGQUIT: nginx finishes open requests
 # before it exits (graceful shutdown).
+
+# labels last: a new version changes only this metadata, no cached layer above
+ARG APP_VERSION=0.1.0
+LABEL org.opencontainers.image.title="kinetune-frontend" \
+      org.opencontainers.image.description="Kinetune SPA served by nginx" \
+      org.opencontainers.image.version="${APP_VERSION}" \
+      kinetune.project="kinetune"

@@ -1,23 +1,24 @@
+# syntax=docker/dockerfile:1
 # Database tools image: applies migrations (alembic upgrade head) and runs
-# the library import. Multi-stage: pip runs only in the build stage, the
-# runtime image gets the ready virtual environment and runs as non-root.
-# Base image pinned to an exact version (no floating tags).
-FROM python:3.12.16-slim AS build
-ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+# the library import. Multi-stage on the project base image "python-base"
+# (docker/python-base/Dockerfile, given by Compose as a build context): pip
+# runs only in the build stage, the runtime stage gets the ready virtual
+# environment and runs as non-root.
+# Build without Compose:
+#   docker build --build-context python-base=docker-image://kinetune-python-base:0.1.0 db
+
+FROM python-base AS build
 WORKDIR /build
 COPY requirements.txt .
-# pip is removed from the venv afterwards: the runtime never installs packages
-RUN python -m venv /opt/venv \
- && /opt/venv/bin/pip install -r requirements.txt \
- && /opt/venv/bin/pip uninstall -y pip
+# pip download cache in a BuildKit cache mount (reused, never in a layer);
+# pip is removed from the venv afterwards
+RUN --mount=type=cache,target=/root/.cache/pip \
+    python -m venv /opt/venv \
+ && pip install -r requirements.txt \
+ && pip uninstall -y pip
 
-FROM python:3.12.16-slim AS runtime
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    PATH="/opt/venv/bin:$PATH"
-WORKDIR /app
+FROM python-base AS runtime
 COPY --from=build /opt/venv /opt/venv
-RUN useradd --system --no-create-home migrator
 
 COPY alembic.ini \
      01_schema.sql 02_triggers.sql 03_reference_data.sql \
@@ -28,5 +29,12 @@ COPY library/import_library.py ./library/
 # data quality checks, run by the import inside its transaction
 COPY checks ./checks
 
-USER migrator
+USER app
 CMD ["alembic", "upgrade", "head"]
+
+# labels last: a new version changes only this metadata, no cached layer above
+ARG APP_VERSION=0.1.0
+LABEL org.opencontainers.image.title="kinetune-db-tools" \
+      org.opencontainers.image.description="Kinetune database migrations and library import" \
+      org.opencontainers.image.version="${APP_VERSION}" \
+      kinetune.project="kinetune"

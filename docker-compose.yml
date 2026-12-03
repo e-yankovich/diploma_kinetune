@@ -26,7 +26,29 @@ networks:
   data:
   web:
 
+# Build of the db-tools image (used by "migrate" and "import-library"):
+# on top of the project base image, passed in as the context "python-base".
+x-db-tools-build: &db-tools-build
+  context: ./db
+  additional_contexts:
+    python-base: service:python-base
+  args:
+    APP_VERSION: ${APP_VERSION:-0.1.0}
+
 services:
+  # Project base image (Python 3.12 Alpine + shared settings + user "app").
+  # Never runs as a container: it is built first, because the backend and
+  # db-tools builds refer to it ("service:python-base"), and tagged so the
+  # final images share its layers.
+  python-base:
+    build:
+      context: ./docker/python-base
+      args:
+        APP_VERSION: ${APP_VERSION:-0.1.0}
+    image: kinetune-python-base:${APP_VERSION:-0.1.0}
+    scale: 0                      # build only, no container
+    network_mode: none            # so Compose creates no unused default network
+
   db:
     image: postgres:18.7          # exact version, never "latest"
     restart: unless-stopped
@@ -73,7 +95,7 @@ services:
     logging: *default-logging
 
   migrate:
-    build: ./db
+    build: *db-tools-build
     image: kinetune-db-tools:${APP_VERSION:-0.1.0}
     # runs once and exits; a failed migration must stop the start-up (the
     # backend waits for exit code 0), so it is never restarted automatically.
@@ -98,7 +120,12 @@ services:
     logging: *default-logging
 
   backend:
-    build: ./backend
+    build:
+      context: ./backend
+      additional_contexts:
+        python-base: service:python-base
+      args:
+        APP_VERSION: ${APP_VERSION:-0.1.0}
     image: kinetune-backend:${APP_VERSION:-0.1.0}
     restart: unless-stopped
     environment:
@@ -127,7 +154,10 @@ services:
     logging: *default-logging
 
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      args:
+        APP_VERSION: ${APP_VERSION:-0.1.0}
     image: kinetune-frontend:${APP_VERSION:-0.1.0}
     restart: unless-stopped
     environment:
@@ -153,7 +183,7 @@ services:
   #   docker compose --profile import run --rm import-library /data/kinetune_library.xlsx --update
   # One transaction: on any problem nothing is written (docs/database/library_import.md).
   import-library:
-    build: ./db
+    build: *db-tools-build
     image: kinetune-db-tools:${APP_VERSION:-0.1.0}
     profiles: ["import"]
     restart: "no"

@@ -1,0 +1,3 @@
+# The base image needs nothing from its folder except the Dockerfile.
+*
+!Dockerfile
