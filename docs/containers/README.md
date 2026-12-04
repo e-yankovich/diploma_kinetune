@@ -402,15 +402,15 @@ Design decisions:
 | `cadvisor` | Monitoring: CPU, memory, network, disk of every container | — | `/`, `/sys`, `/var/lib/docker`, Docker and containerd sockets (all ro) | — | image healthcheck (`/healthz`), every 30 s | 0.5 / 256 MB | `unless-stopped` | SIGTERM |
 | `fluent-bit` | Monitoring: central log collector (forward input from the Docker daemon) | `127.0.0.1:${FLUENT_PORT}` → 24224; 2020 (metrics) inside `monitoring` | `./monitoring/fluent-bit` (ro) | — | none (distroless); Prometheus target `fluent-bit`, alert `LogCollectorDown` | 0.5 / 128 MB | `unless-stopped` | SIGTERM, flushes, grace 10 s |
 
-| `db-tests` | Test only (`docker-compose.test.yml`): DDL smoke test, privileges, data-quality checks (`db/tests/run_all_tests.sh`) | — | `./db` (ro) | `PG*` (superuser), `READER_PASSWORD` | none (exit code) | — | `no` | exits by itself |
-| `backend-tests` | Test only: pytest with the database (`TEST_DATABASE=1`), coverage | — | — | `DB_*`, `TEST_DATABASE` | none (exit code) | — | `no` | exits by itself |
-| `frontend-tests` | Test only: Vitest with coverage, no network (`network_mode: none`) | — | — | — | none (exit code) | — | `no` | exits by itself |
-| `tests` | Test only: waits for the three suites; its exit code is the result | — | — | — | none (exit code) | — | `no` | exits by itself |
+| `db-tests` | Test only (`docker-compose.test.yml`): DDL smoke test, privileges, data-quality checks (`db/tests/run_all_tests.sh`) | — | `./db` (ro) | `PG*` (superuser), `READER_PASSWORD` | none (exit code) | 0.5 / 256 MB | `no` | exits by itself |
+| `backend-tests` | Test only: pytest with the database (`TEST_DATABASE=1`), coverage | — | — | `DB_*`, `TEST_DATABASE` | none (exit code) | 1.0 / 512 MB (measured peak ~90 MB) | `no` | exits by itself |
+| `frontend-tests` | Test only: Vitest with coverage, no network (`network_mode: none`) | — | — | — | none (exit code) | 2.0 / 1 GB (measured peak ~165 MB, 1.6 CPUs: parallel workers) | `no` | exits by itself |
+| `tests` | Test only: waits for the three suites; its exit code is the result | — | — | — | none (exit code) | 0.1 / 32 MB | `no` | exits by itself |
 
 `python-base` is a build-only service (`scale: 0`): Compose builds the base image from it, but never starts a container.
 
 Why these settings:
-- **Limits** are about 5–8 times the measured idle use (backend ~70 MB, db ~26–38 MB, frontend ~4 MB), so a leak or a runaway query cannot take the whole host; the reservations make sure the main services get memory first. Sum of the limits: default stack (db, migrate, backend, frontend) 3 CPUs / 1.4 GB; with import-library and seed-test 4 CPUs / 2.2 GB; monitoring adds 1.5 CPUs / 896 MB. CPU limits are upper bounds, not reservations, so their sum may exceed the cores of the host.
+- **Limits** are about 5–8 times the measured idle use (backend ~70 MB, db ~26–38 MB, frontend ~4 MB), so a leak or a runaway query cannot take the whole host; the reservations make sure the main services get memory first. Sum of the limits: default stack (db, migrate, backend, frontend) 3 CPUs / 1.4 GB; with import-library and seed-test 4 CPUs / 2.2 GB; monitoring adds 1.5 CPUs / 896 MB; the test services 3.6 CPUs / 1.8 GB (only during a test run). CPU limits are upper bounds, not reservations, so their sum may exceed the cores of the host.
 - **Restart policy:** long-running services restart automatically after a crash or a host reboot (`unless-stopped`); a manual `docker compose stop` is respected. One-shot containers never restart: a failed migration must stop the start-up, not repeat.
 - **Graceful shutdown:** each main process is PID 1 and handles its stop signal (see "Signals and exit codes"); `stop_grace_period` gives it time before Docker sends SIGKILL. Measured: `docker compose stop` of the whole stack takes < 1 s, all exit codes 0.
 - **nginx workers:** 2 (`frontend/nginx/nginx.conf`), matching the 0.5 CPU limit (the base image default `auto` would start one worker per host core).

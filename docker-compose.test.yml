@@ -51,6 +51,9 @@ services:
     volumes:
       - ./db:/db:ro
     entrypoint: ["bash", "/db/tests/run_all_tests.sh"]
+    deploy:
+      resources:
+        limits: {cpus: "0.5", memory: 256M}
 
   # backend: unit, API and repository tests (TEST_DATABASE=1) with coverage
   backend-tests:
@@ -73,6 +76,9 @@ services:
       seed-test:
         condition: service_completed_successfully
     command: ["pytest", "-q"]
+    deploy:
+      resources:
+        limits: {cpus: "1.0", memory: 512M}
 
   # frontend: Vitest unit, component and integration tests with coverage
   frontend-tests:
@@ -82,6 +88,10 @@ services:
     image: kinetune-frontend-test:${APP_VERSION:-0.1.0}
     profiles: ["test"]
     network_mode: none
+    # Vitest runs the test files in parallel workers with jsdom
+    deploy:
+      resources:
+        limits: {cpus: "2.0", memory: 1G}
 
   # waits for every suite; "run --rm tests" fails if any of them failed
   tests:
@@ -96,3 +106,6 @@ services:
       frontend-tests:
         condition: service_completed_successfully
     entrypoint: ["echo", "all test suites passed"]
+    deploy:
+      resources:
+        limits: {cpus: "0.1", memory: 32M}

@@ -56,7 +56,7 @@ Commands run from the repository root with the stack started (`docker compose up
 | Layer caching strategy documented | [Layer caching strategy](docs/containers/README.md#layer-caching-strategy) | — |
 | **Maximum — production-ready features** | | |
 | Healthcheck for each container | db, backend, frontend, prometheus, cadvisor (every 1 s while starting, then every 5–30 s); one-shot and test containers are judged by their exit code; fluent-bit (distroless, no shell) is checked by its Prometheus target and the alert `LogCollectorDown` | `docker compose ps` |
-| Resource limits | `deploy.resources` for every service | `docker stats --no-stream` (column `MEM USAGE / LIMIT`) |
+| Resource limits | `deploy.resources` for every service, including monitoring and test services | `docker stats --no-stream` (column `MEM USAGE / LIMIT`) |
 | Graceful shutdown with signal handling | exec-form `CMD`, PID 1 handles SIGTERM/SIGQUIT, `stop_grace_period` | `docker compose stop backend; docker compose logs backend \| tail -2` → `Application shutdown complete`; `docker inspect -f '{{.State.ExitCode}}' kinetune-backend-1` → `0` |
 | Automatic restart on failure | `restart: unless-stopped` (long-running), `"no"` (one-shot) | `docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' kinetune-backend-1` |
 | Structured (JSON) logs | backend `app/core/logging.py`; nginx `log_format kinetune_json`; rotation `x-logging` | `docker compose logs --no-log-prefix backend frontend \| jq -c .` |
