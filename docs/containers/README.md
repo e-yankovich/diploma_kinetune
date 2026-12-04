@@ -196,6 +196,7 @@ flowchart LR
 scripts/docker-build.sh                      # build + sizes
 scripts/docker-build.sh --scan --cold-start  # + vulnerability scan + start-up metrics
 scripts/docker-build.sh --prune              # + remove old Kinetune images (asks first)
+scripts/docker-build.sh --no-build --scan    # scan images built elsewhere (CI builds them with buildx bake)
 scripts/docker-build.sh --help               # all options
 ```
 
@@ -203,6 +204,7 @@ scripts/docker-build.sh --help               # all options
 - **Clean-up of old images:** `--prune` lists every Kinetune image whose tag is not the current `APP_VERSION` (labelled images and older unlabelled ones whose name starts with `kinetune`), asks, then removes them; images still used by a container are kept. Dangling layers of earlier builds are removed by label. `--prune-cache` also removes build cache older than 7 days (this affects the build cache of all projects on the machine).
 - **Isolation:** the cold-start check runs in its own Compose project (`kinetune_coldstart`, ports 55432/58000/58080) and removes it, volume included, when the script ends — also after an error. The main project is never touched.
 - **Exit codes:** the script stops with a non-zero code on any failed step (`set -euo pipefail`), so CI can use it as is.
+- **In CI** (`.github/workflows/ci.yml`, job `images`): the images are built with `docker buildx bake` from the same `docker-compose.yml`, with the layer cache stored in GitHub Actions; then `scripts/docker-build.sh --no-build --scan` reports the sizes and runs the Trivy scan on exactly these images, and on `main` and version tags they are pushed to GHCR (`ghcr.io/e-yankovich/kinetune-*`, tags `sha-<commit>` or the version).
 
 ## Vulnerability scanning
 

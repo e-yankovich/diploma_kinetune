@@ -6,6 +6,8 @@
 #
 # Options:
 #   --no-cache          build without the layer cache (measures a cold build)
+#   --no-build          use the images that already exist with tag APP_VERSION
+#                       (CI builds them with buildx bake and its layer cache)
 #   --scan              scan the images for known vulnerabilities (Trivy);
 #                       fails on HIGH/CRITICAL issues that have a fix, except
 #                       the accepted ones in docker/trivyignore.yaml
@@ -37,7 +39,7 @@ COLD_WEB_PORT="${COLD_WEB_PORT:-58080}"
 LOAD_REQUESTS="${LOAD_REQUESTS:-1000}"       # requests of the load sample
 LOAD_PARALLEL="${LOAD_PARALLEL:-10}"
 
-NO_CACHE="" SCAN=0 COLD=0 PRUNE=0 PRUNE_CACHE=0 YES=0 ENV_FILE=".env"
+NO_CACHE="" NO_BUILD=0 SCAN=0 COLD=0 PRUNE=0 PRUNE_CACHE=0 YES=0 ENV_FILE=".env"
 
 # prints the comment block at the top of this file
 usage() { awk 'NR > 1 && !/^#/ { exit } NR > 1 { sub(/^# ?/, ""); print }' "$0"; }
@@ -45,6 +47,7 @@ usage() { awk 'NR > 1 && !/^#/ { exit } NR > 1 { sub(/^# ?/, ""); print }' "$0";
 while [ $# -gt 0 ]; do
     case "$1" in
         --no-cache)    NO_CACHE="--no-cache" ;;
+        --no-build)    NO_BUILD=1 ;;
         --scan)        SCAN=1 ;;
         --cold-start)  COLD=1 ;;
         --prune)       PRUNE=1 ;;
@@ -98,11 +101,16 @@ cleanup() {
 trap cleanup EXIT
 
 # ---------------------------------------------------------------- 1. build
-section "Build (APP_VERSION=$APP_VERSION ${NO_CACHE:+, no cache})"
-start=$(now_ms)
-compose --profile import build $NO_CACHE
-build_ms=$(( $(now_ms) - start ))
-echo "build time: $(secs "$build_ms") s"
+if [ "$NO_BUILD" -eq 1 ]; then
+    section "Build skipped (--no-build): using the existing images with tag $APP_VERSION"
+    [ -n "$(project_images)" ] || { echo "no Kinetune images with tag $APP_VERSION" >&2; exit 1; }
+else
+    section "Build (APP_VERSION=$APP_VERSION ${NO_CACHE:+, no cache})"
+    start=$(now_ms)
+    compose --profile import build $NO_CACHE
+    build_ms=$(( $(now_ms) - start ))
+    echo "build time: $(secs "$build_ms") s"
+fi
 
 # ---------------------------------------------------------------- 2. sizes
 section "Images"
