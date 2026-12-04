@@ -192,6 +192,8 @@ Examples of successful and failed runs (logs of every stage, test and linter rep
 | [CI, commit c905881](https://github.com/e-yankovich/diploma_kinetune/actions/runs/47390570584) | failure | backend test coverage below 70 %: the job fails, the later stages are skipped, no image is published |
 | [CI, commit 5008ec4](https://github.com/e-yankovich/diploma_kinetune/actions/runs/47394563307) | failure | the SonarCloud quality gate fails (a vulnerability in new code): no image, the deployment is skipped |
 | [Deploy, manual with "simulate failure"](https://github.com/e-yankovich/diploma_kinetune/actions/runs/47404879183) | failure | the check of the new version fails, the last good version is started again and checked; the job fails so the problem is visible |
+| [Pull request #1](https://github.com/e-yankovich/diploma_kinetune/pull/1), [first run](https://github.com/e-yankovich/diploma_kinetune/actions/runs/47406243917) | failure | demo pull request with deliberate errors (never merged): ruff finds an unused import, shown on the changed line; the tests and all later jobs are skipped |
+| [Pull request #1, second run](https://github.com/e-yankovich/diploma_kinetune/actions/runs/47407143917) | failure | lint fixed, one test still wrong: the backend tests fail and the summary names the failed test; the required checks block the merge |
 
 ## Restrictions
 
