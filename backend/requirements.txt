@@ -9,3 +9,6 @@ asyncpg==0.32.0
 pydantic==2.10.4
 pydantic-settings==2.7.1
 prometheus-client==0.26.0
+# pinned: FastAPI depends on it without an upper bound, and 1.46.0 (4 Dec 2026)
+# changed get_logger(), which breaks every request (FastAPI's built-in telemetry)
+opentelemetry-api==1.45.2
