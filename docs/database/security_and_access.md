@@ -13,13 +13,13 @@ These are **PostgreSQL roles**: they decide what a database connection may do. T
 3. **Privileges belong to group roles.** Login roles carry no privileges of their own; they inherit them from NOLOGIN group roles. Changing what the backend may do is one `GRANT` to a group.
 4. **Write access is never automatic.** New tables are readable by `app_read` through default privileges, but every write privilege is granted explicitly in the migration that creates the table.
 5. **Business rules hold for everyone.** Trigger functions run with the owner's rights (`SECURITY DEFINER`) and a fixed `search_path`, so a rule cannot be bypassed by a role that cannot see the tables the rule reads.
-6. **Secrets stay out of Git.** Passwords of the login roles come from `.env` and are used once, when the cluster is created.
+6. **Secrets stay out of Git.** Passwords of the login roles come from `.env` (local, dev, test) or from Docker secrets in `secrets/` (prod, `*_FILE` variables), both git-ignored, and are used once, when the cluster is created.
 
 ---
 
 ## 2. Roles
 
-### 2.1 Login roles (created by `db/init/`, passwords from `.env`)
+### 2.1 Login roles (created by `db/init/`, passwords from `.env` or Docker secrets)
 
 | Login role | Group | Used by | Attributes |
 |---|---|---|---|

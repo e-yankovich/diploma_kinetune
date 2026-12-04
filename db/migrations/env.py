@@ -10,12 +10,26 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 
+def password() -> str:
+    """POSTGRES_PASSWORD, or the content of the file named by POSTGRES_PASSWORD_FILE
+    (a Docker secret in production)."""
+    path = os.environ.get("POSTGRES_PASSWORD_FILE")
+    if path:
+        with open(path, encoding="utf-8") as secret:
+            value = secret.read().rstrip("\r\n")
+    else:
+        value = os.environ.get("POSTGRES_PASSWORD", "")
+    if not value:
+        raise SystemExit("migrations: the password is empty (set POSTGRES_PASSWORD or POSTGRES_PASSWORD_FILE)")
+    return value
+
+
 def database_url() -> URL:
     # URL.create escapes special characters in the password correctly
     return URL.create(
         "postgresql+psycopg",
         username=os.environ["POSTGRES_USER"],
-        password=os.environ["POSTGRES_PASSWORD"],
+        password=password(),
         host=os.environ.get("DB_HOST", "localhost"),
         port=int(os.environ.get("DB_PORT", "5432")),
         database=os.environ["POSTGRES_DB"],

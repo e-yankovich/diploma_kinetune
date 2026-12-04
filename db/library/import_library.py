@@ -10,7 +10,8 @@ an existing library by exercise name and keeps the ids that plans refer to.
 
 Connection: DATABASE_URL (a libpq URL or "key=value" string). If it is not set,
 the standard PG* variables are used (PGHOST, PGPORT, PGDATABASE, PGUSER,
-PGPASSWORD). The role needs app_admin rights on the library tables (or owns them).
+PGPASSWORD or PGPASSWORD_FILE = a file with the password, e.g. a Docker
+secret). The role needs app_admin rights on the library tables (or owns them).
 
 Everything runs in ONE transaction: on any problem nothing is written and all
 problems are printed together (sheet, row, column, value). Sheet format,
@@ -826,6 +827,16 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as exc:                                  # noqa: BLE001 - any read error stops here
         print(f"ERROR   cannot open {args.file}: {exc}")
         return 2
+
+    # PGPASSWORD_FILE: the password as a file (a Docker secret in production);
+    # libpq itself reads only PGPASSWORD
+    password_file = os.environ.get("PGPASSWORD_FILE")
+    if password_file and not os.environ.get("PGPASSWORD"):
+        try:
+            os.environ["PGPASSWORD"] = Path(password_file).read_text(encoding="utf-8").rstrip("\r\n")
+        except OSError as exc:
+            print(f"ERROR   cannot read PGPASSWORD_FILE: {exc}")
+            return 2
 
     try:
         conn = psycopg.connect(os.environ.get("DATABASE_URL", ""))

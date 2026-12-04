@@ -220,6 +220,7 @@ One base file and one override file per environment. Compose merges the files in
 | Database data | volume `pgdata` | volume `pgdata` | tmpfs (empty on every run) | volume `pgdata` |
 | Host ports (127.0.0.1) | db, backend, frontend | + debugger 5678 | none | frontend only |
 | Network `data` | isolated | isolated | isolated | **internal**: no route to the internet or the host |
+| Passwords | `.env` | `.env` | `.env` | **Docker secrets** (`secrets/*.txt` → `/run/secrets/`) |
 | Logs | `LOG_LEVEL` from `.env` | `DEBUG` | `.env` | `INFO` |
 | Hardening | non-root | non-root | non-root | + read-only root file system, all capabilities dropped, `no-new-privileges` |
 
@@ -258,14 +259,53 @@ flowchart LR
     ft --> t
 ```
 
-The script prints the report of every suite, removes the project (also after a failure) and exits with 0 only if all suites passed — ready for the CI pipeline. Measured: about 14 s with the images in the cache (DDL smoke 88 PASS, privileges 81 PASS, data quality 0 errors / 7 intended warnings, backend 42 passed / 98 %, frontend 33 passed / 97.5 %).
+The script prints the report of every suite, removes the project (also after a failure) and exits with 0 only if all suites passed — ready for the CI pipeline. Measured: about 14 s with the images in the cache (DDL smoke 88 PASS, privileges 81 PASS, data quality 0 errors / 7 intended warnings, backend 45 passed / 99 %, frontend 33 passed / 97.5 %).
 
 ### Prod: ready images, network policy, hardening
 
 - **Images:** `build` is removed (`!reset`); the images come with an explicit version — `APP_VERSION` is required — from the local Docker or from a registry (`IMAGE_REGISTRY`, filled by the CI/CD pipeline). `python-base` and `seed-test` are disabled.
 - **Network policy:** the network `data` is `internal: true`: db, migrate and the database side of the backend have no route outside the Docker host (checked: `wget http://example.com` from the `data` network → `bad address`). The backend can still reach the internet through `web` (needed later for the LLM API). No database or backend port on the host; only the frontend port, for the TLS reverse proxy.
 - **Hardening:** backend, frontend, migrate and import-library run with a read-only root file system (`/tmp` and the rendered nginx config in tmpfs), `cap_drop: [ALL]` (checked: effective capabilities `0`) and `no-new-privileges`; db keeps the default capabilities (PostgreSQL switches to its user at start) but gets `no-new-privileges`.
-- **Secrets:** still read from `.env` (git-ignored, never in an image); file-based Docker secrets are planned.
+- **Secrets:** passwords are Docker secrets (files in `secrets/`), not environment variables — see "Secrets management".
+
+## Secrets management
+
+| Environment | Where the passwords are | How a service gets them |
+|---|---|---|
+| local, dev, test | `.env` (git-ignored) | environment variables (`POSTGRES_PASSWORD`, `API_PASSWORD`, …) |
+| prod | `secrets/*.txt` (git-ignored, directory `0700`), created by `scripts/generate-secrets.sh` | **Docker secrets**: each file is mounted read-only at `/run/secrets/<name>`; the service gets only the path in a `*_FILE` variable |
+
+Every component accepts both forms, as the official PostgreSQL image does: `NAME` or `NAME_FILE` (a file with the value).
+
+| Component | Variable | Reads the file in |
+|---|---|---|
+| `db` (PostgreSQL superuser) | `POSTGRES_PASSWORD_FILE` | official image |
+| `db` (login roles, first start) | `MIGRATOR_/API_/READER_/ADMIN_PASSWORD_FILE` | `db/init/10_login_roles.sh` |
+| `db` (start-up check) | all of the above | `db/guard/check_passwords.sh`: refuses an empty password or a `change_me…` value |
+| `migrate` | `POSTGRES_PASSWORD_FILE` | `db/migrations/env.py` |
+| `backend` | `DB_PASSWORD_FILE` | `backend/app/core/config.py` (unit tests in `tests/unit/test_core.py`) |
+| `import-library` | `PGPASSWORD_FILE` | `db/library/import_library.py` |
+
+Least privilege: a container sees only its own secrets — `backend` only `api_password`, `migrate` only `migrator_password`, `import-library` only `admin_password`; only `db` gets all five (it creates the login roles).
+
+Checked (4 Dec 2026, prod stack with an env file that contains **no** password):
+
+- all services healthy, migrations and library import run, API answers 200;
+- `docker inspect` shows only `*_FILE` paths, no password value;
+- a login over the network works with the secret and fails with the old `.env` password;
+- a secret file with `change_me…` or an empty file stops `db` before the database is created.
+
+```bash
+scripts/generate-secrets.sh             # new random passwords (32 characters, A–Z a–z 0–9)
+scripts/generate-secrets.sh --from-env  # same passwords as in .env (database already initialised)
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+```
+
+Notes:
+- The login-role passwords are set only when the database volume is initialised. For an existing database use `--from-env`, or change the passwords in PostgreSQL first (`ALTER ROLE … PASSWORD …`), then the files, then restart the services.
+- Compose without Swarm mounts the secret files as they are (a bind mount, not encrypted). The files are `0644` because the services run as other users in the containers (`app` 10001, `postgres` 999); the `0700` directory keeps other users of the host out.
+- Why not an external vault (HashiCorp Vault, a cloud secret manager): one server, one developer and five static database passwords do not justify another service to run and secure. Docker secrets keep the passwords out of the environment, `docker inspect`, the images and Git, which is the goal here. The `*_FILE` convention lets a vault agent write the same files later without code changes.
+- Inside the `db` container, connections to `localhost` are trusted by the default `pg_hba.conf` of the official image; from other containers every role needs its password (SCRAM-SHA-256).
 
 ## Containers
 
@@ -319,6 +359,8 @@ All values are read from `.env` (template: `.env.example`). `.env` is git-ignore
 | `API_PORT` | backend | Host port of the API (default 8000, bound to 127.0.0.1) |
 | `WEB_PORT` | frontend | Host port of the frontend (default 8080, bound to 127.0.0.1) |
 | `LOG_LEVEL` | backend | `DEBUG`, `INFO` (default), `WARNING`, `ERROR` (dev: always `DEBUG`, prod: always `INFO`) |
+| `POSTGRES_PASSWORD_FILE`, `MIGRATOR_PASSWORD_FILE`, `API_PASSWORD_FILE`, `READER_PASSWORD_FILE`, `ADMIN_PASSWORD_FILE` | db (prod) | Paths of the Docker secrets instead of the password variables (set in `docker-compose.prod.yml`) |
+| `DB_PASSWORD_FILE`, `PGPASSWORD_FILE` | backend, migrate (`POSTGRES_PASSWORD_FILE`), import-library (prod) | Path of the service's own secret |
 | `DEBUG_PORT` | backend (dev only) | Host port of the debugger (default 5678, bound to 127.0.0.1) |
 | `IMAGE_REGISTRY` | all images (prod only) | Registry prefix with a trailing slash, e.g. `ghcr.io/<owner>/`; empty = local images |
 | `APP_VERSION` | all built images | Image tag (default `0.1.0`) |
@@ -336,6 +378,7 @@ Variables set inside `docker-compose.yml` (not in `.env`): backend `DB_HOST=db`,
 | `./db/guard` (read-only) | db | Entrypoint wrapper that refuses sample passwords |
 | `./db/library` (read-only) | import-library | The library workbook |
 | `./db/seed` (read-only) | seed-test | Test data SQL |
+| `./secrets/*.txt` → `/run/secrets/` (read-only, prod) | db, migrate, backend, import-library | Docker secrets (passwords); each service gets only its own |
 | `kinetune-trivy-cache` (named volume) | Trivy (build script) | Vulnerability database cache of the image scan; safe to delete |
 
 The application stores no uploaded files.

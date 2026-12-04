@@ -151,6 +151,8 @@ activemq-data/
 
 # Environments
 .env
+# Docker secrets of the prod environment (scripts/generate-secrets.sh)
+/secrets/
 .envrc
 .venv
 env/

@@ -22,9 +22,38 @@ class TestSettings:
         assert "p%40ss%2Fword" in url.render_as_string(hide_password=False)
 
     def test_missing_database_settings_fail_fast(self, monkeypatch):
-        for name in ("DB_HOST", "DB_NAME", "DB_USER", "DB_PASSWORD"):
+        for name in ("DB_HOST", "DB_NAME", "DB_USER", "DB_PASSWORD", "DB_PASSWORD_FILE"):
             monkeypatch.delenv(name, raising=False)
         with pytest.raises(ValidationError):
+            Settings()
+
+    def set_connection(self, monkeypatch):
+        monkeypatch.setenv("DB_HOST", "db")
+        monkeypatch.setenv("DB_NAME", "kinetune")
+        monkeypatch.setenv("DB_USER", "kinetune_api")
+        monkeypatch.delenv("DB_PASSWORD", raising=False)
+        monkeypatch.delenv("DB_PASSWORD_FILE", raising=False)
+
+    def test_reads_the_password_from_a_secret_file(self, monkeypatch, tmp_path):
+        self.set_connection(monkeypatch)
+        secret = tmp_path / "api_password"
+        secret.write_text("s3cret/pw\n", encoding="utf-8")
+        monkeypatch.setenv("DB_PASSWORD_FILE", str(secret))
+        assert Settings().db_password == "s3cret/pw"
+
+    def test_empty_password_fails_fast(self, monkeypatch):
+        self.set_connection(monkeypatch)
+        monkeypatch.setenv("DB_PASSWORD", "")
+        with pytest.raises(ValidationError, match="password is empty"):
+            Settings()
+
+    def test_password_and_password_file_together_are_rejected(self, monkeypatch, tmp_path):
+        self.set_connection(monkeypatch)
+        secret = tmp_path / "api_password"
+        secret.write_text("a", encoding="utf-8")
+        monkeypatch.setenv("DB_PASSWORD", "b")
+        monkeypatch.setenv("DB_PASSWORD_FILE", str(secret))
+        with pytest.raises(ValidationError, match="not both"):
             Settings()
 
 

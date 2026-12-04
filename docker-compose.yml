@@ -60,17 +60,22 @@ services:
     # hands over to the official entrypoint (db/guard/check_passwords.sh)
     entrypoint: ["bash", "/kinetune/check_passwords.sh"]
     command: ["postgres"]
+    # Passwords: from .env here; docker-compose.prod.yml replaces them with
+    # Docker secrets (*_FILE). They are not required by Compose itself
+    # (":-" instead of ":?", the prod file has no password variables); every
+    # consumer refuses an empty password: db/guard/check_passwords.sh, the
+    # migrations (db/migrations/env.py) and the backend settings.
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
       # the cluster superuser: used only to bootstrap and for maintenance,
       # never by the application or by migrations
       POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
       # consumed once by db/init/10_login_roles.sh to create the login roles
-      MIGRATOR_PASSWORD: ${MIGRATOR_PASSWORD:?set MIGRATOR_PASSWORD in .env}
-      API_PASSWORD: ${API_PASSWORD:?set API_PASSWORD in .env}
-      READER_PASSWORD: ${READER_PASSWORD:?set READER_PASSWORD in .env}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env}
+      MIGRATOR_PASSWORD: ${MIGRATOR_PASSWORD:-}
+      API_PASSWORD: ${API_PASSWORD:-}
+      READER_PASSWORD: ${READER_PASSWORD:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       TZ: UTC
     volumes:
       # PostgreSQL 18 images keep data under /var/lib/postgresql/<version>/,
@@ -115,7 +120,7 @@ services:
       # migrations run as the object owner kinetune_migrator (not the superuser),
       # so every object and every default privilege is owned by that role
       POSTGRES_USER: kinetune_migrator
-      POSTGRES_PASSWORD: ${MIGRATOR_PASSWORD:?set MIGRATOR_PASSWORD in .env}
+      POSTGRES_PASSWORD: ${MIGRATOR_PASSWORD:-}
     networks: [data]
     depends_on:
       db:
@@ -142,7 +147,7 @@ services:
       DB_NAME: ${POSTGRES_DB:?set POSTGRES_DB in .env}
       # the application role (group app_write), never the superuser or the migrator
       DB_USER: kinetune_api
-      DB_PASSWORD: ${API_PASSWORD:?set API_PASSWORD in .env}
+      DB_PASSWORD: ${API_PASSWORD:-}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
     networks: [data, web]
     ports:
@@ -203,7 +208,7 @@ services:
       PGPORT: 5432
       PGDATABASE: ${POSTGRES_DB:?set POSTGRES_DB in .env}
       PGUSER: kinetune_admin
-      PGPASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env}
+      PGPASSWORD: ${ADMIN_PASSWORD:-}
     networks: [data]
     depends_on:
       migrate:
@@ -230,7 +235,7 @@ services:
       PGPORT: 5432
       PGDATABASE: ${POSTGRES_DB:?set POSTGRES_DB in .env}
       PGUSER: kinetune_migrator
-      PGPASSWORD: ${MIGRATOR_PASSWORD:?set MIGRATOR_PASSWORD in .env}
+      PGPASSWORD: ${MIGRATOR_PASSWORD:-}
     networks: [data]
     depends_on:
       migrate:

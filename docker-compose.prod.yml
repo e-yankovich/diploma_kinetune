@@ -14,7 +14,10 @@
 #   - hardening: read-only root file systems (temporary files in tmpfs), all
 #     Linux capabilities dropped where the process needs none, no privilege
 #     escalation (no-new-privileges)
-# Secrets as files (Docker secrets) instead of .env: see docs/containers.
+#   - passwords are Docker secrets: files in ./secrets/ (git-ignored, create
+#     them with scripts/generate-secrets.sh), mounted read-only at
+#     /run/secrets/<name>; the services get only the file paths (*_FILE),
+#     no password is in the environment, in "docker inspect" or in .env
 
 x-hardened: &hardened
   read_only: true
@@ -25,6 +28,19 @@ networks:
   data:
     internal: true
 
+# One file per password. A container sees only the secrets listed for it.
+secrets:
+  postgres_password:
+    file: ./secrets/postgres_password.txt
+  migrator_password:
+    file: ./secrets/migrator_password.txt
+  api_password:
+    file: ./secrets/api_password.txt
+  reader_password:
+    file: ./secrets/reader_password.txt
+  admin_password:
+    file: ./secrets/admin_password.txt
+
 services:
   python-base:
     # no image is built in production
@@ -32,6 +48,18 @@ services:
 
   db:
     ports: !reset []
+    # the whole environment is replaced (!override): no password variables
+    environment: !override
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      # read once by db/init/10_login_roles.sh, checked by db/guard
+      MIGRATOR_PASSWORD_FILE: /run/secrets/migrator_password
+      API_PASSWORD_FILE: /run/secrets/api_password
+      READER_PASSWORD_FILE: /run/secrets/reader_password
+      ADMIN_PASSWORD_FILE: /run/secrets/admin_password
+      TZ: UTC
+    secrets: [postgres_password, migrator_password, api_password, reader_password, admin_password]
     # PostgreSQL needs its default capabilities (it switches to the
     # "postgres" user at start), but may never gain new privileges
     security_opt: ["no-new-privileges:true"]
@@ -41,13 +69,26 @@ services:
     image: ${IMAGE_REGISTRY:-}kinetune-db-tools:${APP_VERSION:?set APP_VERSION in .env}
     pull_policy: missing
     <<: *hardened
+    environment: !override
+      DB_HOST: db
+      DB_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+      POSTGRES_USER: kinetune_migrator
+      POSTGRES_PASSWORD_FILE: /run/secrets/migrator_password
+    secrets: [migrator_password]
 
   backend:
     build: !reset null
     image: ${IMAGE_REGISTRY:-}kinetune-backend:${APP_VERSION:?set APP_VERSION in .env}
     pull_policy: missing
-    environment:
+    environment: !override
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+      DB_USER: kinetune_api
+      DB_PASSWORD_FILE: /run/secrets/api_password
       LOG_LEVEL: INFO
+    secrets: [api_password]
     ports: !reset []
     <<: *hardened
     tmpfs:
@@ -68,6 +109,13 @@ services:
     image: ${IMAGE_REGISTRY:-}kinetune-db-tools:${APP_VERSION:?set APP_VERSION in .env}
     pull_policy: missing
     <<: *hardened
+    environment: !override
+      PGHOST: db
+      PGPORT: 5432
+      PGDATABASE: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+      PGUSER: kinetune_admin
+      PGPASSWORD_FILE: /run/secrets/admin_password
+    secrets: [admin_password]
 
   seed-test:
     # test data never goes to production
