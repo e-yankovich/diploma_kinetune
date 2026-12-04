@@ -14,9 +14,22 @@ import argparse
 import json
 import sys
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 
-def junit_totals(path: str) -> tuple[dict[str, float], list[str]]:
+def report_path(value: str) -> Path:
+    """A report file inside the current working directory (the CI checkout);
+    any other path (absolute elsewhere, or with '..' leading out) is refused."""
+    base = Path.cwd().resolve()
+    path = (base / value).resolve()
+    if not path.is_relative_to(base):
+        raise argparse.ArgumentTypeError(f"report path outside the working directory: {value}")
+    if not path.is_file():
+        raise argparse.ArgumentTypeError(f"report file not found: {value}")
+    return path
+
+
+def junit_totals(path: Path) -> tuple[dict[str, float], list[str]]:
     """Sums the test suites of a JUnit report; returns the totals and the failed test names."""
     root = ET.parse(path).getroot()
     suites = [root] if root.tag == "testsuite" else root.findall("testsuite")
@@ -32,7 +45,7 @@ def junit_totals(path: str) -> tuple[dict[str, float], list[str]]:
     return totals, failed
 
 
-def coverage_rows(cobertura: str | None, istanbul: str | None) -> list[tuple[str, str]]:
+def coverage_rows(cobertura: Path | None, istanbul: Path | None) -> list[tuple[str, str]]:
     if cobertura:
         root = ET.parse(cobertura).getroot()
         rows = [("Lines", f"{float(root.get('line-rate', 0)) * 100:.1f} %")]
@@ -40,8 +53,7 @@ def coverage_rows(cobertura: str | None, istanbul: str | None) -> list[tuple[str
             rows.append(("Branches", f"{float(root.get('branch-rate', 0)) * 100:.1f} %"))
         return rows
     if istanbul:
-        with open(istanbul, encoding="utf-8") as fh:
-            total = json.load(fh)["total"]
+        total = json.loads(istanbul.read_text(encoding="utf-8"))["total"]
         return [
             (name.capitalize(), f"{total[name]['pct']:.1f} %")
             for name in ("statements", "branches", "functions", "lines")
@@ -52,9 +64,9 @@ def coverage_rows(cobertura: str | None, istanbul: str | None) -> list[tuple[str
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--title", required=True)
-    parser.add_argument("--junit", required=True)
-    parser.add_argument("--cobertura")
-    parser.add_argument("--istanbul")
+    parser.add_argument("--junit", required=True, type=report_path)
+    parser.add_argument("--cobertura", type=report_path)
+    parser.add_argument("--istanbul", type=report_path)
     args = parser.parse_args()
 
     totals, failed = junit_totals(args.junit)

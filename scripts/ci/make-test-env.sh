@@ -8,7 +8,7 @@ set -euo pipefail
 
 target="${1:-.env}"
 cd "$(git rev-parse --show-toplevel 2>/dev/null || dirname "$0"/../..)"
-[ ! -e "$target" ] || { echo "$target exists; not overwritten" >&2; exit 1; }
+[[ ! -e "$target" ]] || { echo "$target exists; not overwritten" >&2; exit 1; }
 
 cp .env.example "$target"
 for name in POSTGRES_PASSWORD MIGRATOR_PASSWORD API_PASSWORD READER_PASSWORD ADMIN_PASSWORD; do
