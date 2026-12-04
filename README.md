@@ -314,7 +314,7 @@ docs/
   database/
     README.md                database report: requirement → document map, open items
     kinetune_schema.dbml     logical schema (render at dbdiagram.io)
-    kinetune-er-diagram.png  ER diagram rendered from the DBML
+    kinetune-logical-schema.png  logical schema image exported from the DBML
     data_dictionary.md       tables, columns, types, keys, data quality rules
     data_integrity_and_transactions.md  how integrity and transactions are handled
     security_and_access.md   database roles, privilege matrix, checklist for new objects

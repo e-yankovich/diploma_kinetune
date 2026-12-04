@@ -14,8 +14,13 @@ How to start the database, import the library, load the test data and run the da
 | [`test_data.md`](test_data.md) | Reference data (migration 0002) and the test dataset: accounts, plans, sessions in every status, recommendations, edge cases, expected data-quality results |
 | [`library_import.md`](library_import.md) | Import of the exercise library from the author's workbook: modes, sheet format, validation, graph derivation |
 | [`kinetune_schema.dbml`](kinetune_schema.dbml) | Logical schema as code: all tables, keys, relationships, notes and six coloured subject-area groups (render at dbdiagram.io) |
-| `kinetune-logical-schema.png` | Logical schema image exported from the DBML (**to be added by the author**) |
-| [`kinetune-er-diagram.png`](kinetune-er-diagram.png) | ER diagram (image; **outdated**, replaced by the logical schema image) |
+| [`kinetune-logical-schema.png`](kinetune-logical-schema.png) | Logical schema image exported from the DBML at dbdiagram.io: all 24 tables with columns, types, keys and relationships |
+
+## Logical schema
+
+![Logical schema of the kinetune database](kinetune-logical-schema.png)
+
+Exported from [`kinetune_schema.dbml`](kinetune_schema.dbml); after a schema change, update the DBML and export the image again under the same name. Views (`v_*`) are not tables and are listed in [data dictionary §7](data_dictionary.md).
 
 ## Schema in numbers
 
@@ -40,8 +45,8 @@ Relationship types: 1:N (e.g. `session` → `checkin`), M:N through junction tab
 | **Documentation** | | |
 | Data dictionary: layers, tables, columns, types, keys, data quality | Done | [`data_dictionary.md`](data_dictionary.md) §2 (layers), §3–4 (types, tables, columns, keys), §6 (data quality) |
 | How integrity is maintained and transactions are handled | Done | [`data_integrity_and_transactions.md`](data_integrity_and_transactions.md) |
-| ER diagram (optional) | Outdated | [`kinetune-er-diagram.png`](kinetune-er-diagram.png) — to be redrawn from the DBML |
-| Logical schema: clear, main blocks and relationships, colour allowed | Partly | [`kinetune_schema.dbml`](kinetune_schema.dbml) has all tables, keys, relationships and the six subject areas as coloured groups; the exported image `kinetune-logical-schema.png` is still to be added |
+| ER diagram (optional) | Done | the logical schema image shows every table with its keys and the relationships with their cardinality |
+| Logical schema: clear, main blocks and relationships, colour allowed | Done | [Logical schema](#logical-schema) image [`kinetune-logical-schema.png`](kinetune-logical-schema.png), exported from [`kinetune_schema.dbml`](kinetune_schema.dbml) (all tables, keys, relationships, notes, six subject-area groups) |
 | DDL script | Done | `db/01_schema.sql` (types, tables, constraints, indexes, comments), `db/02_triggers.sql` (triggers, functions, views), `db/03`–`05` (reference data, roles, password policy), `db/06_reporting_views.sql` (reporting views, masking) |
 | **Design** | | |
 | Modern relational DBMS | Done | PostgreSQL 18 |
@@ -90,5 +95,4 @@ All three run in containers with `scripts/test-in-docker.sh` (service `db-tests`
 
 ## Open items
 
-1. Export the logical schema image from the DBML (coloured groups are prepared) and save it as `docs/database/kinetune-logical-schema.png`; remove or replace the outdated ER image — by the author.
-2. `get_candidates()` with `WITH RECURSIVE` (candidate search for the recommendations): waits for the decisions on the open business rules (several factors on one exercise, ranking inside a cascade step, reps and duration of a replacing exercise, a candidate already in the plan).
+1. `get_candidates()` with `WITH RECURSIVE` (candidate search for the recommendations): waits for the decisions on the open business rules (several factors on one exercise, ranking inside a cascade step, reps and duration of a replacing exercise, a candidate already in the plan).
