@@ -1,0 +1,201 @@
+# CI/CD
+
+Report on the CI/CD criteria (`cicd-requirements.md`). Every push and pull request runs the CI pipeline in GitHub Actions: code checks, build, tests, a quality gate and the Docker images. After a green CI run on `main`, the CD pipeline deploys the new images to the production stack on a self-hosted runner, checks it and rolls back on failure.
+
+Workflows: [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml), [`.github/workflows/deploy.yml`](../../.github/workflows/deploy.yml). Scripts they run: `scripts/test-in-docker.sh`, `scripts/e2e.sh`, `scripts/docker-build.sh`, `scripts/deploy.sh`, `scripts/lock-deps.sh`, `scripts/ci/`. Checklist "requirement → where → how to check": [README](../../README.md#cicd-requirement--where--how-to-check). Related: [containers](../containers/README.md), [testing](../testing.md).
+
+**Contents** (the documentation sections the criteria ask for)
+
+| Required section | Here |
+|---|---|
+| CI/CD pipeline diagram | [Pipeline](#pipeline) |
+| Description of the tool | [Tool](#tool-github-actions) |
+| What is automated and why | [Stages](#stages-what-is-automated-and-why) |
+| List of artifacts | [Artifacts](#artifacts) |
+| Environments | [Environments](#environments) |
+| Maximum level | [Deployment](#deployment-cd), [Quality gates](#quality-gates), [Maximum directions](#maximum-directions) |
+
+## Pipeline
+
+```mermaid
+flowchart LR
+    trigger([push / pull request / manual]) --> checks
+    subgraph checks[1. code checks]
+        lb[lint backend<br/>ruff, lock files]
+        lf[lint frontend<br/>ESLint, Prettier, tsc]
+        li[lint infrastructure<br/>shellcheck, hadolint,<br/>compose, actionlint]
+        api[API spec<br/>up to date, Redocly]
+        sec[dependency audit<br/>pip-audit, npm audit]
+    end
+    lf --> bf[2. build frontend<br/>artifact dist]
+    lb --> tb[3. backend tests<br/>coverage >= 70 %]
+    bf --> tf[3. frontend tests<br/>coverage >= 70 %]
+    tb & tf --> sonar[4. SonarCloud<br/>quality gate]
+    tb & tf --> it[4. integration tests<br/>in containers]
+    tb & tf --> e2e[4. e2e tests<br/>Playwright]
+    sonar & it & e2e & li & api & sec --> img[5. images<br/>bake, Trivy scan,<br/>push to GHCR on main]
+    img -->|CI green on main| deploy
+    subgraph deploy[Deploy workflow, self-hosted runner]
+        pull[pull images<br/>sha-commit] --> up[start stack<br/>migrations first]
+        up --> check{check:<br/>healthy, version,<br/>frontend, API}
+        check -->|ok| good([last good version])
+        check -->|failed| rb[roll back to the<br/>last good version]
+    end
+```
+
+A later stage starts only when the stages it needs are green (`needs:`); any failed step fails its job and the pipeline. A newer push to the same branch cancels the older run (`concurrency`).
+
+## Tool: GitHub Actions
+
+| Why | Detail |
+|---|---|
+| The repository is on GitHub | workflows live next to the code (`.github/workflows/`), runs are linked to commits and pull requests |
+| Free for a public repository | hosted Ubuntu runners for CI, GitHub Container Registry for the images |
+| Built-in security features | encrypted secrets per repository and per environment, a short-lived `GITHUB_TOKEN` with per-job permissions, rulesets for `main` |
+| Self-hosted runners | the CD job runs on the author's machine (label `kinetune-prod`), where the production stack lives |
+
+Other tools (GitLab CI, Jenkins) would need a second platform or a server to run; Jenkins also has no free hosted runners. All actions are **pinned to a commit SHA** (with the version as a comment), the tool images to exact versions: a moved tag cannot change what the pipeline runs (Trivy release images were compromised in March 2026).
+
+## Stages: what is automated and why
+
+| Stage / job | What it does | Why | Fails when |
+|---|---|---|---|
+| Lint backend | `ruff check`, `ruff format --check`; lock files match the requirements (`scripts/lock-deps.sh --check`) | one code style, common mistakes found before review; the images get exactly the tested package versions | a lint or format error; a requirements file changed without its lock file |
+| Lint frontend | ESLint, Prettier check, TypeScript type check | the same for the SPA | any error |
+| Lint infrastructure | shellcheck (all shell scripts), hadolint (all Dockerfiles), `docker compose config` for every environment, actionlint | broken scripts, Dockerfiles, Compose files or workflows are found before they run | any error (hadolint from level warning) |
+| API specification | regenerates `openapi.json` from the code and compares it with the committed file; Redocly lint | the published API documentation always matches the code | the document is out of date or invalid |
+| Dependency audit | `pip-audit` on the three lock files, `npm audit --audit-level=high` | known vulnerable packages never reach an image | a known vulnerability (npm: high or critical) |
+| Build frontend | `tsc` + `vite build` | the SPA builds; the result is kept as an artifact | a build error |
+| Backend tests | pytest: unit and API tests, coverage in Cobertura XML | business logic and the HTTP layer work | a failing test or coverage below 70 % |
+| Frontend tests | Vitest: unit, component and page tests, coverage | the SPA works | a failing test or coverage below 70 % |
+| SonarCloud | static analysis of backend and frontend with the coverage of the test jobs; waits for the quality gate | bugs, vulnerabilities, code smells and duplication are checked on every change | the quality gate fails |
+| Integration tests | `scripts/test-in-docker.sh`: database (DDL smoke, privileges, data quality), backend with PostgreSQL, frontend — in containers, throw-away database, random passwords | the parts work together on the real database | any suite fails |
+| End-to-end tests | `scripts/e2e.sh`: Playwright in a real browser against the whole stack, desktop and phone | the user flows work end to end | any flow fails |
+| Images | `docker buildx bake` from `docker-compose.yml` with a layer cache; sizes and Trivy scan (`scripts/docker-build.sh --no-build --scan`); on `main` and `v*` tags push to GHCR | only tested and scanned images are published | a build error or a fixable HIGH/CRITICAL vulnerability in a project image |
+| Deploy (CD) | pull the images of the commit, start the production stack (migrations first), import an empty library, check, roll back on failure (`scripts/deploy.sh`) | every green commit on `main` runs without a manual step | pull, start or check fails (the previous version is restored) |
+
+**Triggers.** CI: every push (all branches and `v*` tags), pull requests to `main`, manual run. Deploy: after a successful CI run of a push to `main` (`workflow_run`), or manually with a version.
+
+**Caching.** pip and npm caches of `actions/setup-python` / `actions/setup-node` (keys: the lock files); Docker layer cache in GitHub Actions per image (`type=gha`); BuildKit cache mounts for pip and npm inside the image builds.
+
+**Reports.** Every job writes a summary on the run page: number of tests (passed, failed, skipped, time) and coverage for each suite (`scripts/ci/test-summary.py`), the result of every linter and audit, image sizes and the scan result, the SonarCloud dashboard link, the published image names, the deployed version. Linter findings of ruff appear as annotations on the changed lines.
+
+## Artifacts
+
+| Artifact | Produced by | Content | Kept |
+|---|---|---|---|
+| Docker images `ghcr.io/e-yankovich/kinetune-backend`, `-db-tools`, `-frontend` | job Images (on `main` and `v*`) | the application images, tags `sha-<commit>` or the version (`v0.2.0` → `0.2.0`); never `latest`, no moving tag | GHCR, public |
+| `frontend-dist` | Build frontend | the built SPA (`dist/`) | 14 days |
+| `backend-test-reports` | Backend tests | JUnit XML, Cobertura coverage XML | 14 days |
+| `frontend-test-reports` | Frontend tests | JUnit XML, coverage (json-summary, lcov) | 14 days |
+| `integration-test-log` | Integration tests | full log of all suites in containers | 14 days |
+| `e2e-report` | End-to-end tests | JUnit XML, HTML report, trace and screenshot of a failed test | 14 days |
+| `image-scan-report` | Images | image sizes and the Trivy report | 30 days |
+
+Nothing is uploaded by hand: every artifact and image is produced by the pipeline from a commit.
+
+## Environments
+
+| | Dev | Test | Production |
+|---|---|---|---|
+| Where | the developer's machine | GitHub-hosted Ubuntu runners | the author's machine (self-hosted runner `kinetune-prod`) |
+| Started by | `docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build` | CI jobs Integration tests and End-to-end tests | Deploy workflow (`scripts/deploy.sh`) |
+| Compose project | `kinetune` | `kinetune_test`, `kinetune_e2e` (created and removed per run) | `kinetune_prod` in `~/kinetune-prod` |
+| Images | built locally | built in the job | from GHCR, the tested `sha-<commit>` |
+| Database | volume `kinetune_pgdata` | tmpfs, empty on every run | volume `kinetune_prod_pgdata` |
+| Passwords | `.env` | random per run (`scripts/ci/make-test-env.sh`) | secrets of the GitHub environment `production`, written as Docker secret files |
+| Address | 127.0.0.1:8080 | none (no host ports) | 127.0.0.1:8090 |
+
+The environments are separated by Compose project, volume and port, so they run side by side on one machine. Details of each environment: [containers → Environments](../containers/README.md#environments-dev--test--prod).
+
+## Deployment (CD)
+
+`scripts/deploy.sh --version sha-<commit>`, run by `deploy.yml` on the self-hosted runner:
+
+1. **Prepare:** copy the Compose files and mounted files of the tested commit to `~/kinetune-prod`; write `.env` (settings) and `secrets/*.txt` (passwords from the environment secrets).
+2. **Pull** the images of the version from GHCR. If a pull fails (e.g. the tag does not exist), nothing is changed and the running version keeps working.
+3. **Start** the stack; the one-shot `migrate` service applies new migrations before the backend starts (automatic database migration).
+4. **Import** the exercise library if the database is new.
+5. **Check:** every service healthy or completed, backend and frontend run the new tag, the frontend and the API answer.
+6. **Good:** the version is written to `last-good-version`. **Failed:** the last good version is started again and checked; the job fails, so the failure is visible.
+
+Manual run: Actions → Deploy → Run workflow, with a version (to roll back to an older release) and the option "simulate failure", which makes the check of the new version fail on purpose to demonstrate the rollback. Only one deployment runs at a time (`concurrency`).
+
+Checked on 4 Dec 2026: first deployment (migrations, library import, checks), update with data kept, simulated failure with rollback to the previous version, deployment of a missing tag (stopped at the pull, the running version untouched). Deployment time: about 25–40 s.
+
+Limits:
+- A rollback changes the images, not the database: migrations only go forward, so a rollback is safe as long as migrations add objects and do not remove them.
+- CI builds `linux/amd64` images; on the author's Apple Silicon machine Docker runs them with emulation (slower, works).
+- The production stack is not reachable from the internet yet (planned: a tunnel or a server in the EU).
+
+## Quality and error handling
+
+- Every job fails on an error (`set -euo pipefail` in all scripts, non-zero exit codes of the tools); a failed job stops the stages that need it, so no image is published and nothing is deployed after a failure.
+- Logs: one job per check, named steps, a summary per job (see Reports).
+- Deployment errors: the deployment runs only after a green CI run; a failed pull changes nothing; a failed check rolls back and fails the job.
+
+## Security
+
+- **Secrets:** database passwords of production in the secrets of the GitHub environment `production`; `SONAR_TOKEN` as a repository secret; the registry login uses the short-lived `GITHUB_TOKEN`. No secret is in the code or the YAML files; the test stacks use random passwords created during the run.
+- **Least privilege:** `permissions: contents: read` for the workflows; only the Images job gets `packages: write`.
+- **Static security analysis:** `pip-audit` and `npm audit` (dependencies), Trivy (images), SonarCloud (code); all block the pipeline.
+- **Supply chain:** actions pinned to commit SHAs, tool images to exact versions; Python packages installed only from lock files with hashes, npm from `package-lock.json`.
+- **Self-hosted runner and a public repository:** the deploy workflow never runs for pull requests; the automatic path accepts only CI runs of pushes to `main` of this repository; workflow runs from forks need approval (repository setting).
+
+## Quality gates
+
+| Gate | Where | Effect |
+|---|---|---|
+| Coverage ≥ 70 % | `backend/pyproject.toml` (`fail_under`), `frontend/vite.config.ts` (thresholds) | the test job fails below the threshold (measured: backend 99 % with the database, 92 % without; frontend 94 %) |
+| SonarCloud quality gate ("Sonar way") | `sonar-project.properties`, job SonarCloud | bugs, vulnerabilities, security hotspots, maintainability, duplication on new code; the job waits for the gate and fails with it. State on 4 Dec 2026: gate passed, 0 bugs, 0 vulnerabilities, 0 code smells, ratings A/A/A, coverage 92.8 % |
+| Ruleset for `main` | repository settings | the 12 CI jobs are required status checks, changes go through a pull request, no force push, no deletion of `main` |
+| Pull request template | `.github/pull_request_template.md` | checklist: green pipeline, tests, docs, migrations, no secrets, OpenAPI |
+
+Code review: the ruleset requires a pull request with 0 approvals and lets the repository owner bypass it. The project has one developer, and GitHub does not let an author approve their own pull request; a required approval would block all work. With a second contributor the number of approvals is raised to 1.
+
+## Maximum directions
+
+| Direction | What is done |
+|---|---|
+| 1. Advanced CD | automatic database migration in CD (`migrate` before the backend); checks after the deployment; automatic rollback to the last good version; manual rollback to any published version; one deployment at a time |
+| 2. Containerization | multi-stage Dockerfiles, Compose with several services and environments, images built with layer cache, scanned and published to GHCR — [containers report](../containers/README.md) |
+| 4. Quality gates | SonarCloud quality gate, coverage > 70 % as blocking checks, required status checks and pull requests for `main`, pull request template |
+
+Also done from direction 3 (Observability): auto-tagging of the images with versions (`sha-<commit>`, release tags); Prometheus monitoring of the running stack ([monitoring](../containers/README.md#monitoring)).
+
+## Metrics
+
+From the run of commit `2414e29` (4 Dec 2026), GitHub-hosted runners:
+
+| Job | Time |
+|---|---|
+| Lint infrastructure / frontend / backend | 12 s / 19 s / 23 s |
+| API specification | 35 s |
+| Dependency audit | 41 s |
+| Build frontend | 20 s |
+| Backend tests / frontend tests | 36 s / 16 s |
+| Integration tests in containers | 67 s |
+| End-to-end tests | 91 s |
+| SonarCloud | 106 s |
+| Images (build, scan, publish) | 100 s |
+| **Whole CI pipeline** (jobs run in parallel) | **4.6 min** |
+| Deploy job on the self-hosted runner | 24 s |
+
+## Restrictions
+
+| Must not | How it is avoided |
+|---|---|
+| Upload artifacts by hand | all artifacts and images come from the pipeline |
+| Store secrets in the repository | GitHub secrets, random passwords for test stacks; `.env` and `secrets/` git-ignored |
+| "One command inside one job" | 13 jobs in CI, one per check, plus the deploy job |
+| No tests | unit, API, database, integration and end-to-end tests run on every push |
+| No pipeline documentation | this document |
+| Fully manual deployment | automatic after every green CI run on `main` |
+
+## Setting up the runner (once)
+
+1. Repository → Settings → Actions → Runners → New self-hosted runner (macOS, ARM64); download into `~/actions-runner` and configure with the label: `./config.sh --url https://github.com/e-yankovich/diploma_kinetune --token <token> --name kinetune-mac --labels kinetune-prod --unattended`; start with `./run.sh` or as a service (`./svc.sh install && ./svc.sh start`). Docker must be running.
+2. Settings → Environments → `production` → five environment secrets: `POSTGRES_PASSWORD`, `MIGRATOR_PASSWORD`, `API_PASSWORD`, `READER_PASSWORD`, `ADMIN_PASSWORD` (e.g. `openssl rand -hex 16` each).
+3. Settings → Actions → General → require approval for workflow runs from outside collaborators.
+4. SonarCloud: project `e-yankovich_diploma_kinetune` (analysis with GitHub Actions, automatic analysis off), repository secret `SONAR_TOKEN`.
+5. Settings → Rules → Rulesets: `main protection` as described in Quality gates.

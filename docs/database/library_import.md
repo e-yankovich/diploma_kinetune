@@ -37,7 +37,7 @@ The service `import-library` uses the `migrate` image, mounts `db/library/` read
 ### 1.2 Without Docker
 
 ```bash
-pip install -r db/requirements.txt
+pip install --require-hashes -r db/requirements.lock
 PGHOST=localhost PGPORT=5432 PGDATABASE=kinetune PGUSER=kinetune_admin PGPASSWORD=... \
   python db/library/import_library.py db/library/kinetune_library.xlsx --dry-run
 ```

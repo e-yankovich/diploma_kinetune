@@ -48,14 +48,20 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
-          cache-dependency-path: backend/requirements*.txt
+          cache-dependency-path: backend/requirements*.lock
       - name: Install dependencies
-        run: pip install -r requirements-dev.txt
+        run: pip install --require-hashes -r requirements-dev.lock
+      - name: Lock files match the requirements (scripts/lock-deps.sh --check)
+        id: locks
+        working-directory: ${{ github.workspace }}
+        run: scripts/lock-deps.sh --check
       - name: ruff check (lint)
         id: lint
+        if: always() && steps.locks.outcome != 'skipped'
         run: ruff check --output-format=github .
       - name: ruff format (format check)
         id: format
+        if: always() && steps.lint.outcome != 'skipped'
         run: ruff format --check .
       - name: Summary
         if: always()
@@ -64,6 +70,7 @@ jobs:
             echo "### Backend code checks"
             echo "| Check | Result |"
             echo "|---|---|"
+            echo "| lock files up to date | ${{ steps.locks.outcome }} |"
             echo "| ruff check | ${{ steps.lint.outcome }} |"
             echo "| ruff format --check | ${{ steps.format.outcome }} |"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -166,14 +173,14 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
-          cache-dependency-path: backend/requirements*.txt
+          cache-dependency-path: backend/requirements*.lock
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ env.NODE_VERSION }}
       - name: Regenerate the OpenAPI document from the code
         working-directory: backend
         run: |
-          pip install -r requirements.txt
+          pip install --require-hashes -r requirements.lock
           python scripts/export_openapi.py
       - name: The committed document matches the code
         run: |
@@ -199,15 +206,15 @@ jobs:
         run: pip install "$PIP_AUDIT"
       - name: pip-audit backend (runtime)
         id: audit_backend
-        run: pip-audit -r backend/requirements.txt
+        run: pip-audit --disable-pip --require-hashes -r backend/requirements.lock
       - name: pip-audit backend (development and tests)
         id: audit_dev
         if: always()
-        run: pip-audit -r backend/requirements-dev.txt
+        run: pip-audit --disable-pip --require-hashes -r backend/requirements-dev.lock
       - name: pip-audit database tools
         id: audit_db
         if: always()
-        run: pip-audit -r db/requirements.txt
+        run: pip-audit --disable-pip --require-hashes -r db/requirements.lock
       - name: npm audit frontend (high and critical fail)
         id: audit_npm
         if: always()
@@ -269,9 +276,9 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
-          cache-dependency-path: backend/requirements*.txt
+          cache-dependency-path: backend/requirements*.lock
       - name: Install dependencies
-        run: pip install -r requirements-dev.txt
+        run: pip install --require-hashes -r requirements-dev.lock
       - name: pytest (fails below 70 % coverage, pyproject.toml)
         run: >-
           pytest -p no:cacheprovider

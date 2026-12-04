@@ -95,7 +95,7 @@ The dev and test images are never deployed; the production stages (`runtime`) do
 | Image | Main optimizations |
 |---|---|
 | `kinetune-python-base` | Alpine instead of Debian slim (79 MB vs 205 MB); `apk upgrade --no-cache` for security fixes (+15 MB, no package index kept); system pip removed; wheels only (`PIP_ONLY_BINARY=:all:`), so no compiler is ever installed; one non-root user for all Python images; shared layers for backend and db-tools |
-| `kinetune-backend` | Two stages: the venv is built in `build`, only the venv and `app/` go to `runtime`; pip removed from the venv; pip download cache in a BuildKit cache mount; only `requirements.txt` and `app/` copied (tests, scripts, dev requirements excluded); code in the last layer; exec-form `CMD` (no shell process) |
+| `kinetune-backend` | Two stages: the venv is built in `build`, only the venv and `app/` go to `runtime`; pip removed from the venv; pip download cache in a BuildKit cache mount; packages installed from `requirements.lock` with `--require-hashes` (every package, also the transitive ones, pinned with its hashes); only the lock file and `app/` copied (tests, scripts, dev requirements excluded); code in the last layer; exec-form `CMD` (no shell process) |
 | `kinetune-db-tools` | Same two-stage pattern as the backend; only the SQL files, `migrations/`, the import script and `checks/` copied; the workbook is mounted at run time, never baked into the image |
 | `kinetune-frontend` | Node only in the build stage, the runtime has only nginx and the static build (~200 KB of files); npm cache in a BuildKit cache mount; dependencies installed from `package-lock.json` (`npm ci`) in a layer cached until the lock file changes; own `nginx.conf` (2 workers, gzip, error log `crit`); `apk upgrade --no-cache` for security fixes of the base image packages |
 
@@ -132,7 +132,7 @@ Build rules used in all Dockerfiles:
 - **Layer order:** dependency files are copied and installed first, application code last, so code changes reuse the cached dependency layers (see "Layer caching strategy").
 - **Multi-stage:** frontend (Node only in the build stage), backend and db-tools (the venv is built in a separate stage and copied into the runtime stage); no compilers or dev tools in any image; pip is removed from the base image and from the venvs; the pip and npm download caches live in BuildKit cache mounts, never in a layer.
 - **Labels:** every image has OCI labels (`org.opencontainers.image.title`, `.description`, `.version`) and `kinetune.project=kinetune` (used to find and clean up project images). The labels come last in each Dockerfile, so a new version does not invalidate any cached layer.
-- **No `COPY . .`:** each Dockerfile copies only the files it names (backend: `requirements.txt`, `app/`; frontend: `package*.json`, build config, `src/`; db: SQL files, `migrations/`, the import script, `checks/`).
+- **No `COPY . .`:** each Dockerfile copies only the files it names (backend: `requirements.lock`, `app/`; frontend: `package*.json`, build config, `src/`; db: SQL files, `migrations/`, the import script, `checks/`).
 - **Non-root:** every image ends with `USER` (`app`, uid 10001, created once in the base image; `nginx`, uid 101). The application code is owned by root, so the running process cannot change it.
 - **No secrets in images:** all settings come from environment variables at run time; `.env` is excluded by `.dockerignore`.
 - **`.dockerignore`** in `docker/python-base/`, `backend/`, `frontend/` and `db/` (`.git`, caches, `node_modules`, build output, tests, docs, the Dockerfile itself, the library workbook).
@@ -149,7 +149,7 @@ The builds use BuildKit (the default builder of Docker Compose v2). Each Dockerf
 | Order | Layer | Changes when | Rebuilt then |
 |---|---|---|---|
 | 1 | Base image (`kinetune-python-base`, `node`, `nginx`) | the pinned version changes | everything |
-| 2 | Dependency list (`requirements.txt`, `package*.json`) | a dependency is added or updated | dependency install and all later layers |
+| 2 | Dependency lock (`requirements.lock`, `package-lock.json`) | a dependency is added or updated | dependency install and all later layers |
 | 3 | Dependency install (`pip install`, `npm ci`) | — (follows layer 2) | — |
 | 4 | Static configuration (SQL files, nginx config) | rarely | the layers after it |
 | 5 | Application code (`app/`, `src/`, `migrations/`) | almost every commit | only this layer (and the SPA build) |
@@ -168,7 +168,7 @@ Measured on the development machine (Apple Silicon, base images already download
 | All images, empty build cache | 23–29 s | everything is built (several runs) |
 | All images, nothing changed | 2.6–3.1 s | every layer from the cache |
 | Backend, only `app/` changed | 1.6 s | only `COPY app` is rebuilt; dependency layers `CACHED` |
-| Backend, `requirements.txt` changed | 12 s | `pip install` runs again, but 0 packages downloaded (44 taken from the cache mount) |
+| Backend, `requirements.lock` changed | 12 s | `pip install` runs again, but 0 packages downloaded (44 taken from the cache mount) |
 
 ## Build pipeline
 
@@ -525,7 +525,7 @@ Final measurement on 4 Dec 2026 with `scripts/docker-build.sh --no-cache --scan 
 | All project images, no layer cache (base, backend, db-tools, frontend) | 23 s (23–29 s over several runs) |
 | All images, nothing changed | 3.0 s |
 | Backend, only `app/` changed | 1.6 s |
-| Backend, `requirements.txt` changed | 12 s (0 packages downloaded, all from the cache mount) |
+| Backend, `requirements.lock` changed | 12 s (0 packages downloaded, all from the cache mount) |
 | All test suites in containers (`scripts/test-in-docker.sh`, images cached) | ~14 s |
 
 **Image sizes before and after optimization**

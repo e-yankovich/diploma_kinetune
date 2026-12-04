@@ -1,5 +1,7 @@
 # Kinetune
 
+[![CI](https://github.com/e-yankovich/diploma_kinetune/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/e-yankovich/diploma_kinetune/actions/workflows/ci.yml)
+
 Hybrid recommendation system for adapting group training plans (diploma project).
 This repository contains the database layer and a prototype slice of the application: a FastAPI backend and a React frontend for the exercise library, all in one Docker Compose stack ([containers](docs/containers/README.md)).
 
@@ -14,7 +16,7 @@ The prototype slice covers one feature end to end — the **exercise library** (
 | **API documentation** | [`docs/api/`](docs/api/README.md) | OpenAPI 3.1 generated from the code ([`schemas/openapi.json`](docs/api/schemas/openapi.json)), linted with Redocly CLI; Swagger UI at `/docs`. Getting started guide, step-by-step tutorial, reference with real request/response examples and status codes, data models, error taxonomy, architecture diagrams, documentation strategy, versioning, changelog, runnable examples. |
 | **Frontend** | `frontend/`, [`docs/frontend/architecture.md`](docs/frontend/architecture.md) | React 18 + TypeScript SPA built with Vite; 5 routes (`/exercises`, `/exercises/:id`, `/families`, `/about`, 404); pages / reusable components / hooks / centralised API client; global state (filters, notifications) with Context + useReducer; controlled filter form with validation, sortable table; error boundary, toasts, 401/403/404/500 handling, skeleton loading; responsive layout (phone/tablet/desktop, 44 px touch targets, WCAG AA contrast); ESLint + Prettier; Vitest + Testing Library tests: 33 tests, 94 % coverage. Docs: architecture and user-flow diagrams, approach, stack justification. |
 | **Containerization** | `backend/Dockerfile`, `frontend/Dockerfile`, `db/Dockerfile`, `docker/python-base/`, `docker-compose.yml` + `docker-compose.{dev,test,prod,monitoring}.yml`, `scripts/` (build, tests, secrets), `monitoring/`, [`docs/containers/`](docs/containers/README.md) | One Dockerfile per service, own Python base image (Alpine) shared by backend and db-tools, multi-stage builds, BuildKit cache mounts, pinned base images, OCI labels, build script with vulnerability scan (Trivy), start-up metrics and clean-up of old images, dev/test/prod override files (debugger, tests in containers, internal database network and hardening in prod), Docker secrets for all passwords in prod, monitoring with Prometheus (API metrics, alert rules) and cAdvisor (container metrics), centralized logging with Fluent Bit, non-root users, `.dockerignore`, versioned image tags, healthchecks, graceful shutdown, resource limits, restart policies, JSON logs with rotation; Compose with start order db → migrate → backend → frontend, isolated networks, volume for the database, settings from `.env` (`.env.example`). Docs: images (purpose, base and why, size, optimizations, sizes before/after), containers, variables, container diagram, layer caching strategy, build pipeline diagram, vulnerability scan results, logging, metrics (build time, sizes, cold start, resource usage), resource requirements. Checklist with commands: [below](#containerization-requirement--where--how-to-check). |
-| **CI/CD** | — | Not implemented yet (planned: lint/format → build → tests → images → deploy). |
+| **CI/CD** | `.github/workflows/`, `scripts/deploy.sh`, `scripts/ci/`, `sonar-project.properties`, report [`docs/cicd/`](docs/cicd/README.md) | GitHub Actions. CI on every push and pull request in 13 jobs: lint and format (ruff, ESLint, Prettier, tsc, shellcheck, hadolint, compose, actionlint), OpenAPI up to date, dependency audit (pip-audit, npm audit), build, unit and API tests with coverage ≥ 70 %, integration tests in containers, e2e tests (Playwright), SonarCloud quality gate, images built with cache, scanned (Trivy) and published to GHCR with immutable tags. CD on a self-hosted runner: Docker Compose deployment with automatic migrations, checks and rollback. Ruleset for `main` with required checks. Maximum directions: advanced CD, containerization, quality gates. Checklist: [below](#cicd-requirement--where--how-to-check). |
 
 ### Containerization: requirement → where → how to check
 
@@ -82,7 +84,7 @@ Commands run from the repository root with the stack started (`docker compose up
 | No secrets in Dockerfiles, images or commits | settings at run time; `.env`, `secrets/` git-ignored and in every `.dockerignore`; prod passwords as Docker secrets | `git ls-files \| grep -E '(^\|/)\.env$\|^secrets/'` → nothing; `docker history --no-trunc kinetune-backend:0.1.0 \| grep -ci password` → `0` |
 | No `--privileged`; no `latest` tag | nothing privileged (cAdvisor reads with read-only mounts instead); every image and base image has an exact version | `grep -nE 'privileged: *true\|:latest\b' docker-compose*.yml */Dockerfile docker/*/Dockerfile` → nothing |
 | No default passwords | `db/guard/check_passwords.sh` refuses empty and `change_me…` passwords before the database is created | see "No default passwords" above |
-| No private images in public registries | images are built locally; nothing is pushed yet (`IMAGE_REGISTRY` is meant for a private registry in the CI/CD pipeline) | — |
+| No private images in public registries | CI publishes the images to GHCR as public packages on purpose: the code is open source and the images contain no secrets (settings and passwords only at run time) | `docker history --no-trunc ghcr.io/e-yankovich/kinetune-backend:sha-<commit> \| grep -ci password` → `0` |
 | No root without justification | all project images run as `app`/`nginx`; Fluent Bit forced to `nobody`; only cAdvisor runs as root (reads the host cgroups; justified in the docs and in `docker-compose.monitoring.yml`) | `docker compose exec backend id` |
 | No hard-coded paths, URLs, configuration | hosts, ports, credentials and versions from variables (`.env`, Compose); nginx gets `BACKEND_URL` from the environment | `grep -rn 'localhost' backend/app frontend/nginx` → nothing |
 | No stateful containers without volumes | database in `pgdata`, Prometheus data in `promdata`; all other containers are stateless | `docker compose -f docker-compose.yml -f docker-compose.monitoring.yml config --volumes` |
@@ -93,6 +95,52 @@ Commands run from the repository root with the stack started (`docker compose up
 | No missing `.dockerignore` | one per build context | see "`.dockerignore`" above |
 | Exit codes and OS signals handled | exec-form `CMD`, PID 1, `stop_grace_period`; one-shot containers gate the start-up by exit code; scripts use `set -euo pipefail` | see "Graceful shutdown with signal handling" above |
 | Logs to stdout/stderr, not files | all services; PostgreSQL text log on stderr; the central collector writes to stdout | `docker compose logs <service>` |
+
+### CI/CD: requirement → where → how to check
+
+Workflows: `.github/workflows/ci.yml` (CI), `.github/workflows/deploy.yml` (CD). Runs: repository → Actions. Details: [`docs/cicd/README.md`](docs/cicd/README.md).
+
+| Requirement | Where it is implemented | How to check |
+|---|---|---|
+| **Minimum — documentation** | | |
+| Pipeline diagram (build → tests → artifacts → deploy) | [Pipeline](docs/cicd/README.md#pipeline) (Mermaid) | renders on GitHub |
+| Description of the tool | [Tool: GitHub Actions](docs/cicd/README.md#tool-github-actions) | — |
+| What is automated and why | [Stages](docs/cicd/README.md#stages-what-is-automated-and-why): every job, why, when it fails | — |
+| List of artifacts | [Artifacts](docs/cicd/README.md#artifacts) | Actions → a run → Artifacts; repository → Packages |
+| Environments (dev / test / prod) | [Environments](docs/cicd/README.md#environments) | — |
+| **Minimum — pipeline** | | |
+| Code checks: lint and format | jobs `Lint backend` (ruff check, ruff format), `Lint frontend` (ESLint, Prettier, tsc), `Lint infrastructure` (shellcheck, hadolint, compose, actionlint), `API specification` | Actions → CI → a run: the jobs and their summaries |
+| Build | job `Build frontend` (`vite build`), job `Docker images` (`docker buildx bake`) | the same run |
+| Unit tests; integration and e2e | jobs `Backend tests`, `Frontend tests`, `Integration tests in containers`, `End-to-end tests` | the same run: test counts and coverage in the summaries |
+| CD | `deploy.yml` on the self-hosted runner: images from GHCR started with Docker Compose (`scripts/deploy.sh`) | Actions → Deploy: a run after every green CI run on `main`; the stack answers on <http://127.0.0.1:8090> |
+| **Minimum — implementation** | | |
+| Starts on push, pull request, manually | `on: push / pull_request / workflow_dispatch` (CI); `workflow_run` + `workflow_dispatch` (Deploy) | `head -20 .github/workflows/ci.yml`; Actions → CI → Run workflow |
+| Dependency caching | pip and npm caches (keys: lock files), Docker layer cache `type=gha` | job logs: "Cache restored", `CACHED` build steps |
+| Artifacts: build output, Docker image | `frontend-dist`, test reports, scan report; images `ghcr.io/e-yankovich/kinetune-*` with tag `sha-<commit>` | Actions → a run → Artifacts; Packages |
+| Deployment | Docker Compose project `kinetune_prod` on the runner machine | `docker compose -p kinetune_prod ps` on that machine |
+| **Minimum — quality and errors** | | |
+| Fails on build or test errors | each step fails its job; `needs:` stops later jobs | a failing test makes the run red and no image is published |
+| Readable logs; test count and linter results in reports | named steps, one job per check, job summaries (`scripts/ci/test-summary.py`), ruff annotations | open any job summary |
+| Deployment cancelled on a failed build | Deploy runs only after a successful CI run | a red CI run on `main`: the Deploy run is `skipped` |
+| Check that the containers started | `scripts/deploy.sh`: services healthy, image tags, frontend and API answer; rollback otherwise | Deploy → Run workflow with "simulate failure": the job fails and the previous version keeps running |
+| **Minimum — security** | | |
+| Secrets in secure storage, none in code or YAML | environment `production` secrets, `SONAR_TOKEN`, `GITHUB_TOKEN`; random passwords in test stacks | `git grep -nE 'PASSWORD=[^$]' .github` → nothing |
+| Static security analysis | job `Dependency audit` (pip-audit, npm audit), Trivy in `Docker images`, SonarCloud | the job summaries |
+| **Maximum — direction 1: advanced CD** | | |
+| Automatic database migration in CD | service `migrate` runs before the backend in every deployment | Deploy job log: `migrate` exited 0 before `backend` started |
+| Rollback mechanism | automatic rollback to `last-good-version`; manual deploy of any published version | Deploy → Run workflow with an older `sha-…` version or "simulate failure" |
+| **Maximum — direction 2: containerization** | | |
+| Multi-stage builds, Compose with several services | Dockerfiles, `docker-compose*.yml`; images built and published by CI | [containers checklist](#containerization-requirement--where--how-to-check) |
+| **Maximum — direction 4: quality gates** | | |
+| SonarCloud analysis (bugs, vulnerabilities, code smells) | job `Code quality (SonarCloud quality gate)`, `sonar-project.properties` | the job summary links the dashboard |
+| Test coverage > 70 % | `backend/pyproject.toml` (`fail_under = 70`), `frontend/vite.config.ts` (thresholds) | test job summaries: backend 92 %, frontend 94 % |
+| PR rules: successful pipeline, code review | ruleset for `main`: pull request required, 12 required status checks; 0 approvals because of one developer ([reason](docs/cicd/README.md#quality-gates)); PR template | Settings → Rules → Rulesets |
+| **Restrictions** | | |
+| No manual upload of artifacts | all artifacts and images come from the pipeline | — |
+| No secrets in the repository | `.env` and `secrets/` git-ignored | `git ls-files \| grep -E '(^\|/)\.env$\|^secrets/'` → nothing |
+| Not "one command inside one job" | 13 CI jobs plus the deploy job | Actions → a run |
+| Tests and documentation present | see above | — |
+| Not fully manual deployment | automatic after every green CI run on `main` | Actions → Deploy |
 
 ## Quick start
 
@@ -209,6 +257,10 @@ docker-compose.dev.yml       dev override: backend with reload + debugger
 docker-compose.test.yml      test override: all test suites in containers
 docker-compose.prod.yml      prod override: ready images, internal db network, hardening
 docker-compose.monitoring.yml  monitoring override: Prometheus + cAdvisor + Fluent Bit
+.github/workflows/ci.yml     CI pipeline (checks, build, tests, quality gate, images)
+.github/workflows/deploy.yml CD pipeline (deploy on the self-hosted runner, rollback)
+.github/pull_request_template.md  pull request checklist
+sonar-project.properties     SonarCloud analysis settings
 monitoring/prometheus/       Prometheus configuration and alert rules
 monitoring/fluent-bit/       Fluent Bit configuration (central log collector)
 docker/python-base/          Dockerfile of the project Python base image (backend, db-tools)
@@ -216,6 +268,9 @@ docker/trivyignore.yaml      accepted image-scan findings (reason + expiry)
 scripts/docker-build.sh      image build pipeline: build, sizes, scan, cold start, clean-up
 scripts/test-in-docker.sh    runs all test suites in containers
 scripts/e2e.sh               end-to-end tests (Playwright) against the whole stack
+scripts/lock-deps.sh         lock files of the Python dependencies (versions and hashes)
+scripts/deploy.sh            production deployment: pull, start, check, roll back
+scripts/ci/                  CI helpers: test report summary, .env with random passwords
 e2e/                         Playwright tests and configuration
 scripts/generate-secrets.sh  creates the prod Docker secrets in secrets/ (git-ignored)
 backend/                     FastAPI app, tests, Dockerfile
@@ -248,12 +303,13 @@ db/
     ddl_smoke_test.sql       valid flow + every constraint/trigger rejects bad data
     privileges_test.sql      each role can do exactly what it should, nothing more
     run_ddl_test.sh          runs the smoke test on a scratch database
-  Dockerfile, requirements.txt          image of the "migrate" and "import-library" services
+  Dockerfile, requirements.txt, requirements.lock   image of the "migrate" and "import-library" services (direct dependencies; lock file with all versions and hashes)
 docs/
   backend/README.md          backend report (architecture, SOLID, errors, logging, deployment)
   api/                       API documentation and OpenAPI specification
   frontend/                  frontend architecture
   containers/                images, variables, container diagram, resources
+  cicd/                      CI/CD report: pipeline, stages, artifacts, environments
   testing.md                 testing strategy and coverage
   database/
     README.md                database report: requirement → document map, open items
@@ -296,7 +352,7 @@ role: an empty result means every rule holds; `warning` rows are reported but ac
 ### Backend and frontend tests
 
 ```bash
-cd backend && pip install -r requirements-dev.txt && pytest      # unit + API tests, coverage
+cd backend && pip install --require-hashes -r requirements-dev.lock && pytest   # unit + API tests, coverage
 cd frontend && npm ci && npm run test:coverage                    # unit, component, integration
 ```
 
@@ -312,11 +368,22 @@ main stack; prints every report and exits with 0 only if all suites passed.
 
 Strategy, coverage numbers and the database tests of the backend: [`docs/testing.md`](docs/testing.md).
 
+## Changing dependencies
+
+Python: edit the direct dependencies in `backend/requirements.txt`, `backend/requirements-dev.txt` or `db/requirements.txt`, then
+
+```bash
+scripts/lock-deps.sh            # update the lock files (all other versions stay as they are)
+scripts/lock-deps.sh --upgrade  # or: move every package to the newest allowed version
+```
+
+and commit the requirements file together with its `.lock` file. The images and CI install only from the lock files (`--require-hashes`); CI fails if a lock file does not match its requirements file. Frontend and e2e: `npm install <package>@<version>` updates `package-lock.json`.
+
 ## Changing the schema
 
 1. Add a new migration in `db/migrations/versions/` (e.g. `0006_add_x.py`, with
    `revision = "0006"`, `down_revision = "0005"`), with both `upgrade()` and `downgrade()`.
-   Locally: `pip install -r db/requirements.txt && cd db && alembic revision -m "add x"`.
+   Locally: `pip install --require-hashes -r db/requirements.lock && cd db && alembic revision -m "add x"`.
 2. If the migration reads a new `*.sql` file, **add that file to the `COPY` in `db/Dockerfile`**
    so the image ships it.
 3. If it creates a table the backend writes to, **grant the needed write access explicitly**

@@ -33,7 +33,7 @@ Backend (Python 3.12):
 
 ```bash
 cd backend
-pip install -r requirements-dev.txt
+pip install --require-hashes -r requirements-dev.lock
 pytest                                   # unit + API tests with coverage
 ```
 
@@ -69,8 +69,11 @@ scripts/test-in-docker.sh
 
 Uses `docker-compose.test.yml` in its own Compose project (`kinetune_test`): an empty database in tmpfs, migrations, library import and test data, then the database tests (`db/tests/run_all_tests.sh`: DDL smoke test, privileges, data-quality checks), the backend tests with `TEST_DATABASE=1` and the frontend tests. Every report is printed; the exit code is 0 only if all suites passed. The runs are free of warnings: the frontend uses React Router 7 and silences the intended error of the error-boundary test, and the backend test client uses `httpx2`, the HTTP client Starlette 1.x expects. `ruff check` and `ruff format --check` pass on the whole backend, `npm run lint` and `npm run format:check` on the frontend. Details: [`docs/containers/README.md`](containers/README.md#test-all-suites-in-containers).
 
+## Tests in CI
+
+Every push and pull request runs all suites in GitHub Actions ([CI/CD → Stages](cicd/README.md#stages-what-is-automated-and-why)): backend and frontend tests with the coverage threshold of 70 %, the integration run `scripts/test-in-docker.sh` and the end-to-end tests `scripts/e2e.sh`. Each job writes the number of tests and the coverage to its summary and keeps the JUnit and coverage reports as artifacts; SonarCloud reads the coverage reports. A failing test or a coverage below the threshold stops the pipeline: no image is published and nothing is deployed.
+
 ## Known gaps
 
-- **CI is not set up yet** (planned with the CI/CD pipeline). All suites already run in containers with one command, `scripts/test-in-docker.sh` (see below), which the pipeline will call.
 - The repository tests need a database and are skipped without it; the uncovered lines are listed by `pytest-cov`.
 - No performance tests yet (NFR: plan check ≤ 1 s, recommendations ≤ 3 s) — they belong to the recommendation engine, which is not built yet.

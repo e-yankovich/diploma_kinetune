@@ -16,7 +16,7 @@ How to run it and its tests: [README → Quick start](../../README.md#quick-star
 | API description | OpenAPI 3.1 generated from the code, Swagger UI at `/docs`, Markdown docs | [`docs/api/`](../api/README.md) |
 | Global error handling | one JSON error body, correct status codes | `app/core/error_handlers.py`, [Errors](#global-error-handling) |
 | Structured logging | JSON to stdout, request id, central collector | `app/core/logging.py`, [Logging](#logging) |
-| Production deployment | Docker image, prod Compose file with secrets and hardening | [Deployment](#deployment) — **not yet on a public host** |
+| Production deployment | Docker image, prod Compose file with secrets and hardening, automatic deployment by CD | [Deployment](#deployment) — **not yet reachable from the internet** |
 | Test coverage ≥ 70 % | 54 tests, **99 %** with the database, 92 % without | [`docs/testing.md`](../testing.md) |
 
 ## Stack
@@ -32,7 +32,9 @@ How to run it and its tests: [README → Quick start](../../README.md#quick-star
 | Pydantic / pydantic-settings | 2.10 / 2.7 | MIT | schemas, validation, settings from the environment |
 | prometheus-client | 0.26.0 | Apache-2.0 | `/metrics` for Prometheus |
 
-All dependencies are free and open source (no paid libraries); versions are pinned in `requirements.txt` / `requirements-dev.txt`.
+All dependencies are free and open source (no paid libraries).
+
+**Pinned versions, also of the transitive dependencies.** `requirements.txt` and `requirements-dev.txt` list the direct dependencies (edited by hand); `scripts/lock-deps.sh` (pip-compile, pip-tools, BSD-3) generates `requirements.lock` and `requirements-dev.lock` with every package and the hashes of its files. The image and CI install only from the lock files with `--require-hashes`, so a build gets exactly the versions the tests ran with, and a changed or replaced package file is refused. CI checks that the lock files match the requirements files (`scripts/lock-deps.sh --check`). Why: on 4 Dec 2026 a new release of a transitive dependency (`opentelemetry-api` 1.46.0, pulled in by FastAPI without an upper bound) broke every request; the tests stopped the pipeline before an image was published, and the lock files now prevent such surprises. Updating dependencies is an explicit step: `scripts/lock-deps.sh --upgrade`, then the tests.
 
 **Licences (LR7: permissive licences only):** every runtime dependency of the backend and of the database tools, including the transitive ones, is under MIT, BSD, Apache-2.0, PSF or MIT-0 (checked on 4 Dec 2026 from the package metadata). The PostgreSQL drivers were chosen for this: asyncpg (Apache-2.0) in the backend and pg8000 (BSD-3) in the migrations and the library import replaced psycopg, which is LGPL-3.0.
 
@@ -150,21 +152,23 @@ The application never answers 200 to an error and never crashes on an exception;
 
 | Check | Result (4 Dec 2026) |
 |---|---|
-| `pip-audit -r requirements.txt` (runtime) | no known vulnerabilities (also `db/requirements.txt`) |
-| `pip-audit -r requirements-dev.txt` | `pytest 8.3.4`: PYSEC-2026-1845, fixed in 9.0.3 — **open**, test-only dependency, not in the production image; to be updated with the CI/CD work |
+| `pip-audit` on `requirements.lock` (runtime) | no known vulnerabilities (also `db/requirements.lock`) |
+| `pip-audit` on `requirements-dev.lock` | no known vulnerabilities (`pytest` updated to 9.0.3 for PYSEC-2026-1845) |
+| In CI | the job "Dependency audit" runs these checks on every push |
 | Trivy scan of the backend image | no fixable HIGH/CRITICAL issue; earlier findings fixed (FastAPI 0.115 → 0.160, Starlette 1.10, Alpine package updates) — [containers → scanning](../containers/README.md#vulnerability-scanning) |
 
 ## Deployment
 
 - **Packaged:** multi-stage Docker image `kinetune-backend:<APP_VERSION>` on the project's Alpine base image; healthcheck `GET /health`, graceful shutdown, resource limits.
 - **Production configuration ready:** `docker-compose.prod.yml` — ready images with an explicit version (optionally from a registry), Docker secrets, internal database network, read-only file system ([containers → environments](../containers/README.md#environments-dev--test--prod)).
-- **Status: not deployed to a public host yet.** The hosting provider (EU region, GDPR) is not chosen; the deployment, reachable by external users, and the automatic deployment from the repository come with the CI/CD pipeline (constraint C1: prototype deployed by 15 Dec 2026).
+- **Automatic deployment:** after every green CI run on `main` the Deploy workflow starts the tested images from GHCR on a self-hosted runner (Compose project `kinetune_prod`), runs the migrations, checks the stack and rolls back on failure ([CI/CD → Deployment](../cicd/README.md#deployment-cd)).
+- **Status: not reachable from the internet yet.** The production stack runs on the author's machine; access for external users (a tunnel or a server in the EU region, GDPR) is the next step (constraint C1: prototype deployed by 15 Dec 2026).
 
 ## Maximum level: status
 
 | Item | Status | Notes |
 |---|---|---|
-| CI/CD: build, test, image, registry, deploy | Planned | scripts are ready for the pipeline: `scripts/test-in-docker.sh`, `scripts/docker-build.sh` |
+| CI/CD: build, test, image, registry, deploy | Done | GitHub Actions: checks, tests, images in GHCR, deployment with rollback — [CI/CD](../cicd/README.md) |
 | Microservices | Not used | a modular monolith fits one developer, one coach and the deadline; the modules (api / services / repositories) are separated so a service could be split off later |
 | Asynchronous communication (queues) | Not used | no long-running or cross-service work yet; the LLM call will be an optional, time-boxed step (≤ 5 s) inside the request |
 | Caching | Not used | ~100 exercises, one coach: the database answers in milliseconds (p95 8 ms measured); a cache would add complexity without benefit |
@@ -172,7 +176,7 @@ The application never answers 200 to an error and never crashes on an exception;
 | Log management | Done | structured JSON logs, central Fluent Bit stream, filtering and search with `jq`; ELK and Loki not used (SSPL / AGPL licences) — [Centralized logging](../containers/README.md#centralized-logging-fluent-bit) |
 | Request tracing (correlation id) | Done | `X-Request-ID` from nginx through the backend, in both logs and in every error body |
 | Alerting | Partly | 5 Prometheus alert rules (backend down, error rate, slow requests, memory, log collector); notifications (Alertmanager) not set up |
-| Quality gates in CI/CD | Planned | tests, coverage threshold, linters, `pip-audit`, image scan — with the CI/CD pipeline |
+| Quality gates in CI/CD | Done | linters, tests, coverage ≥ 70 %, `pip-audit`, image scan, SonarCloud quality gate; required checks for `main` — [Quality gates](../cicd/README.md#quality-gates) |
 
 ## Common mistakes: how they are avoided
 
