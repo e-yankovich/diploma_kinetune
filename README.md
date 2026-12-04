@@ -12,7 +12,7 @@ The prototype slice covers one feature end to end — the **exercise library** (
 | **Backend** | `backend/` | FastAPI with layered architecture (routers → services → repositories behind a protocol), async SQLAlchemy 2.x ORM over the existing schema, Pydantic validation, settings only from environment variables, global error handling (one JSON error body, correct status codes 404/405/422/500/503), structured JSON logs without client IP addresses (uvicorn messages included), `/health`. Endpoints: `GET /api/v1/exercises`, `GET /api/v1/exercises/{id}`, `GET /api/v1/families`. Unit, API and repository tests: 42 tests, 98 % coverage ([`docs/testing.md`](docs/testing.md)). |
 | **API documentation** | [`docs/api/`](docs/api/README.md) | OpenAPI 3.1 generated from the code ([`schemas/openapi.json`](docs/api/schemas/openapi.json)), linted with Redocly CLI; Swagger UI at `/docs`. Getting started guide, step-by-step tutorial, reference with real request/response examples and status codes, data models, error taxonomy, architecture diagrams, documentation strategy, versioning, changelog, runnable examples. |
 | **Frontend** | `frontend/`, [`docs/frontend/architecture.md`](docs/frontend/architecture.md) | React 18 + TypeScript SPA built with Vite; 5 routes (`/exercises`, `/exercises/:id`, `/families`, `/about`, 404); pages / reusable components / hooks / centralised API client; global state (filters, notifications) with Context + useReducer; controlled filter form with validation, sortable table; error boundary, toasts, 401/403/404/500 handling, skeleton loading; responsive layout (phone/tablet/desktop, 44 px touch targets, WCAG AA contrast); ESLint + Prettier; Vitest + Testing Library tests: 33 tests, 97 % coverage. Docs: architecture and user-flow diagrams, approach, stack justification. |
-| **Containerization** | `backend/Dockerfile`, `frontend/Dockerfile`, `db/Dockerfile`, `docker-compose.yml`, [`docs/containers/`](docs/containers/README.md) | One Dockerfile per service, own Python base image (Alpine) shared by backend and db-tools, multi-stage builds, BuildKit cache mounts, pinned base images, OCI labels, build script with vulnerability scan (Trivy), start-up metrics and clean-up of old images, non-root users, `.dockerignore`, versioned image tags, healthchecks, graceful shutdown, resource limits, restart policies, JSON logs with rotation; Compose with start order db → migrate → backend → frontend, isolated networks, volume for the database, settings from `.env` (`.env.example`). Docs: images (purpose, base and why, size, optimizations, sizes before/after), containers, variables, container diagram, layer caching strategy, build pipeline diagram, vulnerability scan results, logging, metrics (build time, sizes, cold start, resource usage), resource requirements. Checklist with commands: [below](#containerization-requirement--where--how-to-check). |
+| **Containerization** | `backend/Dockerfile`, `frontend/Dockerfile`, `db/Dockerfile`, `docker-compose.yml`, [`docs/containers/`](docs/containers/README.md) | One Dockerfile per service, own Python base image (Alpine) shared by backend and db-tools, multi-stage builds, BuildKit cache mounts, pinned base images, OCI labels, build script with vulnerability scan (Trivy), start-up metrics and clean-up of old images, dev/test/prod override files (debugger, tests in containers, internal database network and hardening in prod), non-root users, `.dockerignore`, versioned image tags, healthchecks, graceful shutdown, resource limits, restart policies, JSON logs with rotation; Compose with start order db → migrate → backend → frontend, isolated networks, volume for the database, settings from `.env` (`.env.example`). Docs: images (purpose, base and why, size, optimizations, sizes before/after), containers, variables, container diagram, layer caching strategy, build pipeline diagram, vulnerability scan results, logging, metrics (build time, sizes, cold start, resource usage), resource requirements. Checklist with commands: [below](#containerization-requirement--where--how-to-check). |
 | **CI/CD** | — | Not implemented yet (planned: lint/format → build → tests → images → deploy). |
 
 ### Containerization: requirement → where → how to check
@@ -58,6 +58,11 @@ Commands run from the repository root with the stack started (`docker compose up
 | Resource limits | `deploy.resources` for every service | `docker stats --no-stream` (column `MEM USAGE / LIMIT`) |
 | Graceful shutdown with signal handling | exec-form `CMD`, PID 1 handles SIGTERM/SIGQUIT, `stop_grace_period` | `docker compose stop backend; docker compose logs backend \| tail -2` → `Application shutdown complete`; `docker inspect -f '{{.State.ExitCode}}' kinetune-backend-1` → `0` |
 | Automatic restart on failure | `restart: unless-stopped` (long-running), `"no"` (one-shot) | `docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' kinetune-backend-1` |
+| Separate compose files for dev/test/prod | `docker-compose.dev.yml`, `docker-compose.test.yml`, `docker-compose.prod.yml` on top of `docker-compose.yml`; [Environments](docs/containers/README.md#environments-dev--test--prod) | `docker compose -f docker-compose.yml -f docker-compose.prod.yml config --services` |
+| Override files for different configurations | the three files change only what differs (`!reset`, `!override`); dev/test stages in `backend/Dockerfile` (`dev`) and `frontend/Dockerfile` (`test`) | `docker compose -f docker-compose.yml -f docker-compose.dev.yml config \| grep -A3 'target:'` → `dev` |
+| Network policies for additional isolation | prod: network `data` is `internal: true`; only the frontend port published; read-only root FS, `cap_drop: [ALL]`, `no-new-privileges` | with the prod stack running: `docker run --rm --network kinetune_data busybox:1.37.0 wget -T 3 http://example.com` → `bad address`; `docker compose exec backend grep CapEff /proc/1/status` → `0000000000000000` |
+| Debug mode with debugger connection | dev: debugpy on `127.0.0.1:5678`, `--reload`, code mounted; VS Code `launch.json` in the docs | `docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build`, attach the debugger, set a breakpoint in `backend/app/api/v1/exercises.py`, open `/api/v1/exercises` |
+| Tests in containers | `docker-compose.test.yml`, `scripts/test-in-docker.sh`, `db/tests/run_all_tests.sh` | `scripts/test-in-docker.sh` → `RESULT: all test suites passed` |
 | Structured (JSON) logs | backend `app/core/logging.py`; nginx `log_format kinetune_json`; rotation `x-logging` | `docker compose logs --no-log-prefix backend frontend \| jq -c .` |
 | **Presentation: metrics** | | |
 | Build time, image sizes before/after, cold start, resource usage | [Metrics](docs/containers/README.md#metrics), [sizes before/after](docs/containers/README.md#image-size-before-and-after-optimization) | `scripts/docker-build.sh --no-cache --cold-start` prints build time, sizes, cold and warm start per service, `docker stats` at rest and under load |
@@ -177,9 +182,13 @@ The full privilege matrix and the checklist for new objects are in
 
 ```text
 docker-compose.yml           db, migrate, backend, frontend; import-library (profile "import"); seed-test (profile "test")
+docker-compose.dev.yml       dev override: backend with reload + debugger
+docker-compose.test.yml      test override: all test suites in containers
+docker-compose.prod.yml      prod override: ready images, internal db network, hardening
 docker/python-base/          Dockerfile of the project Python base image (backend, db-tools)
 docker/trivyignore.yaml      accepted image-scan findings (reason + expiry)
 scripts/docker-build.sh      image build pipeline: build, sizes, scan, cold start, clean-up
+scripts/test-in-docker.sh    runs all test suites in containers
 backend/                     FastAPI app, tests, Dockerfile
 frontend/                    React SPA, tests, Dockerfile (nginx)
 .env.example                 template for secrets (.env is git-ignored)
@@ -258,6 +267,15 @@ role: an empty result means every rule holds; `warning` rows are reported but ac
 cd backend && pip install -r requirements-dev.txt && pytest      # unit + API tests, coverage
 cd frontend && npm ci && npm run test:coverage                    # unit, component, integration
 ```
+
+### All tests in containers
+
+```bash
+scripts/test-in-docker.sh     # database (SQL), backend (with the database) and frontend suites
+```
+
+Runs in its own Compose project on a throw-away database (no host ports), next to the
+main stack; prints every report and exits with 0 only if all suites passed.
 
 Strategy, coverage numbers and the database tests of the backend: [`docs/testing.md`](docs/testing.md).
 

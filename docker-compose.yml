@@ -1,4 +1,8 @@
-# Kinetune — local / pilot environment
+# Kinetune — base Compose file = the local environment (production images,
+# ports on 127.0.0.1). Other environments add an override file:
+#   dev  : docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+#   test : scripts/test-in-docker.sh   (docker-compose.test.yml, own project)
+#   prod : docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 #
 #   cp .env.example .env              # then set real passwords
 #   docker compose up -d --build      # db -> migrate -> backend -> frontend
@@ -125,6 +129,7 @@ services:
   backend:
     build:
       context: ./backend
+      target: runtime             # production stage (dev/test stages: docker-compose.dev.yml, .test.yml)
       additional_contexts:
         python-base: service:python-base
       args:
@@ -159,6 +164,7 @@ services:
   frontend:
     build:
       context: ./frontend
+      target: runtime             # nginx image (the "test" stage is used by docker-compose.test.yml)
       args:
         APP_VERSION: ${APP_VERSION:-0.1.0}
     image: kinetune-frontend:${APP_VERSION:-0.1.0}

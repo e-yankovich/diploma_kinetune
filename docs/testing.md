@@ -52,9 +52,17 @@ npm test                 # all tests
 npm run test:coverage    # with coverage report (text + coverage/index.html)
 ```
 
+## Running all tests in containers
+
+```bash
+scripts/test-in-docker.sh
+```
+
+Uses `docker-compose.test.yml` in its own Compose project (`kinetune_test`): an empty database in tmpfs, migrations, library import and test data, then the database tests (`db/tests/run_all_tests.sh`: DDL smoke test, privileges, data-quality checks), the backend tests with `TEST_DATABASE=1` and the frontend tests. Every report is printed; the exit code is 0 only if all suites passed. Details: [`docs/containers/README.md`](containers/README.md#test-all-suites-in-containers).
+
 ## Known gaps
 
-- **CI is not set up yet** (planned with the CI/CD pipeline): tests run locally only.
+- **CI is not set up yet** (planned with the CI/CD pipeline). All suites already run in containers with one command, `scripts/test-in-docker.sh` (see below), which the pipeline will call.
 - **No browser end-to-end tests** (Playwright/Cypress) yet; the page integration tests run in jsdom with a stubbed `fetch`. One e2e test of the main flow is planned once the stack runs in CI.
 - The repository tests need a database and are skipped without it; the uncovered lines are listed by `pytest-cov`.
 - No performance tests yet (NFR: plan check ≤ 1 s, recommendations ≤ 3 s) — they belong to the recommendation engine, which is not built yet.

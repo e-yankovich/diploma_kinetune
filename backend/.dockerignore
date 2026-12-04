@@ -1,5 +1,6 @@
-# Only requirements.txt and app/ are copied into the image; everything
-# else stays out of the build context.
+# Keeps caches, local environments and secrets out of the build context.
+# The production stage ("runtime") copies only requirements.txt and app/;
+# the "dev" stage also needs requirements-dev.txt, pyproject.toml and tests/.
 .git
 .venv/
 **/__pycache__/
@@ -7,10 +8,7 @@
 .pytest_cache/
 .coverage
 .ruff_cache/
-tests/
 scripts/
-requirements-dev.txt
-pyproject.toml
 Dockerfile
 .dockerignore
 *.md

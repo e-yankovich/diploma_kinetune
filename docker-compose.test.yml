@@ -1,0 +1,98 @@
+# Kinetune — test environment (override of docker-compose.yml)
+#
+#   scripts/test-in-docker.sh        # builds, runs every suite, cleans up
+#
+# Runs all automated tests in containers, in its own Compose project, on a
+# throw-away database (tmpfs, no volume, no host ports):
+#   db -> migrate -> import-library -> seed-test -> db-tests, backend-tests
+#   frontend-tests (no database)
+#   tests: waits for all suites; exits 0 only if every suite passed
+# All test services have the profile "test" (like seed-test in the base file).
+
+services:
+  db:
+    # database in memory: every run starts empty, nothing is kept
+    volumes: !override
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+      - ./db/guard:/kinetune:ro
+    tmpfs:
+      - /var/lib/postgresql:size=512m
+    ports: !reset []
+
+  backend:
+    ports: !reset []
+
+  frontend:
+    ports: !reset []
+
+  import-library:
+    profiles: ["import", "test"]
+
+  seed-test:
+    depends_on:
+      import-library:
+        condition: service_completed_successfully
+
+  # SQL tests: DDL smoke test, role privileges, data-quality checks
+  db-tests:
+    image: postgres:18.7
+    profiles: ["test"]
+    environment:
+      PGHOST: db
+      PGPORT: 5432
+      PGDATABASE: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+      PGUSER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      READER_PASSWORD: ${READER_PASSWORD:?set READER_PASSWORD in .env}
+    networks: [data]
+    depends_on:
+      seed-test:
+        condition: service_completed_successfully
+    volumes:
+      - ./db:/db:ro
+    entrypoint: ["bash", "/db/tests/run_all_tests.sh"]
+
+  # backend: unit, API and repository tests (TEST_DATABASE=1) with coverage
+  backend-tests:
+    build:
+      context: ./backend
+      target: dev
+      additional_contexts:
+        python-base: service:python-base
+    image: kinetune-backend-dev:${APP_VERSION:-0.1.0}
+    profiles: ["test"]
+    environment:
+      TEST_DATABASE: "1"
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+      DB_USER: kinetune_api
+      DB_PASSWORD: ${API_PASSWORD:?set API_PASSWORD in .env}
+    networks: [data]
+    depends_on:
+      seed-test:
+        condition: service_completed_successfully
+    command: ["pytest", "-q"]
+
+  # frontend: Vitest unit, component and integration tests with coverage
+  frontend-tests:
+    build:
+      context: ./frontend
+      target: test
+    image: kinetune-frontend-test:${APP_VERSION:-0.1.0}
+    profiles: ["test"]
+    network_mode: none
+
+  # waits for every suite; "run --rm tests" fails if any of them failed
+  tests:
+    image: postgres:18.7
+    profiles: ["test"]
+    network_mode: none
+    depends_on:
+      db-tests:
+        condition: service_completed_successfully
+      backend-tests:
+        condition: service_completed_successfully
+      frontend-tests:
+        condition: service_completed_successfully
+    entrypoint: ["echo", "all test suites passed"]

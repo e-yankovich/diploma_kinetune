@@ -19,6 +19,14 @@ docker compose ps                    # all long-running services should be "heal
 
 Stop: `docker compose down` (data kept in the volume). Delete everything including data: `docker compose down -v`.
 
+Other environments (details in "Environments"):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build    # dev: reload + debugger
+scripts/test-in-docker.sh                                                      # test: all suites in containers
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d          # prod: ready images, hardened
+```
+
 ## Container architecture
 
 ```mermaid
@@ -57,7 +65,11 @@ Start order (`depends_on`): `db` healthy → `migrate` completed successfully �
 | `frontend` | `kinetune-frontend:0.1.0` | `frontend/Dockerfile` | Serves the built SPA, proxies `/api` to the backend | build: `node:22.12-alpine` → runtime: `nginxinc/nginx-unprivileged:1.30.6-alpine` | ~113 MB | `nginx` (101) |
 | `backend` | `kinetune-backend:0.1.0` | `backend/Dockerfile` | REST API (FastAPI, uvicorn) | build and runtime: `kinetune-python-base` | ~207 MB | `app` (10001) |
 | `migrate`, `import-library` | `kinetune-db-tools:0.1.0` | `db/Dockerfile` | Alembic migrations; library import script | build and runtime: `kinetune-python-base` | ~156 MB | `app` (10001) |
-| `db`, `seed-test` | `postgres:18.7` (official) | — | Database; test data loader (psql) | — | — | `postgres` |
+| `db`, `seed-test`, `db-tests` | `postgres:18.7` (official) | — | Database; test data loader and SQL tests (psql) | — | — | `postgres` |
+| dev / test only | `kinetune-backend-dev:0.1.0` | `backend/Dockerfile`, stage `dev` | Backend with dev dependencies (pytest, ruff, debugpy) and tests; dev environment and `backend-tests` | `kinetune-python-base` | ~318 MB | `app` (10001) |
+| test only | `kinetune-frontend-test:0.1.0` | `frontend/Dockerfile`, stage `test` | Node with all dependencies and sources; runs Vitest | `node:22.12-alpine` | ~404 MB | `node` |
+
+The dev and test images are never deployed; the production stages (`runtime`) do not contain anything from them.
 
 ### Main optimizations per image
 
@@ -194,6 +206,67 @@ Findings of the first scan and what was done (3 Dec 2026):
 
 Result: **no fixable HIGH/CRITICAL vulnerability in the project images.** Dependencies of the application code (`pip-audit`, `npm audit`) are checked in the CI pipeline.
 
+## Environments (dev / test / prod)
+
+One base file and one override file per environment. Compose merges the files in the given order; the override changes only what differs (`!reset` removes a setting of the base file, `!override` replaces a list — Compose 2.24+).
+
+| | Local (base) | Dev | Test | Prod |
+|---|---|---|---|---|
+| Files | `docker-compose.yml` | + `docker-compose.dev.yml` | + `docker-compose.test.yml` | + `docker-compose.prod.yml` |
+| Start | `docker compose up -d --build` | `docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build` | `scripts/test-in-docker.sh` | `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d` |
+| Compose project | `kinetune` | `kinetune` | `kinetune_test` (runs next to the main stack) | `kinetune` |
+| Backend image | `runtime` stage | `dev` stage: dev dependencies, `--reload`, debugpy | `dev` stage, runs `pytest` | `runtime`, never built on the server |
+| Code | in the image | `backend/app/` and `backend/tests/` mounted read-only from the host | in the image | in the image |
+| Database data | volume `pgdata` | volume `pgdata` | tmpfs (empty on every run) | volume `pgdata` |
+| Host ports (127.0.0.1) | db, backend, frontend | + debugger 5678 | none | frontend only |
+| Network `data` | isolated | isolated | isolated | **internal**: no route to the internet or the host |
+| Logs | `LOG_LEVEL` from `.env` | `DEBUG` | `.env` | `INFO` |
+| Hardening | non-root | non-root | non-root | + read-only root file system, all capabilities dropped, `no-new-privileges` |
+
+### Dev: debugging and auto-reload
+
+The backend runs the `dev` stage of `backend/Dockerfile`: `python -m debugpy --listen 0.0.0.0:5678 -m uvicorn ... --reload`. A change in `backend/app/` restarts the server within a second (WatchFiles), without a rebuild. The debugger port is published on `127.0.0.1:${DEBUG_PORT:-5678}` only; the file must never be used on a server.
+
+Attach from VS Code (`.vscode/launch.json`):
+
+```json
+{
+  "name": "Attach to backend (Docker)",
+  "type": "debugpy",
+  "request": "attach",
+  "connect": { "host": "127.0.0.1", "port": 5678 },
+  "pathMappings": [{ "localRoot": "${workspaceFolder}/backend/app", "remoteRoot": "/app/app" }]
+}
+```
+
+Any client of the Debug Adapter Protocol can attach the same way (host `127.0.0.1`, port 5678, path mapping `backend/app` → `/app/app`). PyCharm's own debug server uses a different protocol (pydevd), so with PyCharm use its Docker Compose interpreter instead.
+
+Backend tests inside the dev container: `docker compose -f docker-compose.yml -f docker-compose.dev.yml exec backend pytest`. For hot reload of the SPA run `npm run dev` in `frontend/` on the host (Vite proxies `/api` to `localhost:8000`).
+
+### Test: all suites in containers
+
+`scripts/test-in-docker.sh` builds the images, starts the project `kinetune_test` and runs `docker compose run --rm tests`. Order (`depends_on` with `service_completed_successfully`):
+
+```mermaid
+flowchart LR
+    db[(db<br/>tmpfs)] --> mig[migrate] --> imp[import-library] --> seed[seed-test]
+    seed --> dbt[db-tests<br/>smoke, privileges,<br/>data quality]
+    seed --> bt[backend-tests<br/>pytest, TEST_DATABASE=1]
+    ft[frontend-tests<br/>Vitest, no network]
+    dbt --> t[tests]
+    bt --> t
+    ft --> t
+```
+
+The script prints the report of every suite, removes the project (also after a failure) and exits with 0 only if all suites passed — ready for the CI pipeline. Measured: about 14 s with the images in the cache (DDL smoke 88 PASS, privileges 81 PASS, data quality 0 errors / 7 intended warnings, backend 42 passed / 98 %, frontend 33 passed / 97.5 %).
+
+### Prod: ready images, network policy, hardening
+
+- **Images:** `build` is removed (`!reset`); the images come with an explicit version — `APP_VERSION` is required — from the local Docker or from a registry (`IMAGE_REGISTRY`, filled by the CI/CD pipeline). `python-base` and `seed-test` are disabled.
+- **Network policy:** the network `data` is `internal: true`: db, migrate and the database side of the backend have no route outside the Docker host (checked: `wget http://example.com` from the `data` network → `bad address`). The backend can still reach the internet through `web` (needed later for the LLM API). No database or backend port on the host; only the frontend port, for the TLS reverse proxy.
+- **Hardening:** backend, frontend, migrate and import-library run with a read-only root file system (`/tmp` and the rendered nginx config in tmpfs), `cap_drop: [ALL]` (checked: effective capabilities `0`) and `no-new-privileges`; db keeps the default capabilities (PostgreSQL switches to its user at start) but gets `no-new-privileges`.
+- **Secrets:** still read from `.env` (git-ignored, never in an image); file-based Docker secrets are planned.
+
 ## Containers
 
 | Container | Role | Ports (host → container) | Volumes / mounts | Environment | Healthcheck | Limits (CPU / RAM) | Restart | Stop |
@@ -245,7 +318,9 @@ All values are read from `.env` (template: `.env.example`). `.env` is git-ignore
 | `DB_PORT` | db | Host port of PostgreSQL (default 5432, bound to 127.0.0.1) |
 | `API_PORT` | backend | Host port of the API (default 8000, bound to 127.0.0.1) |
 | `WEB_PORT` | frontend | Host port of the frontend (default 8080, bound to 127.0.0.1) |
-| `LOG_LEVEL` | backend | `DEBUG`, `INFO` (default), `WARNING`, `ERROR` |
+| `LOG_LEVEL` | backend | `DEBUG`, `INFO` (default), `WARNING`, `ERROR` (dev: always `DEBUG`, prod: always `INFO`) |
+| `DEBUG_PORT` | backend (dev only) | Host port of the debugger (default 5678, bound to 127.0.0.1) |
+| `IMAGE_REGISTRY` | all images (prod only) | Registry prefix with a trailing slash, e.g. `ghcr.io/<owner>/`; empty = local images |
 | `APP_VERSION` | all built images | Image tag (default `0.1.0`) |
 
 Variables of `scripts/docker-build.sh` (optional, in the shell): `APP_VERSION` (overrides `.env`), `COLD_DB_PORT`, `COLD_API_PORT`, `COLD_WEB_PORT` (host ports of the cold-start project, default 55432/58000/58080), `LOAD_REQUESTS`, `LOAD_PARALLEL` (load sample, default 1000/10).
@@ -312,4 +387,4 @@ Measured with the imported library (`docker stats`, see "Metrics"): at rest back
 | CPU | 1 core | 2 cores |
 | RAM (containers) | 1 GB | 2 GB |
 | Disk | 3 GB (images ~1 GB incl. postgres, build cache, data) | 5 GB |
-| Software | Docker Engine 25+ (healthcheck `start_interval`) with Compose v2.20+ | — |
+| Software | Docker Engine 25+ (healthcheck `start_interval`) with Compose v2.24+ (`!reset` / `!override` in the override files) | — |

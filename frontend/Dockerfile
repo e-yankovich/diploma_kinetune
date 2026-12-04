@@ -15,6 +15,18 @@ COPY index.html vite.config.ts tsconfig.json ./
 COPY src ./src
 RUN npm run build
 
+# Test image (docker-compose.test.yml): the same dependencies and sources,
+# runs the Vitest suite with coverage (thresholds 70 % in vite.config.ts).
+# Never shipped: Compose builds the "runtime" target for the application.
+FROM build AS test
+# Vite writes a temporary bundled config next to vite.config.ts and a cache
+# in node_modules/.vite: only these two directories become writable for
+# the non-root user "node" (no recursive chown of node_modules)
+RUN chown node:node /app \
+ && mkdir -p node_modules/.vite && chown node:node node_modules/.vite
+USER node
+CMD ["npx", "vitest", "run", "--coverage", "--coverage.reportsDirectory=/tmp/coverage"]
+
 FROM nginxinc/nginx-unprivileged:1.30.6-alpine AS runtime
 # security fixes of the Alpine packages published after the base image was
 # built (found by the image scan); needs root for a moment, --no-cache keeps

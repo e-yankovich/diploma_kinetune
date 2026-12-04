@@ -1,0 +1,33 @@
+# Kinetune — development environment (override of docker-compose.yml)
+#
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+#
+# Differences from the base file:
+#   - backend runs the "dev" stage: dev dependencies, auto-reload on code
+#     changes (app/ is mounted from the host), debug logs
+#   - debugger: debugpy listens on 127.0.0.1:${DEBUG_PORT:-5678}
+#     (VS Code / PyCharm "attach", path mapping ./backend/app -> /app/app)
+#   - the backend tests can run in the container:
+#       docker compose -f docker-compose.yml -f docker-compose.dev.yml exec backend pytest
+# The frontend stays the nginx image; for hot reload of the SPA run
+# "npm run dev" in frontend/ on the host (proxies /api to localhost:8000).
+# Never use this file on a server: it opens a debugger port.
+
+services:
+  backend:
+    build:
+      target: dev
+    image: kinetune-backend-dev:${APP_VERSION:-0.1.0}
+    environment:
+      LOG_LEVEL: DEBUG
+    ports:
+      # debugger, reachable only from this machine
+      - "127.0.0.1:${DEBUG_PORT:-5678}:5678"
+    volumes:
+      # code and tests from the host: changes are picked up without a rebuild
+      - ./backend/app:/app/app:ro
+      - ./backend/tests:/app/tests:ro
+    # the reloader restarts the server process; give it more memory headroom
+    deploy:
+      resources:
+        limits: {cpus: "1.0", memory: 768M}

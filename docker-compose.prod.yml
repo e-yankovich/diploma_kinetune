@@ -1,0 +1,74 @@
+# Kinetune — production environment (override of docker-compose.yml)
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml pull     # with a registry
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+#
+# Differences from the base file:
+#   - nothing is built on the server: ready images with an explicit version
+#     (APP_VERSION is required, never "latest"), optionally from a registry
+#     (IMAGE_REGISTRY, e.g. "ghcr.io/<owner>/" with the trailing slash)
+#   - network "data" is internal: the database, the migrations and the
+#     backend's database traffic have no route to the internet or the host
+#   - only the frontend publishes a port (for the TLS reverse proxy on the
+#     host); no database port, no direct backend port
+#   - hardening: read-only root file systems (temporary files in tmpfs), all
+#     Linux capabilities dropped where the process needs none, no privilege
+#     escalation (no-new-privileges)
+# Secrets as files (Docker secrets) instead of .env: see docs/containers.
+
+x-hardened: &hardened
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+networks:
+  data:
+    internal: true
+
+services:
+  python-base:
+    # no image is built in production
+    profiles: ["build"]
+
+  db:
+    ports: !reset []
+    # PostgreSQL needs its default capabilities (it switches to the
+    # "postgres" user at start), but may never gain new privileges
+    security_opt: ["no-new-privileges:true"]
+
+  migrate:
+    build: !reset null
+    image: ${IMAGE_REGISTRY:-}kinetune-db-tools:${APP_VERSION:?set APP_VERSION in .env}
+    pull_policy: missing
+    <<: *hardened
+
+  backend:
+    build: !reset null
+    image: ${IMAGE_REGISTRY:-}kinetune-backend:${APP_VERSION:?set APP_VERSION in .env}
+    pull_policy: missing
+    environment:
+      LOG_LEVEL: INFO
+    ports: !reset []
+    <<: *hardened
+    tmpfs:
+      - /tmp:size=16m
+
+  frontend:
+    build: !reset null
+    image: ${IMAGE_REGISTRY:-}kinetune-frontend:${APP_VERSION:?set APP_VERSION in .env}
+    pull_policy: missing
+    <<: *hardened
+    tmpfs:
+      # nginx temp files and pid; the server config rendered from the template
+      - /tmp:size=16m
+      - /etc/nginx/conf.d:size=1m,uid=101,gid=101
+
+  import-library:
+    build: !reset null
+    image: ${IMAGE_REGISTRY:-}kinetune-db-tools:${APP_VERSION:?set APP_VERSION in .env}
+    pull_policy: missing
+    <<: *hardened
+
+  seed-test:
+    # test data never goes to production
+    profiles: ["never"]
