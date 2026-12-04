@@ -1,0 +1,55 @@
+# Fluent Bit: central log collector of the monitoring environment
+# (docker-compose.monitoring.yml).
+#
+# The Kinetune containers still write their logs to stdout/stderr; in the
+# monitoring environment Docker sends them with its "fluentd" log driver to
+# this collector (forward protocol, port 24224). Fluent Bit
+#   1. parses the JSON lines of the backend and nginx into fields,
+#   2. drops any client-address field, should one ever appear (NFR7),
+#   3. writes one JSON stream with all services to its stdout, so
+#      "docker compose logs fluent-bit" shows the whole system in order.
+# Each record carries container_name, source (stdout/stderr) and the tag
+# kinetune.<container>; the backend and nginx records share request_id.
+
+service:
+  flush: 1
+  log_level: info
+  # /api/v1/health and /api/v2/metrics/prometheus (scraped by Prometheus)
+  http_server: on
+  http_listen: 0.0.0.0
+  http_port: 2020
+  health_check: on
+
+parsers:
+  - name: json
+    format: json
+
+pipeline:
+  inputs:
+    - name: forward
+      listen: 0.0.0.0
+      port: 24224
+
+  filters:
+    # JSON log lines become fields; other lines (PostgreSQL, Alembic) keep
+    # the text in "log"
+    - name: parser
+      match: "kinetune.*"
+      key_name: log
+      parser: json
+      reserve_data: on
+    # privacy guard: no client address may leave the collector
+    - name: modify
+      match: "*"
+      remove:
+        - remote_addr
+        - client_ip
+        - client_addr
+        - x_forwarded_for
+
+  outputs:
+    - name: stdout
+      match: "*"
+      format: json_lines
+      json_date_key: collected_at
+      json_date_format: iso8601

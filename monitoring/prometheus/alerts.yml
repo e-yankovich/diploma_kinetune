@@ -45,3 +45,11 @@ groups:
           severity: warning
         annotations:
           summary: "Container {{ $labels.name }} uses more than 90 % of its memory limit"
+
+      - alert: LogCollectorDown
+        expr: up{job="fluent-bit"} == 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Fluent Bit does not answer for 1 minute; logs stay in the local Docker copy"

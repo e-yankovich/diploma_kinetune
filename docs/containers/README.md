@@ -191,7 +191,7 @@ scripts/docker-build.sh --help               # all options
 | Severities that count | HIGH, CRITICAL |
 | Only issues with a published fix | yes (`--ignore-unfixed`): an issue without a fix cannot be acted on |
 | Project images (`kinetune-backend`, `-db-tools`, `-frontend`) | any finding **fails** the pipeline |
-| Official third-party images (`postgres:18.7`, `prom/prometheus`, `cadvisor`) | reported as a warning; the fix is a newer upstream tag |
+| Official third-party images (`postgres:18.7`, `prom/prometheus`, `cadvisor`, `fluent-bit`) | reported as a warning; the fix is a newer upstream tag |
 | Accepted findings | `docker/trivyignore.yaml`: each entry has a reason and an expiry date, after which the scan fails again |
 
 Findings of the first scan and what was done (3 Dec 2026):
@@ -204,7 +204,7 @@ Findings of the first scan and what was done (3 Dec 2026):
 | frontend | 6 issues in nginx 1.30.6 itself, fixed in 1.30.7 (no unprivileged image yet) | accepted until 15 Jan 2027 in `docker/trivyignore.yaml`: they affect the mail proxy, HTTP/2, HTTP/3, TLS and the `resolver` directive, none of which the Kinetune configuration enables (plain HTTP/1.1 on port 8080) |
 | postgres:18.7 (third-party) | `gosu` built with an old Go standard library; `zstd` without the latest Debian fix | accepted, reported on every scan: `gosu` runs only for a moment at container start to drop root privileges and then replaces itself with PostgreSQL (`exec`), its network and TLS code is never used; `zstd` is fixed by the next upstream rebuild of the image |
 
-| prom/prometheus, cadvisor (third-party, monitoring only; 4 Dec 2026) | Prometheus: 1 HIGH in its Go binaries; cAdvisor v0.57.0 (the newest release): ~80 HIGH in Alpine packages and its Go binary | accepted, reported on every scan: both run only in the optional monitoring environment, have no internet-facing port (Prometheus on 127.0.0.1 only, cAdvisor on the internal `monitoring` network only) and handle no user data; updated when upstream publishes fixed images |
+| prom/prometheus, cadvisor, fluent-bit (third-party, monitoring only; 4 Dec 2026) | Prometheus: 1 HIGH in its Go binaries; cAdvisor v0.57.0 (the newest release): ~80 HIGH in Alpine packages and its Go binary; Fluent Bit 5.1.5: 59 HIGH in Debian 13.7 packages (5.2.0 has the same base and the same findings) | accepted, reported on every scan: both run only in the optional monitoring environment, have no internet-facing port (Prometheus on 127.0.0.1 only, cAdvisor on the internal `monitoring` network only) and handle no user data; updated when upstream publishes fixed images |
 
 Result: **no fixable HIGH/CRITICAL vulnerability in the project images.** Dependencies of the application code (`pip-audit`, `npm audit`) are checked in the CI pipeline.
 
@@ -329,6 +329,7 @@ flowchart LR
     prom -->|scrape 15 s| be
     prom -->|scrape 15 s| cad
     cad -.->|read-only: cgroups, Docker and<br/>containerd sockets| host[(Docker host)]
+    prom -->|scrape 15 s| fb[fluent-bit<br/>5.1.5]
     user([developer]) -->|127.0.0.1:9090| prom
 ```
 
@@ -336,9 +337,10 @@ flowchart LR
 |---|---|---|
 | Backend `GET /metrics` (`backend/app/core/metrics.py`, `prometheus-client`) | requests by method, **route template** and status; request duration histogram (buckets up to the NFR targets 1 s / 3 s / 8 s); requests in progress; version; process CPU, memory, open files | `kinetune_http_requests_total{path="/api/v1/exercises/{exercise_id}",status="200"}` |
 | cAdvisor | CPU, memory (working set and limit), network, file system of **every container** — the performance metrics of the containers | `container_memory_working_set_bytes{name="kinetune-backend-1"}` |
+| Fluent Bit | records received and sent, errors, retries of the log collector | `fluentbit_input_records_total` |
 | Prometheus | its own health and storage | `up{job="backend"}` |
 
-Alert rules (`monitoring/prometheus/alerts.yml`, shown on the Prometheus "Alerts" page; no Alertmanager in the prototype):
+Alert rules (5, `monitoring/prometheus/alerts.yml`, shown on the Prometheus "Alerts" page; no Alertmanager in the prototype):
 
 | Alert | Condition |
 |---|---|
@@ -346,6 +348,7 @@ Alert rules (`monitoring/prometheus/alerts.yml`, shown on the Prometheus "Alerts
 | `HighErrorRate` | more than 5 % of API requests end with 5xx for 5 minutes |
 | `SlowRequests` | 95th percentile of the request duration above 3 s (the NFR target for recommendations) for 5 minutes |
 | `ContainerMemoryNearLimit` | a Kinetune container uses more than 90 % of its memory limit for 5 minutes |
+| `LogCollectorDown` | Fluent Bit does not answer for 1 minute |
 
 Useful queries:
 
@@ -358,9 +361,10 @@ histogram_quantile(0.95, sum by (le) (rate(kinetune_http_request_duration_second
 
 Design decisions:
 - **`/metrics` is not public:** it is hidden from the OpenAPI document and nginx proxies only `/api/`, so it is not reachable through the frontend; in prod the backend has no host port and Prometheus reads it inside the `monitoring` network. Labels contain no URL parameters and no client address (NFR7); unknown paths share the label `unmatched`, so random URLs cannot create new time series.
-- **Licences (LR7):** Prometheus, cAdvisor and `prometheus-client` are Apache 2.0. Grafana is AGPL and therefore not used; the Prometheus UI shows graphs and alerts.
+- **Licences (LR7):** Prometheus, cAdvisor, Fluent Bit and `prometheus-client` are Apache 2.0. Grafana is AGPL and therefore not used; the Prometheus UI shows graphs and alerts.
 - **Security:** Prometheus runs as its non-root user with a read-only root file system, no capabilities and no shell (distroless; the healthcheck uses `promtool check healthy`). cAdvisor needs root and read-only access to the cgroups and the Docker/containerd sockets to see the containers; it has no published port and no `--privileged`, and only Prometheus can reach it. The database and the frontend are not on the `monitoring` network.
-- **Cost:** measured at rest: Prometheus ~42 MB RAM, cAdvisor ~55 MB, both under 1 % CPU (limits 512 MB and 256 MB).
+- **Cost:** measured at rest: Prometheus ~42 MB RAM, cAdvisor ~55 MB, Fluent Bit ~23 MB, all under 1 % CPU (limits 512, 256 and 128 MB).
+- **Logs:** the same override sends the logs of all Kinetune containers to Fluent Bit — see "Centralized logging" in the Logging section.
 
 ## Containers
 
@@ -372,6 +376,7 @@ Design decisions:
 | `frontend` | nginx: built SPA + `/api` proxy to the backend | `127.0.0.1:${WEB_PORT}` → 8080 | — | `BACKEND_URL`, `NGINX_ENTRYPOINT_QUIET_LOGS` (image) | HTTP `GET /`, every 10 s (every 1 s during the first 30 s), 5 retries | 0.5 / 128 MB (reserved 32 MB) | `unless-stopped` | SIGQUIT (graceful), grace 10 s |
 | `import-library` | One-shot, profile `import`: library import as `kinetune_admin` | — | `./db/library` → `/data` (ro) | `PG*` (libpq) | none (exit code) | 0.5 / 512 MB | `no` | exits by itself |
 | `prometheus` | Monitoring (`docker-compose.monitoring.yml`): collects and stores metrics, evaluates alert rules | `127.0.0.1:${PROMETHEUS_PORT}` → 9090 | `promdata` → `/prometheus`; `./monitoring/prometheus` (ro) | — | `promtool check healthy`, every 15 s (1 s while starting) | 0.5 / 512 MB | `unless-stopped` | SIGTERM, grace 30 s |
+| `fluent-bit` | Monitoring: central log collector (forward input from the Docker daemon) | `127.0.0.1:${FLUENT_PORT}` → 24224; 2020 (metrics) inside `monitoring` | `./monitoring/fluent-bit` (ro) | — | none (distroless); Prometheus target `fluent-bit`, alert `LogCollectorDown` | 0.5 / 128 MB | `unless-stopped` | SIGTERM, flushes, grace 10 s |
 | `cadvisor` | Monitoring: CPU, memory, network, disk of every container | — | `/`, `/sys`, `/var/lib/docker`, Docker and containerd sockets (all ro) | — | image healthcheck (`/healthz`), every 30 s | 0.5 / 256 MB | `unless-stopped` | SIGTERM |
 | `seed-test` | One-shot, profile `test`: test data as `kinetune_migrator` | — | `./db/seed` → `/seed` (ro) | `PG*` (libpq) | none (exit code) | 0.5 / 256 MB | `no` | exits by itself |
 
@@ -400,6 +405,35 @@ docker compose logs --no-log-prefix frontend backend | jq -c 'select(.request_id
 
 PostgreSQL stays in text format on purpose: its JSON log (`log_destination = jsonlog`) needs the logging collector, which writes **files** inside the container — against the "logs to stdout" rule.
 
+### Centralized logging (Fluent Bit)
+
+In the monitoring environment (`docker-compose.monitoring.yml`) all Kinetune containers send their logs to one collector, [Fluent Bit](https://fluentbit.io) 5.1.5 (Apache 2.0):
+
+```mermaid
+flowchart LR
+    db[db] & mig[migrate] & be[backend] & fe[frontend] -->|stdout/stderr| dd[Docker daemon<br/>log driver fluentd]
+    dd -->|forward protocol<br/>127.0.0.1:24224| fb[fluent-bit<br/>parse JSON, drop address fields]
+    dd -.->|local copy| dl[docker compose logs service]
+    fb -->|one JSON stream| out[docker compose logs fluent-bit]
+    fb -->|/api/v2/metrics/prometheus| prom[prometheus]
+```
+
+- The applications are unchanged: they still write to stdout/stderr. Only the override switches their Docker log driver to `fluentd` (`!override`, anchor `x-central-logging`); the monitoring containers keep `json-file`, so the collector never collects its own output.
+- Fluent Bit (`monitoring/fluent-bit/fluent-bit.yaml`) parses the JSON lines of the backend and nginx into fields, keeps text lines (PostgreSQL, Alembic) in `log`, removes any client-address field should one ever appear (NFR7) and writes one JSON stream of all services. Every record carries `container_name`, `source` (stdout/stderr) and the tag `kinetune.<container>`.
+- Read everything in one place, in time order:
+
+```bash
+M="docker compose -f docker-compose.yml -f docker-compose.monitoring.yml"
+$M logs -f --no-log-prefix fluent-bit | jq -c '{container_name, level, message, path, status}'
+$M logs --no-log-prefix fluent-bit | jq -c 'select(.request_id=="<id>")'          # one request, nginx + backend
+$M logs --no-log-prefix fluent-bit | jq -c 'select(.level=="ERROR")'              # all errors
+```
+
+- **Reliability:** `fluentd-async: "true"` — a container starts and runs while the collector is down. Checked: with the collector stopped the API kept answering 200 and the backend restarted normally; after a short outage the buffered records were delivered as soon as the collector came back. Records of a container that is restarted during the outage are not delivered to the collector, but stay in the local copy (`docker compose logs <service>`). Prometheus scrapes the collector; the alert `LogCollectorDown` fires after one minute without an answer.
+- **Storage:** the collector writes to its own stdout, which Docker keeps with rotation (3 × 10 MB). A long-term log store (for example OpenSearch, Apache 2.0) can be added later as one more Fluent Bit output; Loki and the ELK stack are not used (AGPL / SSPL licences, LR7, and more memory than the whole application).
+- **Security:** the image is distroless and runs as `nobody` (65534) with a read-only root file system, no capabilities and `no-new-privileges`; the input port is published on 127.0.0.1 only (the Docker daemon connects to it), the metrics port only inside the `monitoring` network. No healthcheck is possible without a shell or curl; the Prometheus target replaces it.
+- **Cost:** ~23 MB RAM, under 0.1 % CPU at rest (limit 128 MB).
+
 ## Environment variables
 
 All values are read from `.env` (template: `.env.example`). `.env` is git-ignored.
@@ -420,6 +454,7 @@ All values are read from `.env` (template: `.env.example`). `.env` is git-ignore
 | `DB_PASSWORD_FILE`, `PGPASSWORD_FILE` | backend, migrate (`POSTGRES_PASSWORD_FILE`), import-library (prod) | Path of the service's own secret |
 | `DEBUG_PORT` | backend (dev only) | Host port of the debugger (default 5678, bound to 127.0.0.1) |
 | `PROMETHEUS_PORT` | prometheus (monitoring only) | Host port of the Prometheus UI (default 9090, bound to 127.0.0.1) |
+| `FLUENT_PORT` | fluent-bit, log driver of all Kinetune containers (monitoring only) | Host port of the log input (default 24224, bound to 127.0.0.1) |
 | `IMAGE_REGISTRY` | all images (prod only) | Registry prefix with a trailing slash, e.g. `ghcr.io/<owner>/`; empty = local images |
 | `APP_VERSION` | all built images | Image tag (default `0.1.0`) |
 
@@ -437,6 +472,7 @@ Variables set inside `docker-compose.yml` (not in `.env`): backend `DB_HOST=db`,
 | `./db/library` (read-only) | import-library | The library workbook |
 | `./db/seed` (read-only) | seed-test | Test data SQL |
 | `promdata` (named volume, monitoring) | prometheus | Metrics database, kept 7 days |
+| `./monitoring/fluent-bit` (read-only) | fluent-bit | `fluent-bit.yaml` (input, JSON parser, privacy filter, output) |
 | `./monitoring/prometheus` (read-only) | prometheus | `prometheus.yml` (scrape targets) and `alerts.yml` (alert rules) |
 | `./secrets/*.txt` → `/run/secrets/` (read-only, prod) | db, migrate, backend, import-library | Docker secrets (passwords); each service gets only its own |
 | `kinetune-trivy-cache` (named volume) | Trivy (build script) | Vulnerability database cache of the image scan; safe to delete |
@@ -483,11 +519,11 @@ Load sample: 1000 requests `GET /api/v1/exercises` (the full library, ~21 KB eac
 
 ## Resource requirements
 
-Measured with the imported library (`docker stats`, see "Metrics"): at rest backend ~70 MB RAM, PostgreSQL ~26 MB, frontend ~3 MB, CPU near 0 %; under load (1000 requests, 10 in parallel) backend ~74 MB and up to its 1-CPU limit, PostgreSQL ~44 MB. The memory limits of the default stack add up to 1.4 GB; the monitoring adds about 100 MB in use (limits 768 MB).
+Measured with the imported library (`docker stats`, see "Metrics"): at rest backend ~70 MB RAM, PostgreSQL ~26 MB, frontend ~3 MB, CPU near 0 %; under load (1000 requests, 10 in parallel) backend ~74 MB and up to its 1-CPU limit, PostgreSQL ~44 MB. The memory limits of the default stack add up to 1.4 GB; the monitoring and the log collector add about 120 MB in use (limits 896 MB).
 
 | | Minimum | Recommended |
 |---|---|---|
 | CPU | 1 core | 2 cores |
-| RAM (containers) | 1 GB (1.5 GB with monitoring) | 2 GB |
+| RAM (containers) | 1 GB (1.5 GB with monitoring and log collector) | 2 GB |
 | Disk | 3 GB (images ~1 GB incl. postgres, build cache, data) | 5 GB |
 | Software | Docker Engine 25+ (healthcheck `start_interval`) with Compose v2.24+ (`!reset` / `!override` in the override files) | — |

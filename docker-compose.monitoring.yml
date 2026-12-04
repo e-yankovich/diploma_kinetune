@@ -7,15 +7,33 @@
 #   - prometheus: collects and stores the metrics (7 days), evaluates the
 #     alert rules; UI on http://127.0.0.1:${PROMETHEUS_PORT:-9090}
 #   - cadvisor: CPU, memory, network and disk metrics of every container
-#   - network "monitoring": prometheus, cadvisor and the backend (/metrics);
-#     the database and the frontend are not on it
-# All components are Apache 2.0 licensed (Grafana is AGPL and not used).
+#   - fluent-bit: central log collector; the Kinetune containers send their
+#     stdout/stderr to it with Docker's "fluentd" log driver; it parses the
+#     JSON lines and writes one stream with all services:
+#       docker compose -f docker-compose.yml -f docker-compose.monitoring.yml logs -f fluent-bit
+#   - network "monitoring": prometheus, cadvisor, fluent-bit and the backend
+#     (/metrics); the database and the frontend are not on it
+# All components are Apache 2.0 licensed (Grafana and Loki are AGPL and not used).
 
 x-logging: &default-logging
   driver: json-file
   options:
     max-size: "10m"
     max-file: "3"
+
+# Logs of the Kinetune containers go to Fluent Bit. "fluentd-async": a
+# container starts and runs even while the collector is down (logs are
+# buffered). Docker keeps a local copy, so "docker compose logs <service>"
+# still works. The monitoring containers themselves keep the json-file
+# driver, so the collector never collects its own output.
+x-central-logging: &central-logging
+  driver: fluentd
+  options:
+    # the Docker daemon (not a container) connects, so the port is published
+    # on the host loopback interface
+    fluentd-address: 127.0.0.1:${FLUENT_PORT:-24224}
+    fluentd-async: "true"
+    tag: kinetune.{{.Name}}
 
 networks:
   monitoring:
@@ -24,9 +42,55 @@ volumes:
   promdata:
 
 services:
+  db:
+    logging: !override
+      <<: *central-logging
+
+  migrate:
+    logging: !override
+      <<: *central-logging
+
   backend:
     # Prometheus reads GET /metrics through this network
     networks: [data, web, monitoring]
+    logging: !override
+      <<: *central-logging
+
+  frontend:
+    logging: !override
+      <<: *central-logging
+
+  import-library:
+    logging: !override
+      <<: *central-logging
+
+  seed-test:
+    logging: !override
+      <<: *central-logging
+
+  fluent-bit:
+    image: fluent/fluent-bit:5.1.5
+    restart: unless-stopped
+    command: ["-c", "/fluent-bit/etc/fluent-bit.yaml"]
+    # the image runs as root by default; the collector needs no privileges
+    user: "65534:65534"
+    volumes:
+      - ./monitoring/fluent-bit:/fluent-bit/etc:ro
+    networks: [monitoring]
+    ports:
+      # log input from the Docker daemon, this machine only
+      - "127.0.0.1:${FLUENT_PORT:-24224}:24224"
+    # No healthcheck: the image is distroless (no shell, no curl). Prometheus
+    # scrapes its metrics endpoint; the alert LogCollectorDown fires when it
+    # stops answering.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 10s
+    deploy:
+      resources:
+        limits: {cpus: "0.5", memory: 128M}
+    logging: *default-logging
 
   prometheus:
     image: prom/prometheus:v3.16.0-distroless
