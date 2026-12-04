@@ -1,6 +1,19 @@
 # Containers
 
-The whole stack runs with Docker Compose from the repository root (`docker-compose.yml`). Every project component has its own Dockerfile; PostgreSQL uses the official image.
+The whole stack runs with Docker Compose from the repository root (`docker-compose.yml`). Every project component has its own Dockerfile; PostgreSQL, Prometheus, cAdvisor and Fluent Bit use official images. The checklist "requirement → where → how to check" is in the [README](../../README.md#containerization-requirement--where--how-to-check).
+
+**Contents** (the order of the presentation format of the containerization criteria):
+
+| Presentation item | Section |
+|---|---|
+| Launch instructions | [Launch](#launch) |
+| Compose files with comments, service interaction diagram | [Container architecture](#container-architecture), [Environments](#environments-dev--test--prod), files `docker-compose*.yml` |
+| Build pipeline diagram | [Build pipeline](#build-pipeline) |
+| Image descriptions: purpose, base and why, size, optimizations | [Images](#images) |
+| Container descriptions: role, ports, volumes, variables, healthcheck, limits | [Containers](#containers) |
+| Metrics: build time, sizes before/after, cold start, resource usage | [Metrics](#metrics) |
+| Environment variables, volumes, resource requirements | [Environment variables](#environment-variables), [Volumes](#volumes-and-persistent-data), [Resource requirements](#resource-requirements) |
+| Maximum level: caching, scanning, secrets, monitoring, logging | [Layer caching strategy](#layer-caching-strategy), [Vulnerability scanning](#vulnerability-scanning), [Secrets management](#secrets-management), [Monitoring](#monitoring), [Logging](#logging) |
 
 ## Launch
 
@@ -25,6 +38,7 @@ Other environments (details in "Environments"):
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build    # dev: reload + debugger
 scripts/test-in-docker.sh                                                      # test: all suites in containers
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d          # prod: ready images, hardened
+docker compose -f docker-compose.yml -f docker-compose.monitoring.yml up -d    # + Prometheus, cAdvisor, Fluent Bit
 ```
 
 ## Container architecture
@@ -57,16 +71,21 @@ flowchart LR
 
 Start order (`depends_on`): `db` healthy → `migrate` completed successfully → `backend` healthy → `frontend`.
 
+The optional monitoring services (`prometheus`, `cadvisor`, `fluent-bit`) run on a third network, `monitoring`, that the backend joins for `/metrics`; the database and the frontend are not on it — diagrams in [Monitoring](#monitoring) and [Centralized logging](#centralized-logging-fluent-bit). The test services are shown in [Test](#test-all-suites-in-containers).
+
 ## Images
 
 | Service | Image (tag = `APP_VERSION`) | Dockerfile | Purpose | Base | Size | User |
 |---|---|---|---|---|---|---|
 | — (build only) | `kinetune-python-base:0.1.0` | `docker/python-base/Dockerfile` | Project base image of `backend` and `db-tools`: pinned Python + OS with current security updates, shared Python/pip settings, venv path, non-root user `app` | `python:3.12.16-alpine` | ~94 MB | (root; the final images switch to `app`) |
 | `frontend` | `kinetune-frontend:0.1.0` | `frontend/Dockerfile` | Serves the built SPA, proxies `/api` to the backend | build: `node:22.12-alpine` → runtime: `nginxinc/nginx-unprivileged:1.30.6-alpine` | ~113 MB | `nginx` (101) |
-| `backend` | `kinetune-backend:0.1.0` | `backend/Dockerfile` | REST API (FastAPI, uvicorn) | build and runtime: `kinetune-python-base` | ~207 MB | `app` (10001) |
+| `backend` | `kinetune-backend:0.1.0` | `backend/Dockerfile` | REST API (FastAPI, uvicorn) | build and runtime: `kinetune-python-base` | ~208 MB | `app` (10001) |
 | `migrate`, `import-library` | `kinetune-db-tools:0.1.0` | `db/Dockerfile` | Alembic migrations; library import script | build and runtime: `kinetune-python-base` | ~156 MB | `app` (10001) |
-| `db`, `seed-test`, `db-tests` | `postgres:18.7` (official) | — | Database; test data loader and SQL tests (psql) | — | — | `postgres` |
-| dev / test only | `kinetune-backend-dev:0.1.0` | `backend/Dockerfile`, stage `dev` | Backend with dev dependencies (pytest, ruff, debugpy) and tests; dev environment and `backend-tests` | `kinetune-python-base` | ~318 MB | `app` (10001) |
+| `db`, `seed-test`, `db-tests` | `postgres:18.7` (official) | — | Database; test data loader and SQL tests (psql) | Debian 13 | ~701 MB | `postgres` |
+| `prometheus` (monitoring) | `prom/prometheus:v3.16.0-distroless` (official) | — | Metrics database, alert rules, UI | distroless | ~366 MB | 65532 |
+| `cadvisor` (monitoring) | `ghcr.io/google/cadvisor:v0.57.0` (official) | — | Container metrics | Alpine | ~93 MB | root (justified in [Monitoring](#monitoring)) |
+| `fluent-bit` (monitoring) | `fluent/fluent-bit:5.1.5` (official) | — | Central log collector | distroless (Debian 13) | ~187 MB | `nobody` 65534 (set in Compose) |
+| dev / test only | `kinetune-backend-dev:0.1.0` | `backend/Dockerfile`, stage `dev` | Backend with dev dependencies (pytest, ruff, debugpy) and tests; dev environment and `backend-tests` | `kinetune-python-base` | ~319 MB | `app` (10001) |
 | test only | `kinetune-frontend-test:0.1.0` | `frontend/Dockerfile`, stage `test` | Node with all dependencies and sources; runs Vitest | `node:22.12-alpine` | ~404 MB | `node` |
 
 The dev and test images are never deployed; the production stages (`runtime`) do not contain anything from them.
@@ -84,12 +103,12 @@ The dev and test images are never deployed; the production stages (`runtime`) do
 
 Measured with `docker image ls` (uncompressed size, linux/arm64).
 
-| Image | Initial (Nov 2026) | After pinning, multi-stage db-tools, pip removed | After own Alpine base image | After security updates (current) | Change |
+| Image | Initial (Nov 2026) | After pinning, multi-stage db-tools, pip removed | After own Alpine base image | After security updates and `prometheus-client` (current) | Change |
 |---|---|---|---|---|---|
-| `kinetune-backend` | 337 MB (`python:3.12-slim`) | 320 MB | 191 MB | **207 MB** | −39 % |
+| `kinetune-backend` | 337 MB (`python:3.12-slim`) | 320 MB | 191 MB | **208 MB** | −38 % |
 | `kinetune-db-tools` | 271 MB (`python:3.12-slim`, one stage) | 271 MB | 141 MB | **156 MB** | −42 % |
 | `kinetune-frontend` | 76 MB (nginx 1.27) | 82 MB (nginx 1.28) | 82 MB | **113 MB** (nginx 1.30.6 + `apk upgrade`) | +49 % |
-| Sum of the three images | 684 MB | 673 MB | 414 MB | **476 MB** | −30 % |
+| Sum of the three images | 684 MB | 673 MB | 414 MB | **477 MB** | −30 % |
 
 The last step trades size for security: the image scan (see "Vulnerability scanning") found HIGH and CRITICAL issues in the OS packages of the base images. `apk upgrade` installs the fixed packages, but the old files stay in the lower layer of the base image, so each image grows by the size of the updated packages (Python images +15 MB, frontend +23 MB). All images stay far below the limits (backend < 1 GB, frontend < 500 MB).
 
@@ -97,11 +116,14 @@ The last step trades size for security: the image scan (see "Vulnerability scann
 
 | Base | Used for | Why |
 |---|---|---|
-| `python:3.12.16-alpine` (via `kinetune-python-base`) | backend, db-tools | Smallest official Python image (79 MB against 205 MB for `slim`). Every dependency (`psycopg[binary]`, `uvloop`, `httptools`, SQLAlchemy, openpyxl, …) ships a ready musllinux wheel, so no compiler is needed (`PIP_ONLY_BINARY=:all:` enforces it). Checked: all 42 backend tests (with the database) pass inside this image. |
+| `python:3.12.16-alpine` (via `kinetune-python-base`) | backend, db-tools | Smallest official Python image (79 MB against 205 MB for `slim`). Every dependency (`psycopg[binary]`, `uvloop`, `httptools`, SQLAlchemy, openpyxl, …) ships a ready musllinux wheel, so no compiler is needed (`PIP_ONLY_BINARY=:all:` enforces it). Checked: all 51 backend tests (with the database) pass inside this image. |
 | own `kinetune-python-base` | backend, db-tools | One place for the Python version, the OS, the Python/pip settings and the non-root user; both images share its layers on disk and in the registry, and a Python update is one line. |
 | `node:22.12-alpine` | frontend build stage | Node 22 LTS, small; used only to build, never shipped. |
 | `nginxinc/nginx-unprivileged:1.30.6-alpine` | frontend runtime | nginx stable branch (1.30), runs as a non-root user out of the box (port 8080), Alpine 3.24, ~90 MB. |
-| `postgres:18.7` (Debian) | db, seed-test | Official image; the Debian variant is the reference build of PostgreSQL (glibc collation and locale behaviour stay the same as on usual servers). |
+| `postgres:18.7` (Debian) | db, seed-test, db-tests | Official image; the Debian variant is the reference build of PostgreSQL (glibc collation and locale behaviour stay the same as on usual servers). |
+| `prom/prometheus:v3.16.0-distroless` | prometheus | Official image; the distroless variant has no shell or package manager (smaller attack surface); `promtool` in the image serves as the healthcheck. |
+| `ghcr.io/google/cadvisor:v0.57.0` | cadvisor | The reference container-metrics exporter for Prometheus, newest release; the image from the project's own registry. |
+| `fluent/fluent-bit:5.1.5` | fluent-bit | Official image, distroless; Fluent Bit needs ~15–25 MB RAM, far less than Fluentd, Logstash or Vector, and is Apache 2.0. |
 
 Not chosen: **`python:3.12-slim`** (the previous base: backend 320 MB, db-tools 271 MB, with the same dependencies); **distroless** Python images (they ship a different Python version than the one the code is tested with, and have no shell, which the healthchecks and the nginx start-up use; the size gain over Alpine is small); **`postgres:18-alpine`** (musl collations differ from glibc ones, a risk for text sorting with no real benefit for one database container).
 
@@ -194,7 +216,7 @@ scripts/docker-build.sh --help               # all options
 | Official third-party images (`postgres:18.7`, `prom/prometheus`, `cadvisor`, `fluent-bit`) | reported as a warning; the fix is a newer upstream tag |
 | Accepted findings | `docker/trivyignore.yaml`: each entry has a reason and an expiry date, after which the scan fails again |
 
-Findings of the first scan and what was done (3 Dec 2026):
+Findings and what was done (first scan 3 Dec 2026, last scan 4 Dec 2026):
 
 | Image | Finding | Action |
 |---|---|---|
@@ -202,9 +224,8 @@ Findings of the first scan and what was done (3 Dec 2026):
 | backend | `starlette` 0.41.3 (pulled in by FastAPI 0.115.6): 3 HIGH issues; after a first upgrade to 0.49.3 the scan found 2 more, fixed only in Starlette 1.x | FastAPI 0.115.6 → 0.160.0, Starlette pinned to 1.10.0 in `backend/requirements.txt`; all tests pass, the generated OpenAPI document is unchanged |
 | frontend | nginx 1.28.2 image on Alpine 3.23 with outdated packages (curl, libxml2, OpenSSL, musl, brotli, …) and nginx 1.28.2 itself, CRITICAL and HIGH | base image → `nginx-unprivileged:1.30.6-alpine` (Alpine 3.24) + `apk upgrade --no-cache` |
 | frontend | 6 issues in nginx 1.30.6 itself, fixed in 1.30.7 (no unprivileged image yet) | accepted until 15 Jan 2027 in `docker/trivyignore.yaml`: they affect the mail proxy, HTTP/2, HTTP/3, TLS and the `resolver` directive, none of which the Kinetune configuration enables (plain HTTP/1.1 on port 8080) |
-| postgres:18.7 (third-party) | `gosu` built with an old Go standard library; `zstd` without the latest Debian fix | accepted, reported on every scan: `gosu` runs only for a moment at container start to drop root privileges and then replaces itself with PostgreSQL (`exec`), its network and TLS code is never used; `zstd` is fixed by the next upstream rebuild of the image |
-
-| prom/prometheus, cadvisor, fluent-bit (third-party, monitoring only; 4 Dec 2026) | Prometheus: 1 HIGH in its Go binaries; cAdvisor v0.57.0 (the newest release): ~80 HIGH in Alpine packages and its Go binary; Fluent Bit 5.1.5: 59 HIGH in Debian 13.7 packages (5.2.0 has the same base and the same findings) | accepted, reported on every scan: both run only in the optional monitoring environment, have no internet-facing port (Prometheus on 127.0.0.1 only, cAdvisor on the internal `monitoring` network only) and handle no user data; updated when upstream publishes fixed images |
+| postgres:18.7 (third-party) | `gosu` built with an old Go standard library (26); Debian packages without the latest fixes (8 on 4 Dec 2026, among them `zstd`) | accepted, reported on every scan: `gosu` runs only for a moment at container start to drop root privileges and then replaces itself with PostgreSQL (`exec`), its network and TLS code is never used; the Debian packages are fixed by the next upstream rebuild of the image |
+| prom/prometheus, cadvisor, fluent-bit (third-party, monitoring only; 4 Dec 2026) | Prometheus: 1 HIGH in its Go binaries; cAdvisor v0.57.0 (the newest release): ~80 HIGH in Alpine packages and its Go binary; Fluent Bit 5.1.5: 59 HIGH in Debian 13.7 packages (5.2.0 has the same base and the same findings) | accepted, reported on every scan: all three run only in the optional monitoring environment, have no internet-facing port (Prometheus and the Fluent Bit input on 127.0.0.1 only, cAdvisor only on the `monitoring` network) and handle no personal data; updated when upstream publishes fixed images |
 
 Result: **no fixable HIGH/CRITICAL vulnerability in the project images.** Dependencies of the application code (`pip-audit`, `npm audit`) are checked in the CI pipeline.
 
@@ -225,6 +246,7 @@ One base file and one override file per environment. Compose merges the files in
 | Passwords | `.env` | `.env` | `.env` | **Docker secrets** (`secrets/*.txt` → `/run/secrets/`) |
 | Logs | `LOG_LEVEL` from `.env` | `DEBUG` | `.env` | `INFO` |
 | Hardening | non-root | non-root | non-root | + read-only root file system, all capabilities dropped, `no-new-privileges` |
+| Monitoring | add `-f docker-compose.monitoring.yml` | add `-f docker-compose.monitoring.yml` | — | add `-f docker-compose.monitoring.yml` |
 
 ### Dev: debugging and auto-reload
 
@@ -261,7 +283,7 @@ flowchart LR
     ft --> t
 ```
 
-The script prints the report of every suite, removes the project (also after a failure) and exits with 0 only if all suites passed — ready for the CI pipeline. Measured: about 14 s with the images in the cache (DDL smoke 88 PASS, privileges 81 PASS, data quality 0 errors / 7 intended warnings, backend 45 passed / 99 %, frontend 33 passed / 97.5 %).
+The script prints the report of every suite, removes the project (also after a failure) and exits with 0 only if all suites passed — ready for the CI pipeline. Measured: about 14 s with the images in the cache (DDL smoke 88 PASS, privileges 81 PASS, data quality 0 errors / 7 intended warnings, backend 51 passed / 99 %, frontend 33 passed / 97.5 %; no warnings).
 
 ### Prod: ready images, network policy, hardening
 
@@ -370,18 +392,25 @@ Design decisions:
 
 | Container | Role | Ports (host → container) | Volumes / mounts | Environment | Healthcheck | Limits (CPU / RAM) | Restart | Stop |
 |---|---|---|---|---|---|---|---|---|
-| `db` | PostgreSQL 18 database, schema `kinetune` | `127.0.0.1:${DB_PORT}` → 5432 | `pgdata` → `/var/lib/postgresql`; `./db/init` (ro); `./db/guard` (ro) | `POSTGRES_*`, `*_PASSWORD`, `TZ` | `pg_isready` over TCP, every 5 s (every 1 s during the first 60 s), 10 retries | 1.0 / 512 MB (reserved 128 MB) | `unless-stopped` | SIGTERM (smart shutdown), grace 30 s |
+| `db` | PostgreSQL 18 database, schema `kinetune` | `127.0.0.1:${DB_PORT}` → 5432 | `pgdata` → `/var/lib/postgresql`; `./db/init` (ro); `./db/guard` (ro) | `POSTGRES_*`, `*_PASSWORD` (prod: `*_PASSWORD_FILE`), `TZ` | `pg_isready` over TCP, every 5 s (every 1 s during the first 60 s), 10 retries | 1.0 / 512 MB (reserved 128 MB) | `unless-stopped` | SIGTERM (smart shutdown), grace 30 s |
 | `migrate` | One-shot: `alembic upgrade head` as `kinetune_migrator` | — | — | `DB_HOST`, `DB_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | none: judged by exit code (`service_completed_successfully`) | 0.5 / 256 MB | `no` | exits by itself |
-| `backend` | REST API (FastAPI, uvicorn) as `kinetune_api` | `127.0.0.1:${API_PORT}` → 8000 | — | `DB_*`, `LOG_LEVEL`, `UVICORN_PORT` (image) | `GET /health` (includes a database query), every 10 s (every 1 s during the first 30 s), 5 retries | 1.0 / 512 MB (reserved 128 MB) | `unless-stopped` | SIGTERM, uvicorn finishes open requests (≤ 10 s), grace 15 s |
+| `backend` | REST API (FastAPI, uvicorn) as `kinetune_api` | `127.0.0.1:${API_PORT}` → 8000 | — | `DB_*` (prod: `DB_PASSWORD_FILE`), `LOG_LEVEL`, `UVICORN_PORT` (image) | `GET /health` (includes a database query), every 10 s (every 1 s during the first 30 s), 5 retries | 1.0 / 512 MB (reserved 128 MB) | `unless-stopped` | SIGTERM, uvicorn finishes open requests (≤ 10 s), grace 15 s |
 | `frontend` | nginx: built SPA + `/api` proxy to the backend | `127.0.0.1:${WEB_PORT}` → 8080 | — | `BACKEND_URL`, `NGINX_ENTRYPOINT_QUIET_LOGS` (image) | HTTP `GET /`, every 10 s (every 1 s during the first 30 s), 5 retries | 0.5 / 128 MB (reserved 32 MB) | `unless-stopped` | SIGQUIT (graceful), grace 10 s |
 | `import-library` | One-shot, profile `import`: library import as `kinetune_admin` | — | `./db/library` → `/data` (ro) | `PG*` (libpq) | none (exit code) | 0.5 / 512 MB | `no` | exits by itself |
-| `prometheus` | Monitoring (`docker-compose.monitoring.yml`): collects and stores metrics, evaluates alert rules | `127.0.0.1:${PROMETHEUS_PORT}` → 9090 | `promdata` → `/prometheus`; `./monitoring/prometheus` (ro) | — | `promtool check healthy`, every 15 s (1 s while starting) | 0.5 / 512 MB | `unless-stopped` | SIGTERM, grace 30 s |
-| `fluent-bit` | Monitoring: central log collector (forward input from the Docker daemon) | `127.0.0.1:${FLUENT_PORT}` → 24224; 2020 (metrics) inside `monitoring` | `./monitoring/fluent-bit` (ro) | — | none (distroless); Prometheus target `fluent-bit`, alert `LogCollectorDown` | 0.5 / 128 MB | `unless-stopped` | SIGTERM, flushes, grace 10 s |
-| `cadvisor` | Monitoring: CPU, memory, network, disk of every container | — | `/`, `/sys`, `/var/lib/docker`, Docker and containerd sockets (all ro) | — | image healthcheck (`/healthz`), every 30 s | 0.5 / 256 MB | `unless-stopped` | SIGTERM |
 | `seed-test` | One-shot, profile `test`: test data as `kinetune_migrator` | — | `./db/seed` → `/seed` (ro) | `PG*` (libpq) | none (exit code) | 0.5 / 256 MB | `no` | exits by itself |
+| `prometheus` | Monitoring (`docker-compose.monitoring.yml`): collects and stores metrics, evaluates alert rules | `127.0.0.1:${PROMETHEUS_PORT}` → 9090 | `promdata` → `/prometheus`; `./monitoring/prometheus` (ro) | — | `promtool check healthy`, every 15 s (1 s while starting) | 0.5 / 512 MB | `unless-stopped` | SIGTERM, grace 30 s |
+| `cadvisor` | Monitoring: CPU, memory, network, disk of every container | — | `/`, `/sys`, `/var/lib/docker`, Docker and containerd sockets (all ro) | — | image healthcheck (`/healthz`), every 30 s | 0.5 / 256 MB | `unless-stopped` | SIGTERM |
+| `fluent-bit` | Monitoring: central log collector (forward input from the Docker daemon) | `127.0.0.1:${FLUENT_PORT}` → 24224; 2020 (metrics) inside `monitoring` | `./monitoring/fluent-bit` (ro) | — | none (distroless); Prometheus target `fluent-bit`, alert `LogCollectorDown` | 0.5 / 128 MB | `unless-stopped` | SIGTERM, flushes, grace 10 s |
+
+| `db-tests` | Test only (`docker-compose.test.yml`): DDL smoke test, privileges, data-quality checks (`db/tests/run_all_tests.sh`) | — | `./db` (ro) | `PG*` (superuser), `READER_PASSWORD` | none (exit code) | — | `no` | exits by itself |
+| `backend-tests` | Test only: pytest with the database (`TEST_DATABASE=1`), coverage | — | — | `DB_*`, `TEST_DATABASE` | none (exit code) | — | `no` | exits by itself |
+| `frontend-tests` | Test only: Vitest with coverage, no network (`network_mode: none`) | — | — | — | none (exit code) | — | `no` | exits by itself |
+| `tests` | Test only: waits for the three suites; its exit code is the result | — | — | — | none (exit code) | — | `no` | exits by itself |
+
+`python-base` is a build-only service (`scale: 0`): Compose builds the base image from it, but never starts a container.
 
 Why these settings:
-- **Limits** are about 5–8 times the measured idle use (backend ~70 MB, db ~26–38 MB, frontend ~4 MB), so a leak or a runaway query cannot take the whole host; the reservations make sure the main services get memory first. All limits together: 3.5 CPUs, 2.2 GB (only 2.5 CPUs and 1.4 GB for the default stack without the one-shot profiles).
+- **Limits** are about 5–8 times the measured idle use (backend ~70 MB, db ~26–38 MB, frontend ~4 MB), so a leak or a runaway query cannot take the whole host; the reservations make sure the main services get memory first. Sum of the limits: default stack (db, migrate, backend, frontend) 3 CPUs / 1.4 GB; with import-library and seed-test 4 CPUs / 2.2 GB; monitoring adds 1.5 CPUs / 896 MB. CPU limits are upper bounds, not reservations, so their sum may exceed the cores of the host.
 - **Restart policy:** long-running services restart automatically after a crash or a host reboot (`unless-stopped`); a manual `docker compose stop` is respected. One-shot containers never restart: a failed migration must stop the start-up, not repeat.
 - **Graceful shutdown:** each main process is PID 1 and handles its stop signal (see "Signals and exit codes"); `stop_grace_period` gives it time before Docker sends SIGKILL. Measured: `docker compose stop` of the whole stack takes < 1 s, all exit codes 0.
 - **nginx workers:** 2 (`frontend/nginx/nginx.conf`), matching the 0.5 CPU limit (the base image default `auto` would start one worker per host core).
@@ -481,28 +510,38 @@ The application stores no uploaded files.
 
 ## Privacy in the containers
 
-Neither the backend nor nginx logs client IP addresses (NFR7): uvicorn runs with `--no-access-log` and the backend logs requests itself without the address; nginx uses its own `nginx.conf` (no access log with `$remote_addr` from the base image) with a JSON log format without the address, and keeps the error log at `crit` from the start. All ports are bound to `127.0.0.1`.
+Neither the backend nor nginx logs client IP addresses (NFR7): uvicorn runs with `--no-access-log` and the backend logs requests itself without the address; nginx uses its own `nginx.conf` (no access log with `$remote_addr` from the base image) with a JSON log format without the address, and keeps the error log at `crit` from the start. The Prometheus metrics have no URL parameters and no client address in their labels, and Fluent Bit removes address fields from the central log. All ports are bound to `127.0.0.1`.
 
 ## Metrics
 
-Measured with `scripts/docker-build.sh --no-cache --scan --cold-start` on the development machine (Apple Silicon, linux/arm64, Docker Engine 29; base images already downloaded), 3 Dec 2026.
+Final measurement on 4 Dec 2026 with `scripts/docker-build.sh --no-cache --scan --cold-start` on the development machine (Apple Silicon, linux/arm64, Docker Engine 29, Compose 5; base images already downloaded). Earlier measurements during the work gave the same values within ±10 %.
 
-**Build**
+**Build time**
 
-| Measure | Value |
+| Build | Time |
 |---|---|
-| Cold build of all images (no layer cache) | 23–29 s |
-| Rebuild, nothing changed | 2.6–3.1 s |
-| Rebuild, only backend code changed | 1.6 s |
-| Rebuild, backend `requirements.txt` changed | 12 s (0 downloads) |
-| Image sizes (current) | backend 207 MB, db-tools 156 MB, frontend 113 MB, base 94 MB (shared) — before/after table in "Images" |
+| All project images, no layer cache (base, backend, db-tools, frontend) | 23 s (23–29 s over several runs) |
+| All images, nothing changed | 3.0 s |
+| Backend, only `app/` changed | 1.6 s |
+| Backend, `requirements.txt` changed | 12 s (0 packages downloaded, all from the cache mount) |
+| All test suites in containers (`scripts/test-in-docker.sh`, images cached) | ~14 s |
 
-**Start-up** (time from `docker compose up -d` until the service is healthy)
+**Image sizes before and after optimization**
+
+| Image | Before | After | Change |
+|---|---|---|---|
+| backend | 337 MB | 208 MB | −38 % |
+| db-tools | 271 MB | 156 MB | −42 % |
+| frontend | 76 MB | 113 MB | +49 % (newer nginx + security updates; details in [Images](#image-size-before-and-after-optimization)) |
+| sum | 684 MB | 477 MB | −30 % |
+
+**Cold start of the whole system** (from `docker compose up -d` until every service is healthy; images built)
 
 | Start | db | backend | frontend = whole system |
 |---|---|---|---|
-| Cold start: empty volume, database initialised, login roles, migrations 0001–0004 | 1.5 s | 4.9 s | **6.4 s** |
-| Warm start: volume kept, no new migrations | 1.6 s | 5.0 s | **6.3 s** |
+| Cold start: empty volume, cluster initialised, login roles, migrations 0001–0004 | 1.4 s | 4.9 s | **6.4 s** |
+| Warm start: volume kept, no new migrations | 1.6 s | 5.0 s | **6.5 s** |
+| Cold start with monitoring (Prometheus, cAdvisor, Fluent Bit healthy or running) | — | — | **7.2 s** |
 | Cold start before the healthcheck tuning (`start_interval`) | — | — | 28.5 s |
 
 The cold and warm start take about the same time: initialising the small cluster and applying the four migrations takes about a second; most of the time is the start of the Python processes (migrate, backend) one after the other.
@@ -511,19 +550,22 @@ The cold and warm start take about the same time: initialising the small cluster
 
 | Container | At rest: CPU / RAM | Under load: CPU / RAM | Limit |
 |---|---|---|---|
-| `db` | 0–4 % / 26 MB | 21 % / 44 MB | 1 CPU / 512 MB |
-| `backend` | 0.2 % / 70 MB | 100 % / 74 MB | 1 CPU / 512 MB |
-| `frontend` | 0 % / 3.4 MB | 6 % / 4.4 MB | 0.5 CPU / 128 MB |
+| `db` | 0–4 % / 26–33 MB | 27 % / 45 MB | 1 CPU / 512 MB |
+| `backend` | 0.2 % / 71–74 MB | 100 % / 81 MB | 1 CPU / 512 MB |
+| `frontend` | 0 % / 3.4 MB | 5 % / 4.2 MB | 0.5 CPU / 128 MB |
+| `prometheus` | 0.5 % / 37–42 MB | — | 0.5 CPU / 512 MB |
+| `cadvisor` | 0.1–0.6 % / 34–55 MB | — | 0.5 CPU / 256 MB |
+| `fluent-bit` | 0.1 % / 12–23 MB | — | 0.5 CPU / 128 MB |
 
-Load sample: 1000 requests `GET /api/v1/exercises` (the full library, ~21 KB each) through nginx, 10 in parallel — all answered 200 in 4.7 s (~210 requests/s). The backend reaches its CPU limit of one core; memory stays far below the limits. The pilot load (one coach, up to 30 check-ins per session) is several orders of magnitude lower.
+Load sample: 1000 requests `GET /api/v1/exercises` (the full library, ~21 KB each) through nginx, 10 in parallel — all answered 200 in 5.2 s (~190 requests/s). The backend reaches its CPU limit of one core; memory stays far below the limits. The pilot load (one coach, up to 30 check-ins per session) is several orders of magnitude lower. The same values are visible over time in Prometheus (cAdvisor metrics), see [Monitoring](#monitoring).
 
 ## Resource requirements
 
-Measured with the imported library (`docker stats`, see "Metrics"): at rest backend ~70 MB RAM, PostgreSQL ~26 MB, frontend ~3 MB, CPU near 0 %; under load (1000 requests, 10 in parallel) backend ~74 MB and up to its 1-CPU limit, PostgreSQL ~44 MB. The memory limits of the default stack add up to 1.4 GB; the monitoring and the log collector add about 120 MB in use (limits 896 MB).
+Measured with the imported library (see [Metrics](#metrics)): the default stack uses ~100–110 MB RAM at rest and ~130 MB under load; the monitoring adds ~80–120 MB. The memory limits add up to 1.4 GB (default stack) and 896 MB (monitoring).
 
 | | Minimum | Recommended |
 |---|---|---|
 | CPU | 1 core | 2 cores |
 | RAM (containers) | 1 GB (1.5 GB with monitoring and log collector) | 2 GB |
-| Disk | 3 GB (images ~1 GB incl. postgres, build cache, data) | 5 GB |
+| Disk | 3 GB: images ~1.1 GB (postgres 0.7 GB + project images 0.4 GB), build cache, data | 6 GB: + monitoring images 0.65 GB, dev/test images 0.7 GB, Prometheus data |
 | Software | Docker Engine 25+ (healthcheck `start_interval`) with Compose v2.24+ (`!reset` / `!override` in the override files) | — |
