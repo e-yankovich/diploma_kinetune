@@ -16,24 +16,26 @@
 # hadolint ignore=DL3006
 FROM python-base AS build
 WORKDIR /build
-COPY requirements.txt .
+# the lock file pins every package (also the transitive ones) with its hashes
+# (scripts/lock-deps.sh); --require-hashes refuses anything else
+COPY requirements.lock .
 # The pip download cache lives in a BuildKit cache mount: it is reused by the
 # next build (no new downloads when requirements change a little) and never
 # ends up in an image layer. pip is removed from the venv afterwards: the
 # runtime never installs packages.
 RUN --mount=type=cache,target=/root/.cache/pip \
     python -m venv /opt/venv \
- && pip install -r requirements.txt \
+ && pip install --require-hashes -r requirements.lock \
  && pip uninstall -y pip
 
 # python-base is the named build context (docker/python-base, pinned there), not a registry image
 # hadolint ignore=DL3006
 FROM python-base AS dev
 WORKDIR /build
-COPY requirements.txt requirements-dev.txt ./
+COPY requirements-dev.lock ./
 RUN --mount=type=cache,target=/root/.cache/pip \
     python -m venv /opt/venv \
- && pip install -r requirements-dev.txt
+ && pip install --require-hashes -r requirements-dev.lock
 WORKDIR /app
 # pytest settings, tests and code (in dev, app/ and tests/ are also mounted
 # from the host, so a change is picked up without a rebuild)

@@ -1,6 +1,6 @@
 # Keeps caches, local environments and secrets out of the build context.
-# The production stage ("runtime") copies only requirements.txt and app/;
-# the "dev" stage also needs requirements-dev.txt, pyproject.toml and tests/.
+# The production stage ("runtime") copies only requirements.lock and app/;
+# the "dev" stage also needs requirements-dev.lock, pyproject.toml and tests/.
 .git
 .venv/
 **/__pycache__/

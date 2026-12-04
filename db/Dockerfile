@@ -11,12 +11,13 @@
 # hadolint ignore=DL3006
 FROM python-base AS build
 WORKDIR /build
-COPY requirements.txt .
+# every package pinned with its hashes (scripts/lock-deps.sh)
+COPY requirements.lock .
 # pip download cache in a BuildKit cache mount (reused, never in a layer);
 # pip is removed from the venv afterwards
 RUN --mount=type=cache,target=/root/.cache/pip \
     python -m venv /opt/venv \
- && pip install -r requirements.txt \
+ && pip install --require-hashes -r requirements.lock \
  && pip uninstall -y pip
 
 # python-base is the named build context (docker/python-base, pinned there), not a registry image
