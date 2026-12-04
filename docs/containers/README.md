@@ -53,31 +53,33 @@ Start order (`depends_on`): `db` healthy → `migrate` completed successfully �
 
 | Service | Image (tag = `APP_VERSION`) | Dockerfile | Purpose | Base | Size | User |
 |---|---|---|---|---|---|---|
-| — (build only) | `kinetune-python-base:0.1.0` | `docker/python-base/Dockerfile` | Project base image of `backend` and `db-tools`: pinned Python + OS, shared Python/pip settings, venv path, non-root user `app` | `python:3.12.16-alpine` | ~79 MB | (root; the final images switch to `app`) |
-| `frontend` | `kinetune-frontend:0.1.0` | `frontend/Dockerfile` | Serves the built SPA, proxies `/api` to the backend | build: `node:22.12-alpine` → runtime: `nginxinc/nginx-unprivileged:1.28.2-alpine` | ~82 MB | `nginx` (101) |
-| `backend` | `kinetune-backend:0.1.0` | `backend/Dockerfile` | REST API (FastAPI, uvicorn) | build and runtime: `kinetune-python-base` | ~191 MB | `app` (10001) |
-| `migrate`, `import-library` | `kinetune-db-tools:0.1.0` | `db/Dockerfile` | Alembic migrations; library import script | build and runtime: `kinetune-python-base` | ~141 MB | `app` (10001) |
+| — (build only) | `kinetune-python-base:0.1.0` | `docker/python-base/Dockerfile` | Project base image of `backend` and `db-tools`: pinned Python + OS with current security updates, shared Python/pip settings, venv path, non-root user `app` | `python:3.12.16-alpine` | ~94 MB | (root; the final images switch to `app`) |
+| `frontend` | `kinetune-frontend:0.1.0` | `frontend/Dockerfile` | Serves the built SPA, proxies `/api` to the backend | build: `node:22.12-alpine` → runtime: `nginxinc/nginx-unprivileged:1.30.6-alpine` | ~113 MB | `nginx` (101) |
+| `backend` | `kinetune-backend:0.1.0` | `backend/Dockerfile` | REST API (FastAPI, uvicorn) | build and runtime: `kinetune-python-base` | ~207 MB | `app` (10001) |
+| `migrate`, `import-library` | `kinetune-db-tools:0.1.0` | `db/Dockerfile` | Alembic migrations; library import script | build and runtime: `kinetune-python-base` | ~156 MB | `app` (10001) |
 | `db`, `seed-test` | `postgres:18.7` (official) | — | Database; test data loader (psql) | — | — | `postgres` |
 
 ### Main optimizations per image
 
 | Image | Main optimizations |
 |---|---|
-| `kinetune-python-base` | Alpine instead of Debian slim (79 MB vs 205 MB); system pip removed; wheels only (`PIP_ONLY_BINARY=:all:`), so no compiler is ever installed; one non-root user for all Python images; shared layers for backend and db-tools |
+| `kinetune-python-base` | Alpine instead of Debian slim (79 MB vs 205 MB); `apk upgrade --no-cache` for security fixes (+15 MB, no package index kept); system pip removed; wheels only (`PIP_ONLY_BINARY=:all:`), so no compiler is ever installed; one non-root user for all Python images; shared layers for backend and db-tools |
 | `kinetune-backend` | Two stages: the venv is built in `build`, only the venv and `app/` go to `runtime`; pip removed from the venv; pip download cache in a BuildKit cache mount; only `requirements.txt` and `app/` copied (tests, scripts, dev requirements excluded); code in the last layer; exec-form `CMD` (no shell process) |
 | `kinetune-db-tools` | Same two-stage pattern as the backend; only the SQL files, `migrations/`, the import script and `checks/` copied; the workbook is mounted at run time, never baked into the image |
-| `kinetune-frontend` | Node only in the build stage, the runtime has only nginx and the static build (~200 KB of files); npm cache in a BuildKit cache mount; dependencies installed from `package-lock.json` (`npm ci`) in a layer cached until the lock file changes; own `nginx.conf` (2 workers, gzip, error log `crit`) |
+| `kinetune-frontend` | Node only in the build stage, the runtime has only nginx and the static build (~200 KB of files); npm cache in a BuildKit cache mount; dependencies installed from `package-lock.json` (`npm ci`) in a layer cached until the lock file changes; own `nginx.conf` (2 workers, gzip, error log `crit`); `apk upgrade --no-cache` for security fixes of the base image packages |
 
 ### Image size before and after optimization
 
 Measured with `docker image ls` (uncompressed size, linux/arm64).
 
-| Image | Initial (Nov 2026) | After pinning, multi-stage db-tools, pip removed (step 1) | After own Alpine base image (step 3) | Change |
-|---|---|---|---|---|
-| `kinetune-backend` | 337 MB (`python:3.12-slim`) | 320 MB | **191 MB** | −43 % |
-| `kinetune-db-tools` | 271 MB (`python:3.12-slim`, one stage) | 271 MB | **141 MB** | −48 % |
-| `kinetune-frontend` | 76 MB (nginx 1.27) | 82 MB (nginx 1.28: newer supported branch, +5 MB) | **82 MB** | +7 % |
-| Sum of the three images | 684 MB | 673 MB | **414 MB** | −39 % |
+| Image | Initial (Nov 2026) | After pinning, multi-stage db-tools, pip removed | After own Alpine base image | After security updates (current) | Change |
+|---|---|---|---|---|---|
+| `kinetune-backend` | 337 MB (`python:3.12-slim`) | 320 MB | 191 MB | **207 MB** | −39 % |
+| `kinetune-db-tools` | 271 MB (`python:3.12-slim`, one stage) | 271 MB | 141 MB | **156 MB** | −42 % |
+| `kinetune-frontend` | 76 MB (nginx 1.27) | 82 MB (nginx 1.28) | 82 MB | **113 MB** (nginx 1.30.6 + `apk upgrade`) | +49 % |
+| Sum of the three images | 684 MB | 673 MB | 414 MB | **476 MB** | −30 % |
+
+The last step trades size for security: the image scan (see "Vulnerability scanning") found HIGH and CRITICAL issues in the OS packages of the base images. `apk upgrade` installs the fixed packages, but the old files stay in the lower layer of the base image, so each image grows by the size of the updated packages (Python images +15 MB, frontend +23 MB). All images stay far below the limits (backend < 1 GB, frontend < 500 MB).
 
 ### Base images and why they were chosen
 
@@ -86,13 +88,13 @@ Measured with `docker image ls` (uncompressed size, linux/arm64).
 | `python:3.12.16-alpine` (via `kinetune-python-base`) | backend, db-tools | Smallest official Python image (79 MB against 205 MB for `slim`). Every dependency (`psycopg[binary]`, `uvloop`, `httptools`, SQLAlchemy, openpyxl, …) ships a ready musllinux wheel, so no compiler is needed (`PIP_ONLY_BINARY=:all:` enforces it). Checked: all 42 backend tests (with the database) pass inside this image. |
 | own `kinetune-python-base` | backend, db-tools | One place for the Python version, the OS, the Python/pip settings and the non-root user; both images share its layers on disk and in the registry, and a Python update is one line. |
 | `node:22.12-alpine` | frontend build stage | Node 22 LTS, small; used only to build, never shipped. |
-| `nginxinc/nginx-unprivileged:1.28.2-alpine` | frontend runtime | nginx stable branch, runs as a non-root user out of the box (port 8080), Alpine, ~80 MB. |
+| `nginxinc/nginx-unprivileged:1.30.6-alpine` | frontend runtime | nginx stable branch (1.30), runs as a non-root user out of the box (port 8080), Alpine 3.24, ~90 MB. |
 | `postgres:18.7` (Debian) | db, seed-test | Official image; the Debian variant is the reference build of PostgreSQL (glibc collation and locale behaviour stay the same as on usual servers). |
 
 Not chosen: **`python:3.12-slim`** (the previous base: backend 320 MB, db-tools 271 MB, with the same dependencies); **distroless** Python images (they ship a different Python version than the one the code is tested with, and have no shell, which the healthchecks and the nginx start-up use; the size gain over Alpine is small); **`postgres:18-alpine`** (musl collations differ from glibc ones, a risk for text sorting with no real benefit for one database container).
 
 Build rules used in all Dockerfiles:
-- **Pinned base images:** every base image has an exact version (`python:3.12.16-alpine`, `node:22.12-alpine`, `nginx-unprivileged:1.28.2-alpine`, `postgres:18.7`), so a rebuild gives the same result; no floating or `latest` tags.
+- **Pinned base images:** every base image has an exact version (`python:3.12.16-alpine`, `node:22.12-alpine`, `nginx-unprivileged:1.30.6-alpine`, `postgres:18.7`), so a rebuild gives the same result; no floating or `latest` tags.
 - **Layer order:** dependency files are copied and installed first, application code last, so code changes reuse the cached dependency layers (see "Layer caching strategy").
 - **Multi-stage:** frontend (Node only in the build stage), backend and db-tools (the venv is built in a separate stage and copied into the runtime stage); no compilers or dev tools in any image; pip is removed from the base image and from the venvs; the pip and npm download caches live in BuildKit cache mounts, never in a layer.
 - **Labels:** every image has OCI labels (`org.opencontainers.image.title`, `.description`, `.version`) and `kinetune.project=kinetune` (used to find and clean up project images). The labels come last in each Dockerfile, so a new version does not invalidate any cached layer.
@@ -103,7 +105,7 @@ Build rules used in all Dockerfiles:
 - **Versioned tags:** images are tagged with `APP_VERSION` (default `0.1.0`), never `latest`.
 - **Signals and exit codes:** the main process is PID 1 and gets the stop signal directly, so `docker stop` ends it cleanly with exit code 0. Backend: exec-form `CMD` (no shell), uvicorn finishes open requests on SIGTERM; the port comes from `UVICORN_PORT`, which uvicorn reads itself. Frontend: the base image stops nginx with SIGQUIT (graceful). db: the wrapper `exec`s the official entrypoint, so PostgreSQL is PID 1.
 - **No default passwords:** the `db` service starts through `db/guard/check_passwords.sh`, which stops the container if any password still has the sample value `change_me...` from `.env.example`. The check runs before the cluster is initialised, so a database is never created with a sample password.
-- **Healthchecks:** backend `GET /health` (also checks the database), frontend HTTP check of nginx, db `pg_isready`.
+- **Healthchecks:** backend `GET /health` (also checks the database), frontend HTTP check of nginx, db `pg_isready`. While a container starts (`start_period`), the check runs every second (`start_interval: 1s`), afterwards every 5–10 s; this cut the cold start from 28.5 s to 6.4 s, because a dependent service no longer waits for the first regular check.
 - **EXPOSE:** backend 8000, frontend 8080 (the unprivileged nginx does not bind ports below 1024).
 
 ## Layer caching strategy
@@ -129,24 +131,82 @@ Measured on the development machine (Apple Silicon, base images already download
 
 | Build | Time | What happens |
 |---|---|---|
-| All images, empty build cache | 29 s | everything is built |
-| All images, nothing changed | 2.6 s | every layer from the cache |
+| All images, empty build cache | 23–29 s | everything is built (several runs) |
+| All images, nothing changed | 2.6–3.1 s | every layer from the cache |
 | Backend, only `app/` changed | 1.6 s | only `COPY app` is rebuilt; dependency layers `CACHED` |
 | Backend, `requirements.txt` changed | 12 s | `pip install` runs again, but 0 packages downloaded (44 taken from the cache mount) |
+
+## Build pipeline
+
+`scripts/docker-build.sh` is the one build pipeline for local use and, later, for CI:
+
+```mermaid
+flowchart LR
+    subgraph build[1. build - docker compose build]
+        pb[python-base<br/>python:3.12.16-alpine<br/>+ apk upgrade, user app]
+        be[backend<br/>venv build → runtime]
+        dt[db-tools<br/>venv build → runtime]
+        fe[frontend<br/>node build → nginx runtime]
+        pb --> be
+        pb --> dt
+    end
+    build --> sizes[2. sizes<br/>docker image ls<br/>label kinetune.project]
+    sizes --> scan[3. scan --scan<br/>Trivy 0.76.2<br/>HIGH/CRITICAL with a fix]
+    scan -->|project image fails| stop([exit 1])
+    scan --> cold[4. cold start --cold-start<br/>separate project, empty volume<br/>time to healthy, docker stats, load]
+    cold --> prune[5. clean-up --prune<br/>old tags, dangling layers<br/>--prune-cache: build cache > 7 days]
+    prune --> ok([exit 0])
+```
+
+```bash
+scripts/docker-build.sh                      # build + sizes
+scripts/docker-build.sh --scan --cold-start  # + vulnerability scan + start-up metrics
+scripts/docker-build.sh --prune              # + remove old Kinetune images (asks first)
+scripts/docker-build.sh --help               # all options
+```
+
+- **Tags:** images get the tag `APP_VERSION` (from the environment or `.env`); the script refuses `latest`.
+- **Clean-up of old images:** `--prune` lists every Kinetune image whose tag is not the current `APP_VERSION` (labelled images and older unlabelled ones whose name starts with `kinetune`), asks, then removes them; images still used by a container are kept. Dangling layers of earlier builds are removed by label. `--prune-cache` also removes build cache older than 7 days (this affects the build cache of all projects on the machine).
+- **Isolation:** the cold-start check runs in its own Compose project (`kinetune_coldstart`, ports 55432/58000/58080) and removes it, volume included, when the script ends — also after an error. The main project is never touched.
+- **Exit codes:** the script stops with a non-zero code on any failed step (`set -euo pipefail`), so CI can use it as is.
+
+## Vulnerability scanning
+
+`scripts/docker-build.sh --scan` scans every image with [Trivy](https://trivy.dev) (Apache 2.0), pinned to version 0.76.2 **and its digest** (Trivy release images were compromised in March 2026, so a tag alone is not trusted). The image is passed to Trivy as a tar file from `docker save`, so the scanner gets no access to the Docker socket. The vulnerability database is cached in the volume `kinetune-trivy-cache`.
+
+| Rule | Value |
+|---|---|
+| Severities that count | HIGH, CRITICAL |
+| Only issues with a published fix | yes (`--ignore-unfixed`): an issue without a fix cannot be acted on |
+| Project images (`kinetune-backend`, `-db-tools`, `-frontend`) | any finding **fails** the pipeline |
+| Official third-party images (`postgres:18.7`) | reported as a warning; the fix is a newer upstream tag |
+| Accepted findings | `docker/trivyignore.yaml`: each entry has a reason and an expiry date, after which the scan fails again |
+
+Findings of the first scan and what was done (3 Dec 2026):
+
+| Image | Finding | Action |
+|---|---|---|
+| backend, db-tools | Alpine packages (busybox, krb5, OpenSSL) older than the fixed versions | `apk upgrade --no-cache` in `kinetune-python-base` |
+| backend | `starlette` 0.41.3 (pulled in by FastAPI 0.115.6): 3 HIGH issues; after a first upgrade to 0.49.3 the scan found 2 more, fixed only in Starlette 1.x | FastAPI 0.115.6 → 0.160.0, Starlette pinned to 1.10.0 in `backend/requirements.txt`; all tests pass, the generated OpenAPI document is unchanged |
+| frontend | nginx 1.28.2 image on Alpine 3.23 with outdated packages (curl, libxml2, OpenSSL, musl, brotli, …) and nginx 1.28.2 itself, CRITICAL and HIGH | base image → `nginx-unprivileged:1.30.6-alpine` (Alpine 3.24) + `apk upgrade --no-cache` |
+| frontend | 6 issues in nginx 1.30.6 itself, fixed in 1.30.7 (no unprivileged image yet) | accepted until 15 Jan 2027 in `docker/trivyignore.yaml`: they affect the mail proxy, HTTP/2, HTTP/3, TLS and the `resolver` directive, none of which the Kinetune configuration enables (plain HTTP/1.1 on port 8080) |
+| postgres:18.7 (third-party) | `gosu` built with an old Go standard library; `zstd` without the latest Debian fix | accepted, reported on every scan: `gosu` runs only for a moment at container start to drop root privileges and then replaces itself with PostgreSQL (`exec`), its network and TLS code is never used; `zstd` is fixed by the next upstream rebuild of the image |
+
+Result: **no fixable HIGH/CRITICAL vulnerability in the project images.** Dependencies of the application code (`pip-audit`, `npm audit`) are checked in the CI pipeline.
 
 ## Containers
 
 | Container | Role | Ports (host → container) | Volumes / mounts | Environment | Healthcheck | Limits (CPU / RAM) | Restart | Stop |
 |---|---|---|---|---|---|---|---|---|
-| `db` | PostgreSQL 18 database, schema `kinetune` | `127.0.0.1:${DB_PORT}` → 5432 | `pgdata` → `/var/lib/postgresql`; `./db/init` (ro); `./db/guard` (ro) | `POSTGRES_*`, `*_PASSWORD`, `TZ` | `pg_isready` over TCP, every 5 s, 10 retries | 1.0 / 512 MB (reserved 128 MB) | `unless-stopped` | SIGTERM (smart shutdown), grace 30 s |
+| `db` | PostgreSQL 18 database, schema `kinetune` | `127.0.0.1:${DB_PORT}` → 5432 | `pgdata` → `/var/lib/postgresql`; `./db/init` (ro); `./db/guard` (ro) | `POSTGRES_*`, `*_PASSWORD`, `TZ` | `pg_isready` over TCP, every 5 s (every 1 s during the first 60 s), 10 retries | 1.0 / 512 MB (reserved 128 MB) | `unless-stopped` | SIGTERM (smart shutdown), grace 30 s |
 | `migrate` | One-shot: `alembic upgrade head` as `kinetune_migrator` | — | — | `DB_HOST`, `DB_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | none: judged by exit code (`service_completed_successfully`) | 0.5 / 256 MB | `no` | exits by itself |
-| `backend` | REST API (FastAPI, uvicorn) as `kinetune_api` | `127.0.0.1:${API_PORT}` → 8000 | — | `DB_*`, `LOG_LEVEL`, `UVICORN_PORT` (image) | `GET /health` (includes a database query), every 10 s, 5 retries | 1.0 / 512 MB (reserved 128 MB) | `unless-stopped` | SIGTERM, uvicorn finishes open requests (≤ 10 s), grace 15 s |
-| `frontend` | nginx: built SPA + `/api` proxy to the backend | `127.0.0.1:${WEB_PORT}` → 8080 | — | `BACKEND_URL`, `NGINX_ENTRYPOINT_QUIET_LOGS` (image) | HTTP `GET /`, every 10 s, 5 retries | 0.5 / 128 MB (reserved 32 MB) | `unless-stopped` | SIGQUIT (graceful), grace 10 s |
+| `backend` | REST API (FastAPI, uvicorn) as `kinetune_api` | `127.0.0.1:${API_PORT}` → 8000 | — | `DB_*`, `LOG_LEVEL`, `UVICORN_PORT` (image) | `GET /health` (includes a database query), every 10 s (every 1 s during the first 30 s), 5 retries | 1.0 / 512 MB (reserved 128 MB) | `unless-stopped` | SIGTERM, uvicorn finishes open requests (≤ 10 s), grace 15 s |
+| `frontend` | nginx: built SPA + `/api` proxy to the backend | `127.0.0.1:${WEB_PORT}` → 8080 | — | `BACKEND_URL`, `NGINX_ENTRYPOINT_QUIET_LOGS` (image) | HTTP `GET /`, every 10 s (every 1 s during the first 30 s), 5 retries | 0.5 / 128 MB (reserved 32 MB) | `unless-stopped` | SIGQUIT (graceful), grace 10 s |
 | `import-library` | One-shot, profile `import`: library import as `kinetune_admin` | — | `./db/library` → `/data` (ro) | `PG*` (libpq) | none (exit code) | 0.5 / 512 MB | `no` | exits by itself |
 | `seed-test` | One-shot, profile `test`: test data as `kinetune_migrator` | — | `./db/seed` → `/seed` (ro) | `PG*` (libpq) | none (exit code) | 0.5 / 256 MB | `no` | exits by itself |
 
 Why these settings:
-- **Limits** are about 5–8 times the measured idle use (backend ~67 MB, db ~38 MB, frontend ~4 MB), so a leak or a runaway query cannot take the whole host; the reservations make sure the main services get memory first. All limits together: 3.5 CPUs, 2.2 GB (only 2.5 CPUs and 1.4 GB for the default stack without the one-shot profiles).
+- **Limits** are about 5–8 times the measured idle use (backend ~70 MB, db ~26–38 MB, frontend ~4 MB), so a leak or a runaway query cannot take the whole host; the reservations make sure the main services get memory first. All limits together: 3.5 CPUs, 2.2 GB (only 2.5 CPUs and 1.4 GB for the default stack without the one-shot profiles).
 - **Restart policy:** long-running services restart automatically after a crash or a host reboot (`unless-stopped`); a manual `docker compose stop` is respected. One-shot containers never restart: a failed migration must stop the start-up, not repeat.
 - **Graceful shutdown:** each main process is PID 1 and handles its stop signal (see "Signals and exit codes"); `stop_grace_period` gives it time before Docker sends SIGKILL. Measured: `docker compose stop` of the whole stack takes < 1 s, all exit codes 0.
 - **nginx workers:** 2 (`frontend/nginx/nginx.conf`), matching the 0.5 CPU limit (the base image default `auto` would start one worker per host core).
@@ -188,6 +248,8 @@ All values are read from `.env` (template: `.env.example`). `.env` is git-ignore
 | `LOG_LEVEL` | backend | `DEBUG`, `INFO` (default), `WARNING`, `ERROR` |
 | `APP_VERSION` | all built images | Image tag (default `0.1.0`) |
 
+Variables of `scripts/docker-build.sh` (optional, in the shell): `APP_VERSION` (overrides `.env`), `COLD_DB_PORT`, `COLD_API_PORT`, `COLD_WEB_PORT` (host ports of the cold-start project, default 55432/58000/58080), `LOAD_REQUESTS`, `LOAD_PARALLEL` (load sample, default 1000/10).
+
 Variables set inside `docker-compose.yml` (not in `.env`): backend `DB_HOST=db`, `DB_PORT=5432`, `DB_NAME`, `DB_USER=kinetune_api`, `DB_PASSWORD`; frontend `BACKEND_URL=http://backend:8000`. Set in the backend image: `UVICORN_PORT=8000` (port uvicorn listens on inside the container).
 
 ## Volumes and persistent data
@@ -199,6 +261,7 @@ Variables set inside `docker-compose.yml` (not in `.env`): backend `DB_HOST=db`,
 | `./db/guard` (read-only) | db | Entrypoint wrapper that refuses sample passwords |
 | `./db/library` (read-only) | import-library | The library workbook |
 | `./db/seed` (read-only) | seed-test | Test data SQL |
+| `kinetune-trivy-cache` (named volume) | Trivy (build script) | Vulnerability database cache of the image scan; safe to delete |
 
 The application stores no uploaded files.
 
@@ -206,13 +269,47 @@ The application stores no uploaded files.
 
 Neither the backend nor nginx logs client IP addresses (NFR7): uvicorn runs with `--no-access-log` and the backend logs requests itself without the address; nginx uses its own `nginx.conf` (no access log with `$remote_addr` from the base image) with a JSON log format without the address, and keeps the error log at `crit` from the start. All ports are bound to `127.0.0.1`.
 
+## Metrics
+
+Measured with `scripts/docker-build.sh --no-cache --scan --cold-start` on the development machine (Apple Silicon, linux/arm64, Docker Engine 29; base images already downloaded), 3 Dec 2026.
+
+**Build**
+
+| Measure | Value |
+|---|---|
+| Cold build of all images (no layer cache) | 23–29 s |
+| Rebuild, nothing changed | 2.6–3.1 s |
+| Rebuild, only backend code changed | 1.6 s |
+| Rebuild, backend `requirements.txt` changed | 12 s (0 downloads) |
+| Image sizes (current) | backend 207 MB, db-tools 156 MB, frontend 113 MB, base 94 MB (shared) — before/after table in "Images" |
+
+**Start-up** (time from `docker compose up -d` until the service is healthy)
+
+| Start | db | backend | frontend = whole system |
+|---|---|---|---|
+| Cold start: empty volume, database initialised, login roles, migrations 0001–0004 | 1.5 s | 4.9 s | **6.4 s** |
+| Warm start: volume kept, no new migrations | 1.6 s | 5.0 s | **6.3 s** |
+| Cold start before the healthcheck tuning (`start_interval`) | — | — | 28.5 s |
+
+The cold and warm start take about the same time: initialising the small cluster and applying the four migrations takes about a second; most of the time is the start of the Python processes (migrate, backend) one after the other.
+
+**Resource usage at run time** (`docker stats`, library imported)
+
+| Container | At rest: CPU / RAM | Under load: CPU / RAM | Limit |
+|---|---|---|---|
+| `db` | 0–4 % / 26 MB | 21 % / 44 MB | 1 CPU / 512 MB |
+| `backend` | 0.2 % / 70 MB | 100 % / 74 MB | 1 CPU / 512 MB |
+| `frontend` | 0 % / 3.4 MB | 6 % / 4.4 MB | 0.5 CPU / 128 MB |
+
+Load sample: 1000 requests `GET /api/v1/exercises` (the full library, ~21 KB each) through nginx, 10 in parallel — all answered 200 in 4.7 s (~210 requests/s). The backend reaches its CPU limit of one core; memory stays far below the limits. The pilot load (one coach, up to 30 check-ins per session) is several orders of magnitude lower.
+
 ## Resource requirements
 
-Measured idle with the imported library (`docker stats`): backend ~67 MB RAM, PostgreSQL ~38 MB, frontend ~4 MB; CPU near 0 % at rest. The memory limits of the default stack add up to 1.4 GB.
+Measured with the imported library (`docker stats`, see "Metrics"): at rest backend ~70 MB RAM, PostgreSQL ~26 MB, frontend ~3 MB, CPU near 0 %; under load (1000 requests, 10 in parallel) backend ~74 MB and up to its 1-CPU limit, PostgreSQL ~44 MB. The memory limits of the default stack add up to 1.4 GB.
 
 | | Minimum | Recommended |
 |---|---|---|
 | CPU | 1 core | 2 cores |
 | RAM (containers) | 1 GB | 2 GB |
 | Disk | 3 GB (images ~1 GB incl. postgres, build cache, data) | 5 GB |
-| Software | Docker Engine 24+ with Compose v2 | — |
+| Software | Docker Engine 25+ (healthcheck `start_interval`) with Compose v2.20+ | — |

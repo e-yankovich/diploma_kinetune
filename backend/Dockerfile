@@ -27,7 +27,9 @@ COPY --from=build /opt/venv /opt/venv
 COPY app ./app
 USER app
 EXPOSE 8000
-HEALTHCHECK --interval=10s --timeout=3s --retries=5 \
+# start-interval: checked every second while starting (start-period), so
+# the frontend waiting for "healthy" starts sooner; then every 10 s
+HEALTHCHECK --interval=10s --timeout=3s --retries=5 --start-period=30s --start-interval=1s \
     CMD ["python", "-c", "import os, urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ[\"UVICORN_PORT\"]}/health', timeout=2)"]
 # Exec form: uvicorn is PID 1 and receives SIGTERM directly from
 # "docker stop", so it finishes open requests (at most 10 s) and exits cleanly.

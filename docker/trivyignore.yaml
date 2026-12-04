@@ -1,0 +1,29 @@
+# Accepted findings of the image scan (scripts/docker-build.sh --scan).
+# Every entry says why the issue cannot be exploited in Kinetune and expires,
+# so the scan fails again on that date and the decision is reviewed.
+# Remove an entry as soon as a fixed base image is available.
+#
+# nginx 1.30.6 (base image nginxinc/nginx-unprivileged:1.30.6-alpine; the
+# fixed nginx 1.30.7 has no unprivileged image yet). The Kinetune nginx
+# configuration (frontend/nginx/) listens on plain HTTP/1.1 port 8080 only:
+# no mail proxy, no HTTP/2, no HTTP/3, no TLS, no "resolver" directive.
+
+vulnerabilities:
+  - id: CVE-2026-113425
+    statement: "Mail proxy use-after-free; the mail module is not configured."
+    expired_at: 2027-01-15
+  - id: CVE-2026-121810
+    statement: "HTTP/3 use-after-free; HTTP/3 (QUIC) is not enabled."
+    expired_at: 2027-01-15
+  - id: CVE-2026-123007
+    statement: "HTTP/2 flow control overflow; HTTP/2 is not enabled."
+    expired_at: 2027-01-15
+  - id: CVE-2026-123633
+    statement: "HTTP/2 use-after-free; HTTP/2 is not enabled."
+    expired_at: 2027-01-15
+  - id: CVE-2026-118899
+    statement: "DoS via crafted TLS connection; nginx serves no TLS (plain HTTP behind the host)."
+    expired_at: 2027-01-15
+  - id: CVE-2026-123634
+    statement: "Use-after-free in the resolver; no resolver directive is configured."
+    expired_at: 2027-01-15

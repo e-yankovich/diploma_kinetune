@@ -15,7 +15,12 @@ COPY index.html vite.config.ts tsconfig.json ./
 COPY src ./src
 RUN npm run build
 
-FROM nginxinc/nginx-unprivileged:1.28.2-alpine AS runtime
+FROM nginxinc/nginx-unprivileged:1.30.6-alpine AS runtime
+# security fixes of the Alpine packages published after the base image was
+# built (found by the image scan); needs root for a moment, --no-cache keeps
+# no package index in the layer
+USER root
+RUN apk upgrade --no-cache
 # backend address used by the /api proxy (envsubst at container start)
 ENV BACKEND_URL=http://backend:8000 \
     NGINX_ENTRYPOINT_QUIET_LOGS=1
@@ -27,7 +32,8 @@ COPY --from=build /app/dist /usr/share/nginx/html
 # the base image already runs as the non-root user "nginx" (uid 101)
 USER 101
 EXPOSE 8080
-HEALTHCHECK --interval=10s --timeout=3s --retries=5 \
+# checked every second while starting (start-period), then every 10 s
+HEALTHCHECK --interval=10s --timeout=3s --retries=5 --start-period=30s --start-interval=1s \
     CMD wget -q -O /dev/null http://127.0.0.1:8080/ || exit 1
 # The base image sets STOPSIGNAL SIGQUIT: nginx finishes open requests
 # before it exits (graceful shutdown).

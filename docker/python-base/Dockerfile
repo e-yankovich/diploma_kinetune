@@ -19,10 +19,14 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     VIRTUAL_ENV=/opt/venv \
     PATH="/opt/venv/bin:$PATH"
 
+# apk upgrade: security fixes of the Alpine packages published after the
+# Python image was built (found by the image scan); --no-cache keeps no
+# package index in the layer.
 # The system pip is not needed: "python -m venv" bootstraps pip from the
 # standard library (ensurepip) in the build stages, and runtime stages never
 # install packages. Removing it also removes its files from every image.
-RUN python -m pip uninstall -y pip \
+RUN apk upgrade --no-cache \
+ && python -m pip uninstall -y pip \
  && addgroup -S -g 10001 app \
  && adduser -S -D -H -u 10001 -G app app
 
