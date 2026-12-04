@@ -1,0 +1,192 @@
+# Backend
+
+Report on the backend criteria (`back-requirements.md`). The backend is the FastAPI application in `backend/`. In the current prototype slice it serves one feature end to end, the **exercise library** (US1.2); the coach and participant features (plans, sessions, check-in, recommendations) are built on the same structure next.
+
+How to run it and its tests: [README → Quick start](../../README.md#quick-start), [README → Running the tests](../../README.md#running-the-tests). Related reports: [API](../api/README.md), [database](../database/README.md), [containers](../containers/README.md), [testing](../testing.md).
+
+## Requirements overview
+
+| Requirement | How it is met | Where |
+|---|---|---|
+| Modern framework | FastAPI 0.160 on uvicorn (ASGI) | `backend/requirements.txt`, `app/main.py` |
+| Database for the data state | PostgreSQL 18, schema `kinetune` | [database report](../database/README.md) |
+| ORM | SQLAlchemy 2.x (async) with the asyncpg driver | `app/models/`, `app/repositories/` |
+| Layered architecture | routers → services → repositories → models | [Architecture](#architecture) |
+| SOLID | examples from the code | [SOLID](#solid-principles) |
+| API description | OpenAPI 3.1 generated from the code, Swagger UI at `/docs`, Markdown docs | [`docs/api/`](../api/README.md) |
+| Global error handling | one JSON error body, correct status codes | `app/core/error_handlers.py`, [Errors](#global-error-handling) |
+| Structured logging | JSON to stdout, request id, central collector | `app/core/logging.py`, [Logging](#logging) |
+| Production deployment | Docker image, prod Compose file with secrets and hardening | [Deployment](#deployment) — **not yet on a public host** |
+| Test coverage ≥ 70 % | 54 tests, **99 %** with the database, 92 % without | [`docs/testing.md`](../testing.md) |
+
+## Stack
+
+| Component | Version | Licence | Why |
+|---|---|---|---|
+| Python | 3.12 (Alpine image) | PSF | the author's main language; mature data and LLM libraries for the next steps |
+| FastAPI | 0.160.0 | MIT | typed request validation, OpenAPI generated from the code, async |
+| Starlette | 1.10.0 (pinned) | BSD-3 | FastAPI's web layer; pinned after the image scan (fixed vulnerabilities) |
+| uvicorn | 0.34.0 | BSD-3 | production ASGI server, graceful shutdown |
+| SQLAlchemy | 2.1.9 (async) | MIT | standard Python ORM, typed models, eager loading control |
+| asyncpg | 0.32.0 | Apache-2.0 | fast async PostgreSQL driver for SQLAlchemy |
+| Pydantic / pydantic-settings | 2.10 / 2.7 | MIT | schemas, validation, settings from the environment |
+| prometheus-client | 0.26.0 | Apache-2.0 | `/metrics` for Prometheus |
+
+All dependencies are free and open source (no paid libraries); versions are pinned in `requirements.txt` / `requirements-dev.txt`.
+
+**Licences (LR7: permissive licences only):** every runtime dependency of the backend and of the database tools, including the transitive ones, is under MIT, BSD, Apache-2.0, PSF or MIT-0 (checked on 4 Dec 2026 from the package metadata). The PostgreSQL drivers were chosen for this: asyncpg (Apache-2.0) in the backend and pg8000 (BSD-3) in the migrations and the library import replaced psycopg, which is LGPL-3.0.
+
+## Architecture
+
+```mermaid
+flowchart TB
+    client([HTTP client / nginx]) --> mw
+    subgraph app[backend/app]
+        mw[Middleware<br/>core/logging.py: request log + request id<br/>core/metrics.py: Prometheus metrics]
+        subgraph api[Presentation: api/]
+            r[v1/exercises.py, health.py<br/>routes, query validation]
+            d[deps.py<br/>composition root]
+        end
+        subgraph svc[Business logic: services/]
+            s[exercise_service.py<br/>ExerciseService, classify_variations]
+        end
+        subgraph data[Data access: repositories/, models/, db/]
+            p[ExerciseRepository<br/>Protocol]
+            impl[SqlAlchemyExerciseRepository]
+            m[models/library.py<br/>ORM models]
+            ses[db/session.py<br/>engine, session per request]
+        end
+        core[core/: config, errors, error_handlers]
+        sch[schemas/: Pydantic request/response models]
+    end
+    mw --> r
+    r --> d --> s
+    s --> p
+    impl -. implements .-> p
+    impl --> m
+    impl --> ses
+    ses --> db[(PostgreSQL)]
+```
+
+| Layer / module | Responsibility | Files |
+|---|---|---|
+| Presentation | HTTP routes, parameter validation, response models, status codes | `app/api/v1/exercises.py`, `app/api/health.py` |
+| Composition root | builds service → repository → session for each request | `app/api/deps.py` |
+| Business logic | rules of the library read side (e.g. the level of a variation from the two graphs), not-found handling | `app/services/exercise_service.py` |
+| Data access | queries through the ORM, behind a protocol | `app/repositories/exercise_repository.py` |
+| Models | ORM mapping of the existing tables (the schema is owned by the migrations in `db/`) | `app/models/library.py`, `app/models/base.py` |
+| Session | async engine, one session (unit of work) per request | `app/db/session.py` |
+| Schemas | API contract (Pydantic), error model | `app/schemas/exercise.py`, `app/schemas/errors.py` |
+| Cross-cutting | settings, errors, global handlers, JSON logging, metrics | `app/core/` |
+
+The schema is **database-first**: tables, constraints and triggers are created by Alembic migrations (`db/migrations/`), the ORM models map them. This keeps the business rules that the database guarantees (constraints, triggers) in one place. The backend connects as `kinetune_api` (group role `app_write`), never as a superuser or the migration owner; the library tables are read-only for it.
+
+## SOLID principles
+
+| Principle | In the code |
+|---|---|
+| **Single responsibility** | The router only translates HTTP to a service call (`api/v1/exercises.py`); the service holds the rules (`classify_variations` decides "easier / same / harder" from the two graphs); the repository only builds queries; error mapping lives in `core/error_handlers.py`, logging in `core/logging.py`, metrics in `core/metrics.py`. |
+| **Open/closed** | A new error type is a new subclass of `AppError` with its own `status_code` and `code` (`core/errors.py`); the global handler does not change. New filters extend the `ExerciseFilter` dataclass without touching the routes of other resources. |
+| **Liskov substitution** | `SqlAlchemyExerciseRepository` and the test `FakeExerciseRepository` (`tests/fakes.py`) both satisfy `ExerciseRepository`; the same `ExerciseService` and the same API tests run with either. |
+| **Interface segregation** | `ExerciseRepository` declares only the six read methods the service needs. Response schemas are split by use: `ExerciseSummary` for lists, `ExerciseDetail` for the card, `FamilyOut` for families — no "one big DTO". |
+| **Dependency inversion** | `ExerciseService` depends on the `ExerciseRepository` protocol, not on SQLAlchemy; the concrete class is chosen in one place, `api/deps.py`, through FastAPI dependencies (overridden in the tests). |
+
+Other code rules: no magic strings (enums `ExerciseMode`, `StartingPose`, `ExerciseSort`, `VariationLevel`; constants `API_PREFIX`, `METRICS_PATH`); no duplication (shared helpers such as `_summary_fields`); docstrings and comments explain the *why*; `ruff check` and `ruff format` pass on the whole backend.
+
+## API
+
+- REST over JSON, versioned under `/api/v1`; resources are nouns, only `GET` in this read-only slice: `GET /api/v1/exercises`, `GET /api/v1/exercises/{id}`, `GET /api/v1/families`; plus `GET /health` (service and database status) and `GET /metrics` (operational, hidden from the public API).
+- The OpenAPI 3.1 document is generated from the code and linted (`docs/api/schemas/openapi.json`); Swagger UI at `http://localhost:8000/docs`.
+- Full documentation (guides, reference with examples, error taxonomy, strategy): [`docs/api/`](../api/README.md).
+
+## Global error handling
+
+All errors go through `app/core/error_handlers.py` and have one JSON body:
+
+```json
+{"error": {"code": "not_found", "message": "Exercise 999 does not exist", "request_id": "6e5bf0…"}}
+```
+
+| Situation | Status | `code` |
+|---|---|---|
+| Unknown resource (service raises `NotFoundError`) or unknown URL | 404 | `not_found` |
+| Wrong method | 405 | `http_error` |
+| Invalid query or path parameter (Pydantic) | 422 | `validation_error` (+ `details` per field) |
+| Database not reachable (SQLAlchemy `OperationalError` / `InterfaceError`, or a network error of a new asyncpg connection: refused, host not found, timeout) | 503 | `service_unavailable` |
+| Any other exception | 500 | `internal_error` — generic message to the client, stack trace only in the log |
+
+The application never answers 200 to an error and never crashes on an exception; every status code is tested (`tests/integration/test_api.py`).
+
+## Logging
+
+- **Structured:** one JSON object per line on stdout (`app/core/logging.py`), including uvicorn's own start and stop messages. Fields: `time`, `level`, `logger`, `message`, and for requests `request_id`, `method`, `path`, `status`, `duration_ms`.
+- **Key events:** every request (one line), database unavailability and unhandled errors with the stack trace (`kinetune.errors`).
+- **Correlation id:** `X-Request-ID` is taken from the request (nginx creates one) or generated, returned to the client and written to the backend and nginx logs — one request can be followed through both.
+- **Privacy (NFR7):** no client IP address anywhere — uvicorn's access log is off, the request log has no address.
+- **Available for analysis:** `docker compose logs backend | jq`; in the monitoring environment all services go to one Fluent Bit stream ([containers → centralized logging](../containers/README.md#centralized-logging-fluent-bit)).
+
+## Configuration, secrets and security
+
+- **No hard-coded configuration:** all settings come from environment variables (`app/core/config.py`, pydantic-settings); a missing required value or an empty database password stops the application with a clear validation error on the first database access (the healthcheck, so the container never becomes healthy).
+- **Secrets:** the database password from `DB_PASSWORD` (local) or from a Docker secret file (`DB_PASSWORD_FILE`, production); `.env` and `secrets/` are git-ignored. Details: [containers → secrets](../containers/README.md#secrets-management).
+- **Input validation:** every query and path parameter has a type and limits (e.g. `difficulty` 1–3, `q` 2–100 characters, enums for `mode`, `sort`); invalid input → 422.
+- **SQL injection:** queries are built with the ORM and bound parameters only (no string concatenation).
+- **Passwords:** the database accepts only argon2id hashes in `app_user.password_hash` (CHECK constraint, migration 0004). Authentication itself comes with the coach endpoints; it will use proven libraries (argon2-cffi, a standard JWT library) — no own crypto, no home-made JWT.
+- **Container:** non-root user, read-only root file system and no capabilities in production ([containers → prod](../containers/README.md#prod-ready-images-network-policy-hardening)).
+
+## Database access
+
+- One session per request (`app/db/session.py`), `pool_pre_ping` against dropped connections; the engine is created on first use, so importing the app needs no database.
+- **No N+1 queries:** related data is loaded with `selectinload` / `joinedload` in a fixed number of queries per request (list: 2 queries; card: one query per relation).
+- The queries follow the indexes of the schema (e.g. `exercise_family_member(family_id)` for variations, the unique pair index of `exercise_relation` for progressions); see the [database report](../database/README.md).
+
+## Tests and code quality
+
+- 54 tests: unit (service, settings, logging, errors), API integration with a fake repository (status codes, validation, error body, metrics), repository tests on the real database with the imported library. Coverage **99 %** with the database, **92 %** without (threshold 70 %).
+- All suites run in containers with one command: `scripts/test-in-docker.sh`. Strategy and numbers: [`docs/testing.md`](../testing.md).
+- Linters: `ruff check`, `ruff format --check` (no errors, no warnings in the test output).
+
+## Dependencies and vulnerabilities
+
+| Check | Result (4 Dec 2026) |
+|---|---|
+| `pip-audit -r requirements.txt` (runtime) | no known vulnerabilities (also `db/requirements.txt`) |
+| `pip-audit -r requirements-dev.txt` | `pytest 8.3.4`: PYSEC-2026-1845, fixed in 9.0.3 — **open**, test-only dependency, not in the production image; to be updated with the CI/CD work |
+| Trivy scan of the backend image | no fixable HIGH/CRITICAL issue; earlier findings fixed (FastAPI 0.115 → 0.160, Starlette 1.10, Alpine package updates) — [containers → scanning](../containers/README.md#vulnerability-scanning) |
+
+## Deployment
+
+- **Packaged:** multi-stage Docker image `kinetune-backend:<APP_VERSION>` on the project's Alpine base image; healthcheck `GET /health`, graceful shutdown, resource limits.
+- **Production configuration ready:** `docker-compose.prod.yml` — ready images with an explicit version (optionally from a registry), Docker secrets, internal database network, read-only file system ([containers → environments](../containers/README.md#environments-dev--test--prod)).
+- **Status: not deployed to a public host yet.** The hosting provider (EU region, GDPR) is not chosen; the deployment, reachable by external users, and the automatic deployment from the repository come with the CI/CD pipeline (constraint C1: prototype deployed by 15 Dec 2026).
+
+## Maximum level: status
+
+| Item | Status | Notes |
+|---|---|---|
+| CI/CD: build, test, image, registry, deploy | Planned | scripts are ready for the pipeline: `scripts/test-in-docker.sh`, `scripts/docker-build.sh` |
+| Microservices | Not used | a modular monolith fits one developer, one coach and the deadline; the modules (api / services / repositories) are separated so a service could be split off later |
+| Asynchronous communication (queues) | Not used | no long-running or cross-service work yet; the LLM call will be an optional, time-boxed step (≤ 5 s) inside the request |
+| Caching | Not used | ~100 exercises, one coach: the database answers in milliseconds (p95 8 ms measured); a cache would add complexity without benefit |
+| System monitoring | Done | Prometheus: request count, durations, errors, process and container metrics (`/metrics`, cAdvisor); graphs in the Prometheus UI (Grafana is AGPL, not used) — [Monitoring](../containers/README.md#monitoring) |
+| Log management | Done | structured JSON logs, central Fluent Bit stream, filtering and search with `jq`; ELK and Loki not used (SSPL / AGPL licences) — [Centralized logging](../containers/README.md#centralized-logging-fluent-bit) |
+| Request tracing (correlation id) | Done | `X-Request-ID` from nginx through the backend, in both logs and in every error body |
+| Alerting | Partly | 5 Prometheus alert rules (backend down, error rate, slow requests, memory, log collector); notifications (Alertmanager) not set up |
+| Quality gates in CI/CD | Planned | tests, coverage threshold, linters, `pip-audit`, image scan — with the CI/CD pipeline |
+
+## Common mistakes: how they are avoided
+
+| Mistake | In this backend |
+|---|---|
+| Insecure hashing, plain-text secrets | argon2id only (database CHECK); secrets only in environment / Docker secrets |
+| Missing input validation | typed parameters with limits; ORM with bound parameters |
+| Missing error handling, wrong status codes | global handlers, one error body, 404/405/422/500/503 tested |
+| Database inconsistency | ORM models map the migrated schema; repository tests run against the real database; the data dictionary documents every column |
+| Missing API documentation | OpenAPI + `docs/api/` |
+| Poor code quality, no modularity | layers and modules as above, docstrings, ruff |
+| Inefficient queries | eager loading with `selectinload`, indexed lookups |
+| Hard-coded configuration, magic strings | environment variables; enums and constants |
+| Code duplication | shared helpers and schemas |
+| No test coverage | 99 % |
+| Not following REST | resource URLs, `GET` for reads, versioned prefix, correct status codes |
+| Stubs instead of a real API | every endpoint reads PostgreSQL through the repository; no static JSON |

@@ -21,7 +21,8 @@ def _run_sql_file(name: str) -> None:
     if context.is_offline_mode():
         op.execute(sql)
         return
-    op.get_bind().connection.driver_connection.execute(sql)
+    # whole script in one call (simple query protocol), same transaction as Alembic
+    op.get_bind().connection.driver_connection.execute_simple(sql)
 
 
 def upgrade() -> None:

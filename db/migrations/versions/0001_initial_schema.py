@@ -27,9 +27,11 @@ def _run_sql_file(name: str) -> None:
         return
     # Send the file to the driver as is, without parameters, so that
     # PL/pgSQL ':=', '::' casts and '%' in RAISE messages are not treated
-    # as placeholders. Same connection, so same transaction as Alembic.
+    # as placeholders. pg8000's execute_simple() uses the simple query
+    # protocol, which runs a script of many statements in one call.
+    # Same connection, so same transaction as Alembic.
     driver_conn = op.get_bind().connection.driver_connection
-    driver_conn.execute(sql)
+    driver_conn.execute_simple(sql)
 
 
 def upgrade() -> None:

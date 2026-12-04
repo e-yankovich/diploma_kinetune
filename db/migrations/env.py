@@ -27,7 +27,7 @@ def password() -> str:
 def database_url() -> URL:
     # URL.create escapes special characters in the password correctly
     return URL.create(
-        "postgresql+psycopg",
+        "postgresql+pg8000",
         username=os.environ["POSTGRES_USER"],
         password=password(),
         host=os.environ.get("DB_HOST", "localhost"),

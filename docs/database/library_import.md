@@ -4,7 +4,7 @@ The exercise library is kept by the author in a spreadsheet. The import script l
 
 | | |
 |---|---|
-| Script | `db/library/import_library.py` (Python, openpyxl + psycopg) |
+| Script | `db/library/import_library.py` (Python, openpyxl + pg8000) |
 | Input | The workbook `db/library/kinetune_library.xlsx` (sheets "Library" and "Progressions (manual)") |
 | Writes | `exercise`, `exercise_family`, `exercise_family_member`, `exercise_joint`, `exercise_muscle`, `exercise_compensation`, `exercise_relation` (progressions only) |
 | Needs | Migrations applied (reference data: joints, muscles); a role with `app_admin` rights on the library tables (`kinetune_admin`) |
@@ -38,11 +38,11 @@ The service `import-library` uses the `migrate` image, mounts `db/library/` read
 
 ```bash
 pip install -r db/requirements.txt
-DATABASE_URL="postgresql://<role>@localhost:5432/kinetune" \
+PGHOST=localhost PGPORT=5432 PGDATABASE=kinetune PGUSER=kinetune_admin PGPASSWORD=... \
   python db/library/import_library.py db/library/kinetune_library.xlsx --dry-run
 ```
 
-`DATABASE_URL` may be a libpq URL or a `key=value` string. If it is not set, the standard libpq variables are used (`PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`), so a password never has to be written into a URL.
+The connection uses the standard PostgreSQL variables `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER` and `PGPASSWORD` (or `PGPASSWORD_FILE`, a file with the password, e.g. a Docker secret), so a password never has to be written into a URL or a command history file. The driver is pg8000 (pure Python, BSD licence).
 
 ### 1.3 Options and exit codes
 

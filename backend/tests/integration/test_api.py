@@ -1,5 +1,8 @@
 """API integration tests: router + validation + service + error handlers (fake repository)."""
 
+import socket
+
+import pytest
 from sqlalchemy.exc import OperationalError
 
 from app.db.session import get_session
@@ -78,8 +81,17 @@ class TestHealth:
     def test_ok(self, client):
         assert client.get("/health").json() == {"status": "ok"}
 
-    def test_database_down_gives_503(self, app, client):
-        down = OperationalError("SELECT 1", {}, Exception("down"))
+    @pytest.mark.parametrize(
+        "down",
+        [
+            OperationalError("SELECT 1", {}, Exception("down")),
+            ConnectionRefusedError("connection refused"),
+            socket.gaierror("Name or service not known"),
+            TimeoutError("connect timeout"),
+        ],
+        ids=["sqlalchemy-operational", "refused", "host-not-found", "timeout"],
+    )
+    def test_database_down_gives_503(self, app, client, down):
         app.dependency_overrides[get_session] = lambda: FakeSession(down)
         response = client.get("/health")
         assert response.status_code == 503

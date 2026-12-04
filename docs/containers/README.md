@@ -79,8 +79,8 @@ The optional monitoring services (`prometheus`, `cadvisor`, `fluent-bit`) run on
 |---|---|---|---|---|---|---|
 | — (build only) | `kinetune-python-base:0.1.0` | `docker/python-base/Dockerfile` | Project base image of `backend` and `db-tools`: pinned Python + OS with current security updates, shared Python/pip settings, venv path, non-root user `app` | `python:3.12.16-alpine` | ~94 MB | (root; the final images switch to `app`) |
 | `frontend` | `kinetune-frontend:0.1.0` | `frontend/Dockerfile` | Serves the built SPA, proxies `/api` to the backend | build: `node:22.12-alpine` → runtime: `nginxinc/nginx-unprivileged:1.30.6-alpine` | ~113 MB | `nginx` (101) |
-| `backend` | `kinetune-backend:0.1.0` | `backend/Dockerfile` | REST API (FastAPI, uvicorn) | build and runtime: `kinetune-python-base` | ~208 MB | `app` (10001) |
-| `migrate`, `import-library` | `kinetune-db-tools:0.1.0` | `db/Dockerfile` | Alembic migrations; library import script | build and runtime: `kinetune-python-base` | ~156 MB | `app` (10001) |
+| `backend` | `kinetune-backend:0.1.0` | `backend/Dockerfile` | REST API (FastAPI, uvicorn) | build and runtime: `kinetune-python-base` | ~205 MB | `app` (10001) |
+| `migrate`, `import-library` | `kinetune-db-tools:0.1.0` | `db/Dockerfile` | Alembic migrations; library import script | build and runtime: `kinetune-python-base` | ~145 MB | `app` (10001) |
 | `db`, `seed-test`, `db-tests` | `postgres:18.7` (official) | — | Database; test data loader and SQL tests (psql) | Debian 13 | ~701 MB | `postgres` |
 | `prometheus` (monitoring) | `prom/prometheus:v3.16.0-distroless` (official) | — | Metrics database, alert rules, UI | distroless | ~366 MB | 65532 |
 | `cadvisor` (monitoring) | `ghcr.io/google/cadvisor:v0.57.0` (official) | — | Container metrics | Alpine | ~93 MB | root (justified in [Monitoring](#monitoring)) |
@@ -103,12 +103,12 @@ The dev and test images are never deployed; the production stages (`runtime`) do
 
 Measured with `docker image ls` (uncompressed size, linux/arm64).
 
-| Image | Initial (Nov 2026) | After pinning, multi-stage db-tools, pip removed | After own Alpine base image | After security updates and `prometheus-client` (current) | Change |
+| Image | Initial (Nov 2026) | After pinning, multi-stage db-tools, pip removed | After own Alpine base image | Current (security updates, `prometheus-client`, permissive drivers) | Change |
 |---|---|---|---|---|---|
-| `kinetune-backend` | 337 MB (`python:3.12-slim`) | 320 MB | 191 MB | **208 MB** | −38 % |
-| `kinetune-db-tools` | 271 MB (`python:3.12-slim`, one stage) | 271 MB | 141 MB | **156 MB** | −42 % |
+| `kinetune-backend` | 337 MB (`python:3.12-slim`) | 320 MB | 191 MB | **205 MB** | −39 % |
+| `kinetune-db-tools` | 271 MB (`python:3.12-slim`, one stage) | 271 MB | 141 MB | **145 MB** | −46 % |
 | `kinetune-frontend` | 76 MB (nginx 1.27) | 82 MB (nginx 1.28) | 82 MB | **113 MB** (nginx 1.30.6 + `apk upgrade`) | +49 % |
-| Sum of the three images | 684 MB | 673 MB | 414 MB | **477 MB** | −30 % |
+| Sum of the three images | 684 MB | 673 MB | 414 MB | **463 MB** | −32 % |
 
 The last step trades size for security: the image scan (see "Vulnerability scanning") found HIGH and CRITICAL issues in the OS packages of the base images. `apk upgrade` installs the fixed packages, but the old files stay in the lower layer of the base image, so each image grows by the size of the updated packages (Python images +15 MB, frontend +23 MB). All images stay far below the limits (backend < 1 GB, frontend < 500 MB).
 
@@ -116,7 +116,7 @@ The last step trades size for security: the image scan (see "Vulnerability scann
 
 | Base | Used for | Why |
 |---|---|---|
-| `python:3.12.16-alpine` (via `kinetune-python-base`) | backend, db-tools | Smallest official Python image (79 MB against 205 MB for `slim`). Every dependency (`psycopg[binary]`, `uvloop`, `httptools`, SQLAlchemy, openpyxl, …) ships a ready musllinux wheel, so no compiler is needed (`PIP_ONLY_BINARY=:all:` enforces it). Checked: all 51 backend tests (with the database) pass inside this image. |
+| `python:3.12.16-alpine` (via `kinetune-python-base`) | backend, db-tools | Smallest official Python image (79 MB against 205 MB for `slim`). Every dependency (`asyncpg`, `uvloop`, `httptools`, SQLAlchemy, openpyxl, pure-Python `pg8000`, …) ships a ready musllinux or universal wheel, so no compiler is needed (`PIP_ONLY_BINARY=:all:` enforces it). Checked: all 54 backend tests (with the database) pass inside this image. |
 | own `kinetune-python-base` | backend, db-tools | One place for the Python version, the OS, the Python/pip settings and the non-root user; both images share its layers on disk and in the registry, and a Python update is one line. |
 | `node:22.12-alpine` | frontend build stage | Node 22 LTS, small; used only to build, never shipped. |
 | `nginxinc/nginx-unprivileged:1.30.6-alpine` | frontend runtime | nginx stable branch (1.30), runs as a non-root user out of the box (port 8080), Alpine 3.24, ~90 MB. |
@@ -283,7 +283,7 @@ flowchart LR
     ft --> t
 ```
 
-The script prints the report of every suite, removes the project (also after a failure) and exits with 0 only if all suites passed — ready for the CI pipeline. Measured: about 14 s with the images in the cache (DDL smoke 88 PASS, privileges 81 PASS, data quality 0 errors / 7 intended warnings, backend 51 passed / 99 %, frontend 33 passed / 97.5 %; no warnings).
+The script prints the report of every suite, removes the project (also after a failure) and exits with 0 only if all suites passed — ready for the CI pipeline. Measured: about 14 s with the images in the cache (DDL smoke 88 PASS, privileges 81 PASS, data quality 0 errors / 7 intended warnings, backend 54 passed / 99 %, frontend 33 passed / 97.5 %; no warnings).
 
 ### Prod: ready images, network policy, hardening
 
@@ -530,10 +530,10 @@ Final measurement on 4 Dec 2026 with `scripts/docker-build.sh --no-cache --scan 
 
 | Image | Before | After | Change |
 |---|---|---|---|
-| backend | 337 MB | 208 MB | −38 % |
-| db-tools | 271 MB | 156 MB | −42 % |
+| backend | 337 MB | 205 MB | −39 % |
+| db-tools | 271 MB | 145 MB | −46 % |
 | frontend | 76 MB | 113 MB | +49 % (newer nginx + security updates; details in [Images](#image-size-before-and-after-optimization)) |
-| sum | 684 MB | 477 MB | −30 % |
+| sum | 684 MB | 463 MB | −32 % |
 
 **Cold start of the whole system** (from `docker compose up -d` until every service is healthy; images built)
 

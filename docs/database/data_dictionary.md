@@ -323,18 +323,18 @@ Index: (`role_id`), for "who holds role X" (last-admin and coach-role checks).
 
 | Permission | Allows | coach | admin |
 |---|---|:-:|:-:|
-| `library.read` | View exercises, muscles, joints, relations | ✓ | ✓ |
-| `library.write` | Add, edit or deactivate exercises and relations | | ✓ |
-| `plan.read` | View own plans | ✓ | |
-| `plan.write` | Create, edit, delete own plans | ✓ | |
-| `session.manage` | Create sessions, share and close the check-in, enter attendance | ✓ | |
-| `checkin.read_summary` | View aggregated check-in results of own sessions | ✓ | |
-| `recommendation.decide` | Accept or decline recommendations | ✓ | |
-| `feedback.read` | View feedback of own sessions | ✓ | |
-| `report.read` | View KPI reports of own sessions | ✓ | |
-| `user.manage` | Create, deactivate users; reset passwords | | ✓ |
-| `role.manage` | Grant and revoke roles | | ✓ |
-| `reference.write` | Edit body areas, muscles, joints, rule texts | | ✓ |
+| `library.read` | View exercises, muscles, joints, relations | yes | yes |
+| `library.write` | Add, edit or deactivate exercises and relations | | yes |
+| `plan.read` | View own plans | yes | |
+| `plan.write` | Create, edit, delete own plans | yes | |
+| `session.manage` | Create sessions, share and close the check-in, enter attendance | yes | |
+| `checkin.read_summary` | View aggregated check-in results of own sessions | yes | |
+| `recommendation.decide` | Accept or decline recommendations | yes | |
+| `feedback.read` | View feedback of own sessions | yes | |
+| `report.read` | View KPI reports of own sessions | yes | |
+| `user.manage` | Create, deactivate users; reset passwords | | yes |
+| `role.manage` | Grant and revoke roles | | yes |
+| `reference.write` | Edit body areas, muscles, joints, rule texts | | yes |
 
 Notes:
 - "Own" (plans, sessions) is checked by the API by comparing `coach_id` with the logged-in user.

@@ -8,10 +8,10 @@ Modes: (default) import into an empty library; --replace deletes the library
 and imports again (refused while plans use it); --update applies the sheet to
 an existing library by exercise name and keeps the ids that plans refer to.
 
-Connection: DATABASE_URL (a libpq URL or "key=value" string). If it is not set,
-the standard PG* variables are used (PGHOST, PGPORT, PGDATABASE, PGUSER,
+Connection: the standard PG* variables (PGHOST, PGPORT, PGDATABASE, PGUSER,
 PGPASSWORD or PGPASSWORD_FILE = a file with the password, e.g. a Docker
-secret). The role needs app_admin rights on the library tables (or owns them).
+secret). Driver: pg8000 (pure Python, BSD licence). The role needs app_admin
+rights on the library tables (or owns them).
 
 Everything runs in ONE transaction: on any problem nothing is written and all
 problems are printed together (sheet, row, column, value). Sheet format,
@@ -32,7 +32,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import openpyxl
-import psycopg
+import pg8000.dbapi
 
 LIBRARY_SHEET = "Library"
 PROGRESSIONS_SHEET = "Progressions (manual)"
@@ -808,6 +808,37 @@ def summarize(cur, exercises: list[Exercise], edges: Edges,
 
 
 # ---------------------------------------------------------------------------
+# Database connection
+# ---------------------------------------------------------------------------
+
+class Rollback(Exception):
+    """Undo the whole import: validation errors, a refused replace or --dry-run."""
+
+
+def connect() -> pg8000.dbapi.Connection:
+    """Connect with the PG* variables; PGPASSWORD_FILE (a Docker secret) wins over PGPASSWORD."""
+    password = os.environ.get("PGPASSWORD")
+    password_file = os.environ.get("PGPASSWORD_FILE")
+    if password_file and not password:
+        password = Path(password_file).read_text(encoding="utf-8").rstrip("\r\n")
+    return pg8000.dbapi.connect(
+        host=os.environ.get("PGHOST", "localhost"),
+        port=int(os.environ.get("PGPORT", "5432")),
+        database=os.environ.get("PGDATABASE", "kinetune"),
+        user=os.environ.get("PGUSER", ""),
+        password=password,
+    )
+
+
+def database_error(exc: Exception) -> str:
+    """The server message of a database error, with the violated constraint if there is one."""
+    fields = exc.args[0] if exc.args and isinstance(exc.args[0], dict) else {}
+    message = fields.get("M") or str(exc)
+    constraint = fields.get("n")
+    return f"{message} (constraint {constraint})" if constraint else message
+
+
+# ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
 
@@ -828,20 +859,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ERROR   cannot open {args.file}: {exc}")
         return 2
 
-    # PGPASSWORD_FILE: the password as a file (a Docker secret in production);
-    # libpq itself reads only PGPASSWORD
-    password_file = os.environ.get("PGPASSWORD_FILE")
-    if password_file and not os.environ.get("PGPASSWORD"):
-        try:
-            os.environ["PGPASSWORD"] = Path(password_file).read_text(encoding="utf-8").rstrip("\r\n")
-        except OSError as exc:
-            print(f"ERROR   cannot read PGPASSWORD_FILE: {exc}")
-            return 2
-
     try:
-        conn = psycopg.connect(os.environ.get("DATABASE_URL", ""))
-    except psycopg.Error as exc:
-        print(f"ERROR   cannot connect to the database: {exc}")
+        conn = connect()
+    except (pg8000.dbapi.Error, OSError) as exc:
+        print(f"ERROR   cannot connect to the database: {database_error(exc)}")
         return 2
 
     report = Report()
@@ -849,7 +870,10 @@ def main(argv: list[str] | None = None) -> int:
     stop_reason: str | None = None
     edges: Edges | None = None
     try:
-        with conn, conn.transaction() as tx, conn.cursor() as cur:
+        # one transaction (pg8000 opens it with the first statement): committed
+        # only at the end, rolled back on any error, refusal or --dry-run
+        cur = conn.cursor()
+        try:
             cur.execute("SET LOCAL search_path TO kinetune")
             ref = load_reference(cur)
             exercises = read_library(wb, ref, report)
@@ -860,11 +884,11 @@ def main(argv: list[str] | None = None) -> int:
             if args.update:
                 check_update(cur, exercises, report)
             if report.errors:
-                raise psycopg.Rollback(tx)
+                raise Rollback
             if not args.update:
                 stop_reason = prepare_replace(cur, count, args.replace)
                 if stop_reason:
-                    raise psycopg.Rollback(tx)
+                    raise Rollback
             ids, family_ids, counts = write_exercises(cur, exercises)
             if args.update:
                 clear_links(cur, list(ids.values()))
@@ -877,15 +901,20 @@ def main(argv: list[str] | None = None) -> int:
                             WHERE NOT EXISTS (SELECT 1 FROM exercise_family_member m WHERE m.family_id = f.id)""")
             run_quality_checks(cur, report)
             if report.errors:
-                raise psycopg.Rollback(tx)
+                raise Rollback
             summary = summarize(cur, exercises, edges, counts, args.update)
             if args.dry_run:
-                raise psycopg.Rollback(tx)
-    except psycopg.Error as exc:
-        diag = exc.diag
-        detail = f" (constraint {diag.constraint_name})" if diag and diag.constraint_name else ""
+                raise Rollback
+            conn.commit()
+        except Rollback:
+            conn.rollback()
+    except pg8000.dbapi.Error as exc:
+        try:
+            conn.rollback()
+        except pg8000.dbapi.Error:
+            pass                              # the connection is gone: nothing was committed
         report.print()
-        print(f"ERROR   database: {diag.message_primary if diag and diag.message_primary else exc}{detail}")
+        print(f"ERROR   database: {database_error(exc)}")
         print("Nothing was written.")
         return 1
     except RuntimeError as exc:
@@ -893,6 +922,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     finally:
         wb.close()
+        conn.close()
 
     report.print()
     if report.errors or stop_reason:

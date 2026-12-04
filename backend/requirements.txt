@@ -4,7 +4,8 @@ fastapi==0.160.0
 starlette==1.10.0
 uvicorn[standard]==0.34.0
 SQLAlchemy[asyncio]==2.1.9
-psycopg[binary]==3.3.9
+# async PostgreSQL driver, Apache-2.0 licence (LR7: permissive licences only)
+asyncpg==0.32.0
 pydantic==2.10.4
 pydantic-settings==2.7.1
 prometheus-client==0.26.0

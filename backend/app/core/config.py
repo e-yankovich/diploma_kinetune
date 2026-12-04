@@ -39,7 +39,7 @@ class Settings(BaseSettings):
     def database_url(self) -> URL:
         # URL.create escapes special characters in the password
         return URL.create(
-            "postgresql+psycopg",
+            "postgresql+asyncpg",
             username=self.db_user,
             password=self.db_password,
             host=self.db_host,

@@ -4,16 +4,31 @@ Body: {"error": {"code": "...", "message": "...", "details": [...]?, "request_id
 """
 
 import logging
+import socket
 
+from asyncpg.exceptions import PostgresConnectionError
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import InterfaceError, OperationalError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.errors import AppError
 
 logger = logging.getLogger("kinetune.errors")
+
+# Errors that mean "the database cannot be reached" -> 503. SQLAlchemy wraps
+# errors of a running connection (OperationalError, InterfaceError); asyncpg
+# raises the network errors of a new connection as they are: connection
+# refused, host name not found (database container stopped), timeout.
+DATABASE_UNAVAILABLE = (
+    OperationalError,
+    InterfaceError,
+    PostgresConnectionError,
+    ConnectionError,
+    socket.gaierror,
+    TimeoutError,
+)
 
 
 def _body(request: Request, code: str, message: str, details: list | None = None) -> dict:
@@ -59,5 +74,6 @@ def register_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(AppError, app_error_handler)
     app.add_exception_handler(RequestValidationError, validation_error_handler)
     app.add_exception_handler(StarletteHTTPException, http_error_handler)
-    app.add_exception_handler(OperationalError, database_unavailable_handler)
+    for error_type in DATABASE_UNAVAILABLE:
+        app.add_exception_handler(error_type, database_unavailable_handler)
     app.add_exception_handler(Exception, unhandled_error_handler)
