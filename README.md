@@ -3,7 +3,7 @@
 [![CI](https://github.com/e-yankovich/diploma_kinetune/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/e-yankovich/diploma_kinetune/actions/workflows/ci.yml)
 
 Hybrid recommendation system for adapting group training plans (diploma project).
-This repository contains the database layer and a prototype slice of the application: a FastAPI backend and a React frontend for the exercise library, all in one Docker Compose stack ([containers](docs/containers/README.md)).
+This repository contains the database layer and a prototype slice of the application: a FastAPI backend and a React frontend for the exercise library, all in one Docker Compose stack ([containers](docs/containers/README.md)). Every push is checked, built and tested by a CI/CD pipeline in GitHub Actions, which also deploys the tested images ([CI/CD](docs/cicd/README.md)).
 
 ## Diploma criteria: where they are implemented
 
@@ -365,6 +365,8 @@ scripts/e2e.sh                # end-to-end: Playwright in a browser against the 
 
 Runs in its own Compose project on a throw-away database (no host ports), next to the
 main stack; prints every report and exits with 0 only if all suites passed.
+
+The same suites run in CI on every push and pull request ([CI/CD → Stages](docs/cicd/README.md#stages-what-is-automated-and-why)).
 
 Strategy, coverage numbers and the database tests of the backend: [`docs/testing.md`](docs/testing.md).
 
