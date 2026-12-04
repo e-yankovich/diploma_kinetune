@@ -311,7 +311,8 @@ jobs:
         run: >-
           npx vitest run --coverage
           --reporter=default --reporter=junit --outputFile.junit=reports/junit.xml
-          --coverage.reporter=text --coverage.reporter=json-summary --coverage.reportsDirectory=reports/coverage
+          --coverage.reporter=text --coverage.reporter=json-summary --coverage.reporter=lcov
+          --coverage.reportsDirectory=reports/coverage
       - name: Test report
         if: always()
         run: >-
@@ -324,6 +325,48 @@ jobs:
           name: frontend-test-reports
           path: frontend/reports/
           retention-days: 14
+
+  # ------------------------------------------------------------------ quality gate
+  sonar:
+    name: Code quality (SonarCloud quality gate)
+    needs: [test-backend, test-frontend]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      # not available to pull requests from forks: the analysis is then skipped
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0          # full history: "new code" and blame information
+      - name: Coverage report of the backend tests
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: backend-test-reports
+          path: backend/reports
+      - name: Coverage report of the frontend tests
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: frontend-test-reports
+          path: frontend/reports
+      - name: Paths of the frontend coverage relative to the repository
+        # Vitest writes paths relative to frontend/; the analysis runs at the root
+        run: sed -i 's#^SF:src/#SF:frontend/src/#' frontend/reports/coverage/lcov.info
+      - name: SonarCloud is not configured
+        if: env.SONAR_TOKEN == ''
+        run: echo "::warning::SONAR_TOKEN is not set, the SonarCloud analysis was skipped"
+      - name: SonarCloud analysis, waits for the quality gate (sonar-project.properties)
+        if: env.SONAR_TOKEN != ''
+        uses: SonarSource/sonarqube-scan-action@59202af334b4ba7b5db01b701b8e79f8b3bef0f4 # v8.5.0
+        env:
+          SONAR_HOST_URL: https://sonarcloud.io
+      - name: Summary
+        if: always() && env.SONAR_TOKEN != ''
+        run: |
+          {
+            echo "### SonarCloud quality gate"
+            echo "Dashboard: https://sonarcloud.io/summary/new_code?id=e-yankovich_diploma_kinetune&branch=${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   # ------------------------------------------------------------------ 4. integration
   test-integration:
@@ -383,7 +426,7 @@ jobs:
   # ------------------------------------------------------------------ 5. images
   images:
     name: Docker images (build, scan, publish to GHCR)
-    needs: [test-integration, test-e2e, lint-infra, api-spec, security]
+    needs: [test-integration, test-e2e, sonar, lint-infra, api-spec, security]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
