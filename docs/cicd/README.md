@@ -181,6 +181,18 @@ From the run of commit `2414e29` (4 Dec 2026), GitHub-hosted runners:
 | **Whole CI pipeline** (jobs run in parallel) | **4.6 min** |
 | Deploy job on the self-hosted runner | 24 s |
 
+## Pipeline runs
+
+Examples of successful and failed runs (logs of every stage, test and linter reports in the job summaries):
+
+| Run | Result | What it shows |
+|---|---|---|
+| [CI, commit 13d36b5](https://github.com/e-yankovich/diploma_kinetune/actions/runs/47403011579) | success | all 13 jobs; test counts, coverage, linter and audit results, image sizes and scan in the summaries; images published to GHCR |
+| [Deploy after CI, 13d36b5](https://github.com/e-yankovich/diploma_kinetune/actions/runs/47403932241) | success | automatic deployment after the green CI run: pull, migrations, checks |
+| [CI, commit c905881](https://github.com/e-yankovich/diploma_kinetune/actions/runs/47390570584) | failure | backend test coverage below 70 %: the job fails, the later stages are skipped, no image is published |
+| [CI, commit 5008ec4](https://github.com/e-yankovich/diploma_kinetune/actions/runs/47394563307) | failure | the SonarCloud quality gate fails (a vulnerability in new code): no image, the deployment is skipped |
+| [Deploy, manual with "simulate failure"](https://github.com/e-yankovich/diploma_kinetune/actions/runs/47404879183) | failure | the check of the new version fails, the last good version is started again and checked; the job fails so the problem is visible |
+
 ## Restrictions
 
 | Must not | How it is avoided |
