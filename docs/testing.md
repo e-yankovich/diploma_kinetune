@@ -13,6 +13,7 @@ Automated tests of the prototype slice (exercise library): backend, frontend and
 | Frontend | Component | Filter form (validation, controlled fields, apply/reset), sortable table, error boundary | Vitest + Testing Library | `frontend/src/components/*.test.tsx` |
 | Frontend | Integration | Pages with hooks, API client and global state, `fetch` stubbed: loading skeleton → data, sorting request, empty state, 503 → error state + toast, 404 → "not found", routing and navigation | Vitest + Testing Library | `frontend/src/pages/*.test.tsx`, `frontend/src/App.test.tsx` |
 | Database | Smoke + privileges + data quality | Constraints and triggers, role privileges, data-quality rules | SQL scripts | `db/tests/`, `db/checks/` (see README) |
+| Whole stack | End-to-end | Two coach flows in a real browser against the running stack (PostgreSQL with the imported library, backend, nginx frontend), no stubs: search an exercise and open its card (joints, variations); filter by difficulty, open the families page through the main navigation and the library of one family. Each flow on a desktop and a phone layout (Pixel 7) | Playwright (`@playwright/test`, Apache-2.0) | `e2e/tests/library.spec.ts`, run by `scripts/e2e.sh` |
 
 Naming: backend `test_*.py` in `tests/unit` and `tests/integration`, test functions named after the behaviour (`test_unknown_id_gives_404_error_body`); frontend `*.test.ts(x)` next to the tested file, `describe` = unit under test, `it` = behaviour.
 
@@ -52,6 +53,14 @@ npm test                 # all tests
 npm run test:coverage    # with coverage report (text + coverage/index.html)
 ```
 
+## End-to-end tests
+
+```bash
+scripts/e2e.sh
+```
+
+Starts the stack in its own Compose project (`kinetune_e2e`: database in tmpfs, migrations, library import, backend, frontend; no host ports), runs Playwright in its official container on the stack's Docker network against `http://frontend:8080`, and removes the project at the end. Reports in `e2e/reports/`: JUnit, an HTML report and, for a failed test, a trace and a screenshot. In CI the job `test-e2e` runs the same script and keeps the reports as an artifact. The first local run downloads the Playwright image (about 2 GB, browsers included).
+
 ## Running all tests in containers
 
 ```bash
@@ -63,6 +72,5 @@ Uses `docker-compose.test.yml` in its own Compose project (`kinetune_test`): an 
 ## Known gaps
 
 - **CI is not set up yet** (planned with the CI/CD pipeline). All suites already run in containers with one command, `scripts/test-in-docker.sh` (see below), which the pipeline will call.
-- **No browser end-to-end tests** (Playwright/Cypress) yet; the page integration tests run in jsdom with a stubbed `fetch`. One e2e test of the main flow is planned once the stack runs in CI.
 - The repository tests need a database and are skipped without it; the uncovered lines are listed by `pytest-cov`.
 - No performance tests yet (NFR: plan check ≤ 1 s, recommendations ≤ 3 s) — they belong to the recommendation engine, which is not built yet.

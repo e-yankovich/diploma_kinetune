@@ -215,6 +215,8 @@ docker/python-base/          Dockerfile of the project Python base image (backen
 docker/trivyignore.yaml      accepted image-scan findings (reason + expiry)
 scripts/docker-build.sh      image build pipeline: build, sizes, scan, cold start, clean-up
 scripts/test-in-docker.sh    runs all test suites in containers
+scripts/e2e.sh               end-to-end tests (Playwright) against the whole stack
+e2e/                         Playwright tests and configuration
 scripts/generate-secrets.sh  creates the prod Docker secrets in secrets/ (git-ignored)
 backend/                     FastAPI app, tests, Dockerfile
 frontend/                    React SPA, tests, Dockerfile (nginx)
@@ -302,6 +304,7 @@ cd frontend && npm ci && npm run test:coverage                    # unit, compon
 
 ```bash
 scripts/test-in-docker.sh     # database (SQL), backend (with the database) and frontend suites
+scripts/e2e.sh                # end-to-end: Playwright in a browser against the whole stack
 ```
 
 Runs in its own Compose project on a throw-away database (no host ports), next to the

@@ -336,11 +336,7 @@ jobs:
       - name: Environment for the throw-away test database
         # random passwords for this run only: the database lives in tmpfs and
         # is removed at the end, so no repository secret is needed
-        run: |
-          cp .env.example .env
-          for name in POSTGRES_PASSWORD MIGRATOR_PASSWORD API_PASSWORD READER_PASSWORD ADMIN_PASSWORD; do
-            sed -i "s/^${name}=.*/${name}=$(openssl rand -hex 16)/" .env
-          done
+        run: scripts/ci/make-test-env.sh
       - name: All suites (scripts/test-in-docker.sh)
         run: scripts/test-in-docker.sh 2>&1 | tee test-in-docker.log
       - name: Test report
@@ -360,10 +356,34 @@ jobs:
           path: test-in-docker.log
           retention-days: 14
 
+  test-e2e:
+    name: End-to-end tests (Playwright, desktop and phone)
+    needs: [test-backend, test-frontend]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Environment for the throw-away stack
+        run: scripts/ci/make-test-env.sh
+      - name: Playwright against the whole stack (scripts/e2e.sh)
+        run: scripts/e2e.sh
+      - name: Test report
+        if: always()
+        run: >-
+          python3 scripts/ci/test-summary.py --title "End-to-end tests"
+          --junit e2e/reports/junit.xml >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the report (HTML, traces of failed tests)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-report
+          path: e2e/reports/
+          retention-days: 14
+
   # ------------------------------------------------------------------ 5. images
   images:
     name: Docker images (build, scan, publish to GHCR)
-    needs: [test-integration, lint-infra, api-spec, security]
+    needs: [test-integration, test-e2e, lint-infra, api-spec, security]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
