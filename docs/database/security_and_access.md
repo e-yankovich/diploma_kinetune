@@ -81,13 +81,16 @@ Nobody except the owner `kinetune_migrator` can run DDL, `TRUNCATE` or disable t
 | Object | app_read | app_write | Rights when it runs |
 |---|---|---|---|
 | `v_plan_item`, `v_session_plan`, `v_exercise_variation` (views) | SELECT | (inherited) | Owner's rights for tables; read-only |
+| `v_checkin_summary`, `v_checkin_discomfort`, `v_session_kpi`, `v_coach_kpi` (views, 0005) | SELECT | (inherited) | Owner's rights for tables; aggregated counts only; read-only |
+| `v_app_user_masked` (view, 0005) | SELECT | (inherited) | Owner's rights for tables: shows the masked e-mail although `app_read` cannot read `app_user.email`; `security_barrier`, so a function in the reader's WHERE clause never sees the real address |
+| `mask_email()` (0005) | EXECUTE | (inherited) | Caller; reads no table; fixed `search_path`. Needed by the readers of `v_app_user_masked` |
 | `item_duration_sec()` | EXECUTE | (inherited) | Caller; reads no table. Needed by readers of the views (a view's functions are checked against the reader) |
 | `plan_is_locked()` | EXECUTE | (inherited) | Caller; fixed `search_path` |
 | `duplicate_plan()` | — | EXECUTE | **Caller** (`kinetune_api`): it inserts with the backend's own grants; the API checks that the caller owns the plan |
 | `has_role()` | EXECUTE | (inherited) | Caller; fixed `search_path` |
 | Trigger functions (`fn_*`, 16) | — | — | **Owner** (`SECURITY DEFINER`, `search_path = kinetune, pg_temp`); fired by the triggers, never called directly |
 
-`EXECUTE` is revoked from `PUBLIC` on every function, and default privileges keep it revoked for new functions.
+`EXECUTE` is revoked from `PUBLIC` on every function. A new function must revoke it **explicitly in its own migration** (`REVOKE EXECUTE ON FUNCTION … FROM PUBLIC`): a function is executable by `PUBLIC` when it is created, and schema-level default privileges can add rights but cannot take this global default away. `privileges_test.sql` fails if any function is executable by `PUBLIC` (it caught exactly this when migration 0005 was written).
 
 ### 3.3 Checklist for a new object
 
@@ -97,7 +100,7 @@ Every migration that adds an object goes through this list; `tests/privileges_te
 |---|---|
 | Table | SELECT for `app_read` comes from default privileges (**T**). Grant **write** access explicitly in the same migration if the backend writes it: `app_write` for operational data, `app_admin` for reference/library data (**T** for the library and reference tables). Use column lists for `UPDATE`. |
 | View | Grant SELECT to `app_read` explicitly (**T**: every view is readable). Grant EXECUTE on every function the view calls to the roles that read it. |
-| Function | EXECUTE is never `PUBLIC` (**T**). Grant EXECUTE to the narrowest group that needs it. Set `search_path = kinetune, pg_temp`. |
+| Function | `REVOKE EXECUTE … FROM PUBLIC` explicitly in the migration; EXECUTE is never `PUBLIC` (**T**). Grant EXECUTE to the narrowest group that needs it. Set `search_path = kinetune, pg_temp`. |
 | Trigger function | `ALTER FUNCTION … SECURITY DEFINER SET search_path = kinetune, pg_temp` in `04_roles_privileges.sql` (**T**: every trigger function), and add its name to `TRIGGER_FUNCTIONS` in migration 0003 (downgrade). |
 | Enum type | No grant needed (types are usable by everyone who can use the schema). |
 | Group role | Only in `04_roles_privileges.sql`, created if missing, `NOLOGIN`. |
@@ -106,11 +109,12 @@ Every migration that adds an object goes through this list; `tests/privileges_te
 
 ## 4. Tests
 
-`db/tests/privileges_test.sql` runs as a superuser after the migrations, creates its own fixture rows (ids 9001+) and rolls everything back, so it works on an empty database and on one with test data. It checks:
+`db/tests/privileges_test.sql` runs as a superuser after the migrations, creates its own fixture rows (ids 9001+) and rolls everything back, so it works on an empty database and on one with test data. 93 checks (PASS lines); it checks:
 
 - catalog rules: no application role is a superuser; every table and view is readable by `app_read`; no function is executable by `PUBLIC`; every trigger function is `SECURITY DEFINER` with a fixed `search_path`; the backend cannot write reference, library or access-control tables; `app_admin` can maintain them;
 - `kinetune_api`: the use cases it needs work (login read, check-in, plan edit, decisions, duplicate a plan, read the views), everything else is rejected (editing check-ins, decisions, the library, rule texts, permissions, DDL), and the business rules still apply to it (DQ03, DQ05, DQ22, DQ30–DQ32);
-- `kinetune_reader`: reads data and views, cannot read e-mail or password hashes, cannot write or duplicate a plan;
+- reporting views (0005): the KPIs, check-in counts and the masked e-mail of the fixture data have the expected values (K2 0.200, K3 0.500, K4 0.200; open sessions not listed; `c***@kinetune.test`);
+- `kinetune_reader`: reads data and views, reads accounts only through `v_app_user_masked`, cannot read e-mail or password hashes, cannot write (also not through a view) or duplicate a plan;
 - `app_admin`: maintains the library (families, compensation, edges) and rule texts, but cannot run DDL;
 - password policy: only argon2id hashes are accepted;
 - default privileges: a new table is readable by `app_read` and not writable until granted.

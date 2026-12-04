@@ -175,6 +175,8 @@ SELECT pg_temp.expect_ok  ('set the plan status',                   $q$UPDATE pl
 SELECT pg_temp.expect_ok  ('edit an item of an unlocked plan',      $q$UPDATE plan_item SET reps_count = 12 WHERE id = 9003$q$);
 SELECT pg_temp.expect_ok  ('read the concrete plan of a session',   $q$SELECT * FROM v_session_plan WHERE session_id = 9001$q$);
 SELECT pg_temp.expect_ok  ('read plan items with durations',        $q$SELECT * FROM v_plan_item WHERE plan_id = 9001$q$);
+SELECT pg_temp.expect_ok  ('read the check-in summary of a session', $q$SELECT * FROM v_checkin_summary WHERE session_id = 9001$q$);
+SELECT pg_temp.expect_ok  ('read the KPIs of a session',             $q$SELECT * FROM v_session_kpi WHERE session_id = 9001$q$);
 SELECT pg_temp.expect_ok  ('check the plan lock',                   $q$SELECT plan_is_locked(9001)$q$);
 SELECT pg_temp.expect_ok  ('duplicate a locked plan',               $q$SELECT duplicate_plan(9001)$q$);
 SELECT pg_temp.expect_ok  ('read the library (families, compensation)', $q$SELECT count(*) FROM exercise_family_member JOIN exercise_compensation USING (exercise_id)$q$);
@@ -218,6 +220,46 @@ SELECT pg_temp.expect_fail('store a bcrypt hash',                   $q$INSERT IN
 SELECT pg_temp.expect_ok  ('store an argon2id hash',                $q$INSERT INTO app_user (email, password_hash, display_name) VALUES ('a@x.test', '$argon2id$v=19$m=65536,t=3,p=4$ijGjM2XusNzizEHNbAb0uw$VSXuYAG0q8co/44+hZwTIu1eTRasx2DvCMM+I6ins2k', 'A')$q$);
 RESET ROLE;
 
+-- =========================== reporting views (migration 0005) ===========================
+-- Fixture session 9001: 5 present, 1 check-in (low energy, poor sleep),
+-- 1 feedback, 2 recommendations decided by the api block (1 accepted).
+DO $$
+DECLARE r record;
+BEGIN
+    SELECT * INTO r FROM v_session_kpi WHERE session_id = 9001;
+    IF r.base_count <> 5 OR r.checkin_count <> 1 OR r.k2_checkin_share <> 0.200
+       OR r.decided_count <> 2 OR r.accepted_count <> 1 OR r.k3_accept_share <> 0.500
+       OR r.feedback_count <> 1 OR r.k4_feedback_share <> 0.200 THEN
+        RAISE EXCEPTION 'FAIL  v_session_kpi of session 9001: %', row_to_json(r); END IF;
+    RAISE NOTICE 'PASS  v_session_kpi: K2 0.200, K3 0.500, K4 0.200 for the fixture session';
+
+    IF EXISTS (SELECT 1 FROM v_session_kpi WHERE session_id = 9002) THEN
+        RAISE EXCEPTION 'FAIL  an open session is listed in v_session_kpi'; END IF;
+    RAISE NOTICE 'PASS  v_session_kpi: open sessions are not listed';
+
+    SELECT * INTO r FROM v_coach_kpi WHERE coach_id = 9001;
+    IF r.session_count <> 1 OR r.k2_checkin_share <> 0.200 OR r.k3_accept_share <> 0.500 THEN
+        RAISE EXCEPTION 'FAIL  v_coach_kpi of coach 9001: %', row_to_json(r); END IF;
+    RAISE NOTICE 'PASS  v_coach_kpi: totals of the coach';
+
+    SELECT * INTO r FROM v_checkin_summary WHERE session_id = 9001;
+    IF r.low_energy_count <> 1 OR r.poor_sleep_count <> 1 OR r.checkins_exceed_present THEN
+        RAISE EXCEPTION 'FAIL  v_checkin_summary of session 9001: %', row_to_json(r); END IF;
+    SELECT * INTO r FROM v_checkin_summary WHERE session_id = 9002;
+    IF r.participants_present IS NOT NULL OR r.base_count <> r.checkin_count THEN
+        RAISE EXCEPTION 'FAIL  base without participants present: %', row_to_json(r); END IF;
+    RAISE NOTICE 'PASS  v_checkin_summary: factors counted separately; base = check-ins while the number present is missing';
+
+    IF (SELECT count(*) FROM v_checkin_discomfort WHERE session_id = 9001)
+       <> (SELECT count(*) FROM body_area WHERE is_in_checkin) THEN
+        RAISE EXCEPTION 'FAIL  v_checkin_discomfort does not list every body part of the form'; END IF;
+    RAISE NOTICE 'PASS  v_checkin_discomfort: one row per body part of the form, zeros included';
+
+    IF (SELECT email_masked FROM v_app_user_masked WHERE id = 9001) <> 'c***@kinetune.test' THEN
+        RAISE EXCEPTION 'FAIL  e-mail is not masked as expected'; END IF;
+    RAISE NOTICE 'PASS  v_app_user_masked: coach.priv@kinetune.test -> c***@kinetune.test';
+END $$;
+
 -- =========================== kinetune_reader ===========================
 SET ROLE kinetune_reader;
 SELECT pg_temp.expect_ok  ('read plans and sessions',               $q$SELECT count(*) FROM plan JOIN session ON session.plan_id = plan.id$q$);
@@ -226,6 +268,10 @@ SELECT pg_temp.expect_ok  ('read the library (families, compensation)', $q$SELEC
 SELECT pg_temp.expect_fail('read e-mail addresses',                 $q$SELECT email FROM app_user$q$);
 SELECT pg_temp.expect_fail('read password hashes',                  $q$SELECT password_hash FROM app_user$q$);
 SELECT pg_temp.expect_fail('SELECT * from app_user',                $q$SELECT * FROM app_user$q$);
+SELECT pg_temp.expect_ok  ('read accounts with masked e-mail',      $q$SELECT id, email_masked, roles FROM v_app_user_masked$q$);
+SELECT pg_temp.expect_ok  ('read the KPIs per session and per coach', $q$SELECT * FROM v_session_kpi JOIN v_coach_kpi USING (coach_id)$q$);
+SELECT pg_temp.expect_ok  ('read the check-in summary and discomfort', $q$SELECT * FROM v_checkin_summary JOIN v_checkin_discomfort USING (session_id)$q$);
+SELECT pg_temp.expect_fail('change data through a reporting view',  $q$DELETE FROM v_app_user_masked$q$);
 SELECT pg_temp.expect_fail('insert a check-in',                     $q$INSERT INTO checkin (session_id, energy, poor_sleep, language) VALUES (9002, 'normal', false, 'en')$q$);
 SELECT pg_temp.expect_fail('update a plan',                         $q$UPDATE plan SET title = 'x'$q$);
 SELECT pg_temp.expect_ok  ('read the concrete plan of a session',   $q$SELECT * FROM v_session_plan$q$);

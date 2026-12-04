@@ -65,7 +65,7 @@ Exercise families are not reference data: they are created by the library import
 
 Development, demo and test data only; never production. It is built **on top of the imported library**: exercises are referenced by name (`pg_temp.ex('…')`), never by id, so the file works with any import of the current workbook. If a name is missing, the seed stops with a clear message.
 
-**Run order:** migrations (0001–0004) → library import → seed:
+**Run order:** migrations (0001–0005) → library import → seed:
 
 ```bash
 docker compose up -d

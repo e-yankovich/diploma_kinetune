@@ -9,7 +9,7 @@ The prototype slice covers one feature end to end — the **exercise library** (
 
 | Criterion | Where | What is done |
 |---|---|---|
-| **Database** | `db/`, report [`docs/database/`](docs/database/README.md) | PostgreSQL 18, schema `kinetune`, 24 tables in 6 subject areas normalised to 3NF (1:N, M:N, 1:1, a self-referencing exercise graph); keys, 39 CHECK constraints, 18 triggers and 20 functions with business rules (plan lock, status transitions), 3 views; structure only through Alembic migrations 0001–0004; roles `app_read` ⊂ `app_write` ⊂ `app_admin`, the application never connects as superuser; argon2id-only password hashes; reference data, library import with validation and graph derivation, test data with edge cases; tests: DDL smoke 88 PASS, privileges 81 PASS, data-quality checks. Docs: data dictionary, integrity and transactions, security and access, test data, DBML schema. |
+| **Database** | `db/`, report [`docs/database/`](docs/database/README.md) | PostgreSQL 18, schema `kinetune`, 24 tables in 6 subject areas normalised to 3NF (1:N, M:N, 1:1, a self-referencing exercise graph); keys, 39 CHECK constraints, 18 triggers and 21 functions with business rules (plan lock, status transitions), 8 views (incl. check-in summary and KPIs K2–K4), e-mail masking for reports; structure only through Alembic migrations 0001–0005; roles `app_read` ⊂ `app_write` ⊂ `app_admin`, the application never connects as superuser; argon2id-only password hashes; reference data, library import with validation and graph derivation, test data with edge cases; tests: DDL smoke 88 PASS, privileges 93 PASS, data-quality checks. Docs: data dictionary, integrity and transactions, security and access, test data, DBML schema. |
 | **Backend** | `backend/`, report [`docs/backend/`](docs/backend/README.md) | FastAPI with layered architecture (routers → services → repositories behind a protocol), async SQLAlchemy 2.x ORM (asyncpg driver) over the existing schema, Pydantic validation, settings only from environment variables (the database password also from a Docker secret file, `DB_PASSWORD_FILE`), global error handling (one JSON error body, correct status codes 404/405/422/500/503), structured JSON logs without client IP addresses (uvicorn messages included), `/health`, Prometheus metrics at `/metrics`. Endpoints: `GET /api/v1/exercises`, `GET /api/v1/exercises/{id}`, `GET /api/v1/families`. Unit, API and repository tests: 54 tests, 99 % coverage ([`docs/testing.md`](docs/testing.md)). |
 | **API documentation** | [`docs/api/`](docs/api/README.md) | OpenAPI 3.1 generated from the code ([`schemas/openapi.json`](docs/api/schemas/openapi.json)), linted with Redocly CLI; Swagger UI at `/docs`. Getting started guide, step-by-step tutorial, reference with real request/response examples and status codes, data models, error taxonomy, architecture diagrams, documentation strategy, versioning, changelog, runnable examples. |
 | **Frontend** | `frontend/`, [`docs/frontend/architecture.md`](docs/frontend/architecture.md) | React 18 + TypeScript SPA built with Vite; 5 routes (`/exercises`, `/exercises/:id`, `/families`, `/about`, 404); pages / reusable components / hooks / centralised API client; global state (filters, notifications) with Context + useReducer; controlled filter form with validation, sortable table; error boundary, toasts, 401/403/404/500 handling, skeleton loading; responsive layout (phone/tablet/desktop, 44 px touch targets, WCAG AA contrast); ESLint + Prettier; Vitest + Testing Library tests: 33 tests, 97 % coverage. Docs: architecture and user-flow diagrams, approach, stack justification. |
@@ -105,9 +105,9 @@ Requirements: Docker with Docker Compose v2. All commands run from the repositor
 # 1. secrets
 cp .env.example .env          # then set real passwords (see "Secrets" below)
 
-# 2. database, migrations 0001–0004, backend and frontend
+# 2. database, migrations 0001–0005, backend and frontend
 docker compose up -d --build  # db -> migrate -> backend -> frontend
-docker compose logs migrate   # "Running upgrade ... -> 0004, Password policy ..."
+docker compose logs migrate   # "Running upgrade ... -> 0005, Reporting views ..."
 
 # 3. exercise library from the author's spreadsheet (db/library/kinetune_library.xlsx)
 docker compose --profile import run --rm import-library /data/kinetune_library.xlsx --dry-run
@@ -169,6 +169,7 @@ Migrations applied:
 | 0002 | reference data: roles, permissions, body areas, muscles, joints, rules BR1–BR11 (`03`)                                                                                                             |
 | 0003 | group roles `app_read`/`app_write`/`app_admin`, privileges, SECURITY DEFINER triggers (`04`)                                                                                                       |
 | 0004 | password policy: `app_user.password_hash` must be an argon2id PHC string (`05`)                                                                                                                   |
+| 0005 | reporting views: check-in summary, discomfort per body part, KPIs K2–K4 per session and per coach, accounts with masked e-mail (`06`) |
 
 Useful commands (run from the repository root):
 
@@ -224,10 +225,11 @@ db/
   03_reference_data.sql      reference data (roles, permissions, areas, rules ...)
   04_roles_privileges.sql    group roles, grants, SECURITY DEFINER triggers
   05_password_policy.sql     argon2id password-hash constraint
+  06_reporting_views.sql     reporting views (check-in summary, KPIs) and e-mail masking
   alembic.ini                migration tool configuration
   migrations/
     env.py                   connection from environment variables
-    versions/0001..0004      one migration per SQL file above (0001 uses 01 + 02)
+    versions/0001..0005      one migration per SQL file above (0001 uses 01 + 02)
   init/                      run once on an empty volume (first start only)
     10_login_roles.sh        creates login roles with passwords from .env
     login_roles.psql         the role DDL it executes (passwords, never in Git)
@@ -273,7 +275,7 @@ scratch database, so it connects as the **superuser**):
 # DDL: constraints and triggers  (expected: 88 lines PASS, no FAIL)
 PGHOST=localhost PGPORT=${DB_PORT} PGUSER=postgres PGPASSWORD=... db/tests/run_ddl_test.sh
 
-# Roles and privileges  (run after the migrations; own fixture rows; expected: 81 PASS, no FAIL)
+# Roles and privileges  (run after the migrations; own fixture rows; expected: 93 PASS, no FAIL)
 psql "host=localhost port=${DB_PORT} user=postgres dbname=kinetune" \
      -v ON_ERROR_STOP=1 -f db/tests/privileges_test.sql
 
@@ -309,8 +311,8 @@ Strategy, coverage numbers and the database tests of the backend: [`docs/testing
 
 ## Changing the schema
 
-1. Add a new migration in `db/migrations/versions/` (e.g. `0005_add_x.py`, with
-   `revision = "0005"`, `down_revision = "0004"`), with both `upgrade()` and `downgrade()`.
+1. Add a new migration in `db/migrations/versions/` (e.g. `0006_add_x.py`, with
+   `revision = "0006"`, `down_revision = "0005"`), with both `upgrade()` and `downgrade()`.
    Locally: `pip install -r db/requirements.txt && cd db && alembic revision -m "add x"`.
 2. If the migration reads a new `*.sql` file, **add that file to the `COPY` in `db/Dockerfile`**
    so the image ships it.
@@ -323,11 +325,13 @@ Strategy, coverage numbers and the database tests of the backend: [`docs/testing
 ### Versioning
 
 Every schema change is a migration in Git; the database records its version in
-`public.alembic_version`. **Existing migrations are never edited after they have been
-applied anywhere.** Before the first deployment, the structure was consolidated into the
-baseline migrations 0001–0004 (November 2026; no database had been deployed from the
-earlier migrations); from the first real deployment on, every change is a new migration,
-starting with 0005.
+`public.alembic_version`. **From the first real deployment on, an applied migration is
+never edited**; every change is a new migration. Before that deployment, two changes were
+made in place: the structure was consolidated into the baseline migrations 0001–0004
+(November 2026; no database had been deployed from the earlier migrations), and in
+December 2026 their driver call was changed from psycopg to pg8000 (permissive licence,
+LR7) — the SQL they apply did not change. Migration 0005 (reporting views) is the first
+one added on top of the baseline.
 
 ## Secrets
 

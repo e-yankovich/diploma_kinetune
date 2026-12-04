@@ -394,3 +394,56 @@ Ref: recommendation.plan_item_id > plan_item.id [delete: restrict]
 Ref: recommendation.rule_id > rule.id [delete: restrict]
 Ref: recommendation.candidate_exercise_id > exercise.id [delete: restrict]
 Ref: recommendation_decision.recommendation_id - recommendation.id [delete: cascade]
+
+// ───────────── Subject areas (colour groups for the logical schema) ─────────────
+// dbdiagram.io draws each group as a coloured block. Export the diagram as
+// docs/database/kinetune-logical-schema.png. Views (v_*, migrations 0001
+// and 0005) are not tables and are listed in data_dictionary.md §7.
+
+TableGroup reference [color: #7A7A7A] {
+  body_area
+  muscle
+  joint
+  rule
+  Note: 'Reference data, loaded by migration 0002'
+}
+
+TableGroup exercise_library [color: #2E7D32] {
+  exercise
+  exercise_muscle
+  exercise_joint
+  exercise_family
+  exercise_family_member
+  exercise_compensation
+  exercise_relation
+  Note: 'Exercise library and the two graphs (variations: families; progressions: exercise_relation)'
+}
+
+TableGroup access_control [color: #6A1B9A] {
+  app_user
+  role
+  permission
+  role_permission
+  user_role
+  Note: 'Accounts and application roles; app_user holds the only personal data'
+}
+
+TableGroup planning [color: #1565C0] {
+  plan
+  plan_item
+  Note: 'Class plans (blueprints) built by the coach'
+}
+
+TableGroup sessions_and_input [color: #EF6C00] {
+  session
+  checkin
+  checkin_discomfort
+  feedback
+  Note: 'Sessions and anonymous participant input (check-ins, feedback)'
+}
+
+TableGroup recommendations [color: #C62828] {
+  recommendation
+  recommendation_decision
+  Note: 'Recommendations of the rule engine and the coach decisions'
+}

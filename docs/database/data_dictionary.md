@@ -1,6 +1,6 @@
 # Kinetune — Data Dictionary
 
-DBMS: PostgreSQL 18 · OLTP · normalised to 3NF · all objects in schema `kinetune` · DDL: `db/01_schema.sql`, `db/02_triggers.sql` (migration 0001) · v0.6
+DBMS: PostgreSQL 18 · OLTP · normalised to 3NF · all objects in schema `kinetune` · DDL: `db/01_schema.sql`, `db/02_triggers.sql` (migration 0001), reporting views `db/06_reporting_views.sql` (migration 0005) · v0.7
 
 ---
 
@@ -26,6 +26,8 @@ DBMS: PostgreSQL 18 · OLTP · normalised to 3NF · all objects in schema `kinet
 - The volume is small (one coach, about 100 exercises, a few hundred sessions per year at most).
 - All reporting (KPIs K1–K4) can be computed from the same tables with views, so a separate analytical layer is not justified.
 - Reference data is loaded by a migration (SQL in Git). The exercise library is loaded from the author's spreadsheet export by the library import script (`db/library/`, see `library_import.md`), which validates every row before it writes anything. These files act as the "source" layer outside the database.
+
+**One DBMS.** PostgreSQL alone covers the transactional part and the reporting: the KPIs and the check-in summaries are views over the same tables (§7), the two exercise graphs are relations queried with joins and `WITH RECURSIVE`, and there are no documents, full-text search or time series that would need another store. A second DBMS (an analytical store, a graph database, a cache) would add a second copy of the data, a sync job and more to secure and run, for a data volume of a few thousand rows a year. If the reporting ever outgrows views, a materialized view or a read replica of the same PostgreSQL is the next step.
 
 **Subject areas** (logical grouping within the core):
 
@@ -571,6 +573,12 @@ Derived values are calculated when they are read, not stored (3NF). Each formula
 | `v_session_plan` | view | Items of the **concrete plan of a session**: `session_id`, `plan_id`, `plan_item_id`, `seq`, `phase`, `position`, `exercise_id` (effective, after accepted replacements), `original_exercise_id`, `is_replaced`, `replacement_recommendation_id`, `alternative_exercise_ids` (accepted alternatives, shown next to the original), `side`, `reps_count`, `duration_sec` (of the effective exercise) | Session view (US5.2); BR1–BR8 check on the concrete plan (session review) |
 | `plan_is_locked(plan_id)` | function | `true` when any session uses the plan | Lock trigger (DQ31); the UI shows a locked plan as read-only and offers "duplicate" |
 | `duplicate_plan(plan_id, title = NULL)` | function | Id of a new `draft` plan with the same coach, notes, target duration and items. Default title: `<title> (copy)`. Raises `P0002` if the plan does not exist. | Changing a locked plan (T9). Runs with the caller's rights; the API checks that the caller owns the plan. |
+| `v_checkin_summary` | view (0005) | Per session: `participants_present`, `checkin_count`, `base_count` (participants present; the number of check-ins when it is higher or not entered yet), `checkins_exceed_present`, `low_energy_count`, `poor_sleep_count` | Aggregated check-in results for the coach (US3.4) and the input of the recommendation rules; never single check-ins |
+| `v_checkin_discomfort` | view (0005) | Per session and body part of the check-in form (`is_in_checkin`): `body_area_id`, `body_area_code`, `body_area_name`, `discomfort_count`; zero rows included | Discomfort counts per body part (each factor counted separately, BR9/BR10) |
+| `v_session_kpi` | view (0005) | Per **closed** session: counts and shares `k2_checkin_share`, `k3_accept_share`, `k4_feedback_share` (0–1, 3 decimals, NULL when the base is 0) | KPI reports per class (§8) |
+| `v_coach_kpi` | view (0005) | Per coach over all closed sessions: totals and the same shares computed from the sums, first and last session time | Pilot evaluation (K2–K4 over the pilot classes) |
+| `mask_email(email)` | function, IMMUTABLE (0005) | `c***@example.com`: first character of the local part, `***`, domain | Masking of personal data |
+| `v_app_user_masked` | view (0005), `security_barrier` | Accounts: `id`, `email_masked`, `display_name`, `is_active`, `created_at`, `last_login_at`, `roles` (array of role codes) | Reports on accounts without the real e-mail; `app_read` has no access to `app_user.email` |
 
 **How the concrete plan is built** (`v_session_plan`), per plan item of the session's plan, in class order:
 - an accepted **replacement** (BR10) swaps the item's exercise for the candidate;
@@ -592,3 +600,41 @@ Derived values are calculated when they are read, not stored (3NF). Each formula
 | K2 | `count(checkin) / participants_present` per session | Base: `participants_present`; if it is NULL or lower than the number of check-ins, the number of check-ins (thesis 2.5) |
 | K3 | `count(decision = 'accepted') / count(decisions)` | Counted over **decided** recommendations only (rows in `recommendation_decision`); warnings are included, as in the thesis (every suggestion is accepted or declined). Undecided recommendations are left out. Target ≥ 60 %; absolute numbers if fewer than 10. |
 | K4 | `count(feedback) / participants_present` per session | Same base as K2. Target ≥ 15 % |
+
+Implemented by the views `v_session_kpi` (per closed session) and `v_coach_kpi` (over all closed sessions of a coach, from the sums, so a small class does not weigh as much as a large one), migration 0005. Targets from the thesis (Table 2.2): K2 ≥ 50 %, K3 ≥ 60 % (absolute numbers when there are fewer than 10 decisions), K4 ≥ 15 %; they are kept in the documentation, not in the data. K1 (time to prepare a plan) is recorded by the author for each new plan and is not stored in the database. Open sessions are not listed: the number present is entered when the check-in is closed.
+
+---
+
+## 9. Normalisation (3NF)
+
+The design follows the three normal forms; each form is checked below with examples from the schema.
+
+| Form | Rule | How the schema meets it |
+|---|---|---|
+| 1NF | Atomic values, no repeating groups | Every column holds one value. Lists are rows of their own: families of an exercise (`exercise_family_member`, up to three per exercise, not three columns), muscles and joints (`exercise_muscle`, `exercise_joint`), compensating exercises (`exercise_compensation`), discomfort per body part (`checkin_discomfort`, not an array in `checkin`). No JSON columns. |
+| 2NF | No non-key attribute depends on only part of a composite key | Composite keys exist only in junction tables. Their extra attributes describe the pair, not one side: `exercise_joint.is_primary` and `load_level` belong to "this exercise at this joint" (a lunge is about the hip but loads the knee); `exercise_muscle.is_primary` likewise. `checkin_discomfort`, `exercise_family_member`, `exercise_compensation`, `role_permission`, `user_role` have no extra attributes. |
+| 3NF | No non-key attribute depends on another non-key attribute | Facts are stored once, where they belong, and referenced by key: a session stores `plan_id`, not the plan title; a recommendation stores `candidate_exercise_id`, not the exercise name; muscles and joints store `body_area_id`, not the area name. **Derived values are calculated, not stored**: item and plan durations (`item_duration_sec`, `v_plan_item`), variation pairs (`v_exercise_variation`), the concrete plan of a session (`v_session_plan`), check-in counts and KPIs (§7). |
+
+Two stored values look derived but are facts with their own meaning: `recommendation.affected_count` is the number of check-ins that triggered the rule **when the recommendation was made** (the coach saw it and decided on it; it must not change afterwards), and `recommendation.explanation` is the text the coach was shown, which may come from the LLM and cannot be recomputed.
+
+---
+
+## 10. Indexes
+
+Every primary key and UNIQUE constraint has its own index. On top of them there are 11 explicit indexes (`db/01_schema.sql`), each for a known query; foreign keys without a query that needs them have no index, because the tables are small and every index slows down writes.
+
+| Index | Columns | Query it serves |
+|---|---|---|
+| `uq_exercise_relation_pair_type` (unique) | `LEAST(from, to)`, `GREATEST(from, to)`, `type` | At most one progression per exercise pair in either direction (DQ36); also finds the edge of a pair |
+| `ix_exercise_relation_from_type` | `from_exercise_id`, `type` | Progressions of an exercise (the harder versions) |
+| `ix_exercise_relation_to` | `to_exercise_id` | Regressions: progressions followed backwards (`WITH RECURSIVE`, depth ≤ 2) |
+| `ix_exercise_family_member_family` | `family_id` | Variations: the members of the original's families (candidate search, `v_exercise_variation`) |
+| `ix_exercise_compensation_compensation` | `compensation_exercise_id` | "Which exercises does X compensate"; the RESTRICT check when an exercise is deleted |
+| `ix_session_starts_at` | `starts_at` | Session list of the coach and KPIs per period |
+| `ix_session_plan` | `plan_id` | Plan lock check (`plan_is_locked`) |
+| `ix_checkin_session` | `session_id` | Check-in summary per session (`v_checkin_summary`, `v_checkin_discomfort`); cascading delete |
+| `ix_feedback_session` | `session_id` | Feedback count per session (K4); cascading delete |
+| `ix_recommendation_session` | `session_id` | Recommendations of a session, K3; cascading delete |
+| `ix_user_role_role` | `role_id` | "Who holds role X" (last-admin check, coach-role checks) |
+
+The e-mail lookup at login uses the index of `uq_app_user_email`; the per-exercise lookups of the library use the primary keys of the junction tables, which start with `exercise_id`.

@@ -283,7 +283,7 @@ flowchart LR
     ft --> t
 ```
 
-The script prints the report of every suite, removes the project (also after a failure) and exits with 0 only if all suites passed — ready for the CI pipeline. Measured: about 14 s with the images in the cache (DDL smoke 88 PASS, privileges 81 PASS, data quality 0 errors / 7 intended warnings, backend 54 passed / 99 %, frontend 33 passed / 97.5 %; no warnings).
+The script prints the report of every suite, removes the project (also after a failure) and exits with 0 only if all suites passed — ready for the CI pipeline. Measured: about 14 s with the images in the cache (DDL smoke 88 PASS, privileges 93 PASS, data quality 0 errors / 7 intended warnings, backend 54 passed / 99 %, frontend 33 passed / 97.5 %; no warnings).
 
 ### Prod: ready images, network policy, hardening
 
@@ -539,7 +539,7 @@ Final measurement on 4 Dec 2026 with `scripts/docker-build.sh --no-cache --scan 
 
 | Start | db | backend | frontend = whole system |
 |---|---|---|---|
-| Cold start: empty volume, cluster initialised, login roles, migrations 0001–0004 | 1.4 s | 4.9 s | **6.4 s** |
+| Cold start: empty volume, cluster initialised, login roles, migrations 0001–0005 | 1.4 s | 4.9 s | **6.4 s** |
 | Warm start: volume kept, no new migrations | 1.6 s | 5.0 s | **6.5 s** |
 | Cold start with monitoring (Prometheus, cAdvisor, Fluent Bit healthy or running) | — | — | **7.2 s** |
 | Cold start before the healthcheck tuning (`start_interval`) | — | — | 28.5 s |

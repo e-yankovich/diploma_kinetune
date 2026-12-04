@@ -203,7 +203,7 @@ if [ "$COLD" -eq 1 ]; then
     # background while wait_healthy watches every service
     t0=$(now_ms)
     cold up -d --no-build --quiet-pull >/dev/null 2>&1 &
-    report_start "cold start (empty volume: database initialised, migrations 0001-0004)" \
+    report_start "cold start (empty volume: database initialised, all migrations)" \
         "$(wait_healthy "$t0")"
     wait $! || { echo "docker compose up failed" >&2; exit 1; }
 
