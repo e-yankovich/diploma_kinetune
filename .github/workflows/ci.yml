@@ -280,8 +280,7 @@ jobs:
       - name: Test report
         if: always()
         run: >-
-          python ../scripts/ci/test-summary.py --title "Backend tests"
-          --junit reports/junit.xml --cobertura reports/coverage.xml >> "$GITHUB_STEP_SUMMARY"
+          python ../scripts/ci/test-summary.py --suite backend >> "$GITHUB_STEP_SUMMARY"
       - name: Upload reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -316,8 +315,7 @@ jobs:
       - name: Test report
         if: always()
         run: >-
-          python3 ../scripts/ci/test-summary.py --title "Frontend tests"
-          --junit reports/junit.xml --istanbul reports/coverage/coverage-summary.json >> "$GITHUB_STEP_SUMMARY"
+          python3 ../scripts/ci/test-summary.py --suite frontend >> "$GITHUB_STEP_SUMMARY"
       - name: Upload reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -413,8 +411,7 @@ jobs:
       - name: Test report
         if: always()
         run: >-
-          python3 scripts/ci/test-summary.py --title "End-to-end tests"
-          --junit e2e/reports/junit.xml >> "$GITHUB_STEP_SUMMARY"
+          python3 scripts/ci/test-summary.py --suite e2e >> "$GITHUB_STEP_SUMMARY"
       - name: Upload the report (HTML, traces of failed tests)
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

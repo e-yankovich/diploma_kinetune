@@ -2,12 +2,13 @@
 """Markdown test report for the CI job summary: number of tests, result, coverage.
 
 Usage:
-  test-summary.py --title "Backend tests" --junit reports/junit.xml \
-                  [--cobertura reports/coverage.xml | --istanbul coverage/coverage-summary.json]
+  test-summary.py --suite backend|frontend|e2e
 
-Reads a JUnit XML report (pytest, Vitest) and optionally a coverage report
-(Cobertura XML from pytest-cov, Istanbul json-summary from Vitest) and prints
-Markdown; CI appends it to $GITHUB_STEP_SUMMARY. Standard library only.
+Reads the JUnit XML report of the suite (pytest, Vitest, Playwright) and its
+coverage report, if any (Cobertura XML from pytest-cov, Istanbul json-summary
+from Vitest), from the fixed report locations below, and prints Markdown; CI
+appends it to $GITHUB_STEP_SUMMARY. The report paths are not taken from the
+command line, so the script can only read these files. Standard library only.
 """
 
 import argparse
@@ -16,17 +17,20 @@ import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
-def report_path(value: str) -> Path:
-    """A report file inside the current working directory (the CI checkout);
-    any other path (absolute elsewhere, or with '..' leading out) is refused."""
-    base = Path.cwd().resolve()
-    path = (base / value).resolve()
-    if not path.is_relative_to(base):
-        raise argparse.ArgumentTypeError(f"report path outside the working directory: {value}")
-    if not path.is_file():
-        raise argparse.ArgumentTypeError(f"report file not found: {value}")
-    return path
+# suite -> (title, JUnit report, coverage report, coverage format); paths
+# relative to the repository root, written by the test jobs in ci.yml
+SUITES: dict[str, tuple[str, str, str | None, str | None]] = {
+    "backend": ("Backend tests", "backend/reports/junit.xml", "backend/reports/coverage.xml", "cobertura"),
+    "frontend": (
+        "Frontend tests",
+        "frontend/reports/junit.xml",
+        "frontend/reports/coverage/coverage-summary.json",
+        "istanbul",
+    ),
+    "e2e": ("End-to-end tests", "e2e/reports/junit.xml", None, None),
+}
 
 
 def junit_totals(path: Path) -> tuple[dict[str, float], list[str]]:
@@ -45,15 +49,15 @@ def junit_totals(path: Path) -> tuple[dict[str, float], list[str]]:
     return totals, failed
 
 
-def coverage_rows(cobertura: Path | None, istanbul: Path | None) -> list[tuple[str, str]]:
-    if cobertura:
-        root = ET.parse(cobertura).getroot()
+def coverage_rows(path: Path, kind: str) -> list[tuple[str, str]]:
+    if kind == "cobertura":
+        root = ET.parse(path).getroot()
         rows = [("Lines", f"{float(root.get('line-rate', 0)) * 100:.1f} %")]
         if int(root.get("branches-valid", 0)):  # only when branch coverage was measured
             rows.append(("Branches", f"{float(root.get('branch-rate', 0)) * 100:.1f} %"))
         return rows
-    if istanbul:
-        total = json.loads(istanbul.read_text(encoding="utf-8"))["total"]
+    if kind == "istanbul":
+        total = json.loads(path.read_text(encoding="utf-8"))["total"]
         return [
             (name.capitalize(), f"{total[name]['pct']:.1f} %")
             for name in ("statements", "branches", "functions", "lines")
@@ -63,18 +67,20 @@ def coverage_rows(cobertura: Path | None, istanbul: Path | None) -> list[tuple[s
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--title", required=True)
-    parser.add_argument("--junit", required=True, type=report_path)
-    parser.add_argument("--cobertura", type=report_path)
-    parser.add_argument("--istanbul", type=report_path)
+    parser.add_argument("--suite", required=True, choices=sorted(SUITES))
     args = parser.parse_args()
+    title, junit, coverage, kind = SUITES[args.suite]
 
-    totals, failed = junit_totals(args.junit)
+    junit_file = REPO_ROOT / junit
+    if not junit_file.is_file():
+        print(f"### {title}: no report ({junit} was not written)")
+        return 1
+    totals, failed = junit_totals(junit_file)
     passed = int(totals["tests"] - totals["failures"] - totals["errors"] - totals["skipped"])
     status = "passed" if not (totals["failures"] or totals["errors"]) else "FAILED"
 
     lines = [
-        f"### {args.title}: {status}",
+        f"### {title}: {status}",
         "",
         "| Tests | Passed | Failed | Errors | Skipped | Time |",
         "|---|---|---|---|---|---|",
@@ -82,7 +88,7 @@ def main() -> int:
         f"| {int(totals['skipped'])} | {totals['time']:.1f} s |",
         "",
     ]
-    rows = coverage_rows(args.cobertura, args.istanbul)
+    rows = coverage_rows(REPO_ROOT / coverage, kind) if coverage and kind else []
     if rows:
         lines += ["| Coverage | |", "|---|---|"] + [f"| {name} | {value} |" for name, value in rows] + [""]
     if failed:
