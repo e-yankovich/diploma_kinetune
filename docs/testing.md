@@ -22,7 +22,7 @@ Naming: backend `test_*.py` in `tests/unit` and `tests/integration`, test functi
 |---|---|---|
 | Backend without database | 51 passed, 3 skipped | **92 %** |
 | Backend with database (`TEST_DATABASE=1`) | 54 passed | **99 %** |
-| Frontend | 33 passed | **97.5 %** statements, 91 % branches |
+| Frontend | 33 passed | **94 %** statements, 98 % lines, 88 % branches |
 
 The frontend coverage run fails below 70 % (thresholds in `frontend/vite.config.ts`). The backend report is printed by `pytest-cov` (`--cov=app --cov-report=term-missing`).
 
@@ -58,7 +58,7 @@ npm run test:coverage    # with coverage report (text + coverage/index.html)
 scripts/test-in-docker.sh
 ```
 
-Uses `docker-compose.test.yml` in its own Compose project (`kinetune_test`): an empty database in tmpfs, migrations, library import and test data, then the database tests (`db/tests/run_all_tests.sh`: DDL smoke test, privileges, data-quality checks), the backend tests with `TEST_DATABASE=1` and the frontend tests. Every report is printed; the exit code is 0 only if all suites passed. The runs are free of warnings: the frontend switches on the React Router v7 flags (`src/routerFuture.ts`), and the backend test client uses `httpx2`, the HTTP client Starlette 1.x expects. `ruff check` and `ruff format --check` pass on the whole backend, `npm run lint` and `npm run format:check` on the frontend. Details: [`docs/containers/README.md`](containers/README.md#test-all-suites-in-containers).
+Uses `docker-compose.test.yml` in its own Compose project (`kinetune_test`): an empty database in tmpfs, migrations, library import and test data, then the database tests (`db/tests/run_all_tests.sh`: DDL smoke test, privileges, data-quality checks), the backend tests with `TEST_DATABASE=1` and the frontend tests. Every report is printed; the exit code is 0 only if all suites passed. The runs are free of warnings: the frontend uses React Router 7 and silences the intended error of the error-boundary test, and the backend test client uses `httpx2`, the HTTP client Starlette 1.x expects. `ruff check` and `ruff format --check` pass on the whole backend, `npm run lint` and `npm run format:check` on the frontend. Details: [`docs/containers/README.md`](containers/README.md#test-all-suites-in-containers).
 
 ## Known gaps
 

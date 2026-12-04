@@ -2,14 +2,13 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
-import { routerFuture } from '../routerFuture';
 import { exercises } from '../test/fixtures';
 import { ExerciseTable } from './ExerciseTable';
 
 describe('ExerciseTable', () => {
   it('renders one row per exercise with labels and a link to the card', () => {
     render(
-      <MemoryRouter future={routerFuture}>
+      <MemoryRouter>
         <ExerciseTable exercises={exercises} sort="name" onSort={vi.fn()} />
       </MemoryRouter>,
     );
@@ -26,7 +25,7 @@ describe('ExerciseTable', () => {
   it('marks the active sort column and asks for another sort', async () => {
     const onSort = vi.fn();
     render(
-      <MemoryRouter future={routerFuture}>
+      <MemoryRouter>
         <ExerciseTable exercises={exercises} sort="name" onSort={onSort} />
       </MemoryRouter>,
     );

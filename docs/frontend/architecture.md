@@ -118,8 +118,8 @@ All API errors are logged to the console by `utils/logger.ts` with status, code 
 | Choice | Why |
 |---|---|
 | React 18 + TypeScript | Component model fits the screens; TypeScript catches API contract mistakes at build time; large ecosystem for tests (Testing Library) |
-| Vite | Fast dev server with an API proxy, simple production build |
-| React Router 6 | Standard client-side routing with nested layout routes; the v7 behaviour flags (`v7_startTransition`, `v7_relativeSplatPath`) are switched on in `src/routerFuture.ts` for the app and every test router, so there are no deprecation warnings and no change at the upgrade to v7 |
+| Vite 6 + Vitest 4 | Fast dev server with an API proxy, simple production build; tests in the same tool chain. Versions chosen so that `npm audit` reports no known vulnerability |
+| React Router 7 | Standard client-side routing with nested layout routes; version 7 (7.18.6) because the fixes of known vulnerabilities in 6.x (open redirect in `<Link>`, ReDoS in route matching) exist only there. The app used the v7 behaviour flags before the upgrade, so no route code changed |
 | Context + useReducer | Enough for two global slices; no extra dependency (see Approach) |
 | Custom components + CSS tokens | A small UI; a UI kit would add weight. Tokens keep one palette and type scale |
 | ESLint (typescript-eslint, react-hooks) + Prettier | Code quality and one formatting style (`npm run lint`, `npm run format:check`) |

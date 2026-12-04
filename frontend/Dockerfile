@@ -19,11 +19,11 @@ RUN npm run build
 # runs the Vitest suite with coverage (thresholds 70 % in vite.config.ts).
 # Never shipped: Compose builds the "runtime" target for the application.
 FROM build AS test
-# Vite writes a temporary bundled config next to vite.config.ts and a cache
-# in node_modules/.vite: only these two directories become writable for
-# the non-root user "node" (no recursive chown of node_modules)
-RUN chown node:node /app \
- && mkdir -p node_modules/.vite && chown node:node node_modules/.vite
+# Vite writes its bundled config to node_modules/.vite-temp and Vitest its
+# cache to node_modules/.vite: only these two directories become writable
+# for the non-root user "node" (no recursive chown of node_modules)
+RUN mkdir -p node_modules/.vite node_modules/.vite-temp \
+ && chown node:node node_modules/.vite node_modules/.vite-temp
 USER node
 CMD ["npx", "vitest", "run", "--coverage", "--coverage.reportsDirectory=/tmp/coverage"]
 

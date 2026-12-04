@@ -283,7 +283,7 @@ flowchart LR
     ft --> t
 ```
 
-The script prints the report of every suite, removes the project (also after a failure) and exits with 0 only if all suites passed — ready for the CI pipeline. Measured: about 14 s with the images in the cache (DDL smoke 88 PASS, privileges 93 PASS, data quality 0 errors / 7 intended warnings, backend 54 passed / 99 %, frontend 33 passed / 97.5 %; no warnings).
+The script prints the report of every suite, removes the project (also after a failure) and exits with 0 only if all suites passed — ready for the CI pipeline. Measured: about 14 s with the images in the cache (DDL smoke 88 PASS, privileges 93 PASS, data quality 0 errors / 7 intended warnings, backend 54 passed / 99 %, frontend 33 passed / 94 %; no warnings).
 
 ### Prod: ready images, network policy, hardening
 
