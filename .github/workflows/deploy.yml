@@ -1,0 +1,117 @@
+# Continuous deployment to the production stack on the self-hosted runner.
+#
+# Automatic: after a successful CI run of a push to main (the images of that
+# commit are in GHCR by then). Manual: "Run workflow" with an image version,
+# e.g. to roll back to an older release, optionally with a simulated failure
+# to demonstrate the automatic rollback.
+#
+# Security (public repository + self-hosted runner): this workflow never runs
+# for pull requests; the automatic path accepts only CI runs of pushes to
+# main in this repository. Passwords come from the secrets of the
+# "production" environment and are written as Docker secret files outside
+# the repository checkout.
+# Documentation: docs/cicd/README.md
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Image version to deploy: sha-<7 characters of the commit> or a release (0.2.0)"
+        required: true
+      simulate_failure:
+        description: "Fail the check on purpose to demonstrate the rollback"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# one deployment at a time; a newer one waits instead of interrupting
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to production (self-hosted runner)
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: [self-hosted, kinetune-prod]
+    environment:
+      name: production
+      url: http://127.0.0.1:8090
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # the Compose files of the commit that CI tested
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Version to deploy
+        env:
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ -n "$INPUT_VERSION" ]; then version="$INPUT_VERSION"; else version="sha-${HEAD_SHA:0:7}"; fi
+          # only the immutable tags that CI publishes
+          if ! echo "$version" | grep -Eq '^(sha-[0-9a-f]{7}|[0-9]+\.[0-9]+\.[0-9]+)$'; then
+            echo "::error::not a published version: $version"; exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Settings and Docker secrets of the production stack
+        env:
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          MIGRATOR_PASSWORD: ${{ secrets.MIGRATOR_PASSWORD }}
+          API_PASSWORD: ${{ secrets.API_PASSWORD }}
+          READER_PASSWORD: ${{ secrets.READER_PASSWORD }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          IMAGE_REGISTRY: ghcr.io/${{ github.repository_owner }}/
+        run: |
+          deploy_dir="$HOME/kinetune-prod"
+          echo "DEPLOY_DIR=$deploy_dir" >> "$GITHUB_ENV"
+          mkdir -p "$deploy_dir/secrets"
+          chmod 700 "$deploy_dir/secrets"
+          # one file per password (docker-compose.prod.yml); 0644 because the
+          # services read them as other users inside the containers
+          for name in postgres migrator api reader admin; do
+            var="$(echo "${name}_PASSWORD" | tr '[:lower:]' '[:upper:]')"
+            value="${!var}"
+            [ -n "$value" ] || { echo "::error::secret $var is not set in the production environment"; exit 1; }
+            printf '%s' "$value" > "$deploy_dir/secrets/${name}_password.txt"
+            chmod 644 "$deploy_dir/secrets/${name}_password.txt"
+          done
+          # settings without secrets
+          cat > "$deploy_dir/.env" <<EOF
+          POSTGRES_DB=kinetune
+          POSTGRES_USER=postgres
+          WEB_PORT=8090
+          LOG_LEVEL=INFO
+          IMAGE_REGISTRY=$IMAGE_REGISTRY
+          EOF
+
+      - name: Deploy, check, roll back on failure (scripts/deploy.sh)
+        env:
+          SIMULATE_FAILURE: ${{ inputs.simulate_failure && '--simulate-failure' || '' }}
+        run: |
+          # shellcheck disable=SC2086
+          scripts/deploy.sh --version "$VERSION" --deploy-dir "$DEPLOY_DIR" $SIMULATE_FAILURE 2>&1 | tee deploy.log
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Deployment of \`$VERSION\`"
+            echo "Running version: \`$(cat "$DEPLOY_DIR/last-good-version" 2>/dev/null || echo none)\`"
+            echo '```'
+            grep -E "^== |^ok|^FAIL" deploy.log || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
