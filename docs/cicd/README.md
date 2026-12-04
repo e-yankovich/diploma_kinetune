@@ -85,12 +85,12 @@ Other tools (GitLab CI, Jenkins) would need a second platform or a server to run
 | Artifact | Produced by | Content | Kept |
 |---|---|---|---|
 | Docker images `ghcr.io/e-yankovich/kinetune-backend`, `-db-tools`, `-frontend` | job Images (on `main` and `v*`) | the application images, tags `sha-<commit>` or the version (`v0.2.0` → `0.2.0`); never `latest`, no moving tag | GHCR, public |
-| `frontend-dist` | Build frontend | the built SPA (`dist/`) | 14 days |
-| `backend-test-reports` | Backend tests | JUnit XML, Cobertura coverage XML | 14 days |
-| `frontend-test-reports` | Frontend tests | JUnit XML, coverage (json-summary, lcov) | 14 days |
-| `integration-test-log` | Integration tests | full log of all suites in containers | 14 days |
-| `e2e-report` | End-to-end tests | JUnit XML, HTML report, trace and screenshot of a failed test | 14 days |
-| `image-scan-report` | Images | image sizes and the Trivy report | 30 days |
+| `frontend-dist` | Build frontend | the built SPA (`dist/`) | 90 days |
+| `backend-test-reports` | Backend tests | JUnit XML, Cobertura coverage XML | 90 days |
+| `frontend-test-reports` | Frontend tests | JUnit XML, coverage (json-summary, lcov) | 90 days |
+| `integration-test-log` | Integration tests | full log of all suites in containers | 90 days |
+| `e2e-report` | End-to-end tests | JUnit XML, HTML report, trace and screenshot of a failed test | 90 days |
+| `image-scan-report` | Images | image sizes and the Trivy report | 90 days |
 
 Nothing is uploaded by hand: every artifact and image is produced by the pipeline from a commit.
 

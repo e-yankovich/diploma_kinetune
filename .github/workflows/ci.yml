@@ -258,7 +258,7 @@ jobs:
         with:
           name: frontend-dist
           path: frontend/dist/
-          retention-days: 14
+          retention-days: 90
           if-no-files-found: error
 
   # ------------------------------------------------------------------ 3. tests
@@ -294,7 +294,7 @@ jobs:
         with:
           name: backend-test-reports
           path: backend/reports/
-          retention-days: 14
+          retention-days: 90
 
   test-frontend:
     name: Frontend tests (unit, component, integration; coverage >= 70 %)
@@ -329,7 +329,7 @@ jobs:
         with:
           name: frontend-test-reports
           path: frontend/reports/
-          retention-days: 14
+          retention-days: 90
 
   # ------------------------------------------------------------------ quality gate
   sonar:
@@ -402,7 +402,7 @@ jobs:
         with:
           name: integration-test-log
           path: test-in-docker.log
-          retention-days: 14
+          retention-days: 90
 
   test-e2e:
     name: End-to-end tests (Playwright, desktop and phone)
@@ -425,7 +425,7 @@ jobs:
         with:
           name: e2e-report
           path: e2e/reports/
-          retention-days: 14
+          retention-days: 90
 
   # ------------------------------------------------------------------ 5. images
   images:
@@ -492,7 +492,7 @@ jobs:
         with:
           name: image-scan-report
           path: image-scan.log
-          retention-days: 30
+          retention-days: 90
       - name: Log in to GHCR
         if: env.PUBLISH == 'true'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
