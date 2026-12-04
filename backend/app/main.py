@@ -8,6 +8,7 @@ from app.api import health
 from app.api.v1 import exercises
 from app.core.error_handlers import register_error_handlers
 from app.core.logging import RequestLogMiddleware, configure_logging
+from app.core.metrics import APP_INFO, METRICS_PATH, MetricsMiddleware, metrics_endpoint
 
 API_PREFIX = "/api/v1"
 
@@ -28,9 +29,13 @@ def create_app() -> FastAPI:
         ],
     )
     app.add_middleware(RequestLogMiddleware)
+    app.add_middleware(MetricsMiddleware)
     register_error_handlers(app)
     app.include_router(health.router)
     app.include_router(exercises.router, prefix=API_PREFIX)
+    # Prometheus metrics: operational endpoint, not part of the public API
+    app.add_route(METRICS_PATH, metrics_endpoint, methods=["GET"], include_in_schema=False)
+    APP_INFO.labels(app.version).set(1)
     return app
 
 

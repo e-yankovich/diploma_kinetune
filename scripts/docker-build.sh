@@ -28,7 +28,8 @@ set -euo pipefail
 # ---------------------------------------------------------------- settings
 TRIVY_IMAGE="aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb"
 TRIVY_CACHE_VOLUME="kinetune-trivy-cache"
-THIRD_PARTY_IMAGES="postgres:18.7"          # scanned and reported, see --scan
+# official third-party images: scanned and reported (warning only), see --scan
+THIRD_PARTY_IMAGES="postgres:18.7 prom/prometheus:v3.16.0-distroless ghcr.io/google/cadvisor:v0.57.0"
 COLD_PROJECT="kinetune_coldstart"
 COLD_DB_PORT="${COLD_DB_PORT:-55432}"
 COLD_API_PORT="${COLD_API_PORT:-58000}"

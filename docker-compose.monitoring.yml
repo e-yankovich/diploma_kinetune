@@ -1,0 +1,90 @@
+# Kinetune — monitoring (override, combinable with the other environments)
+#
+#   docker compose -f docker-compose.yml -f docker-compose.monitoring.yml up -d
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.monitoring.yml up -d
+#
+# Adds:
+#   - prometheus: collects and stores the metrics (7 days), evaluates the
+#     alert rules; UI on http://127.0.0.1:${PROMETHEUS_PORT:-9090}
+#   - cadvisor: CPU, memory, network and disk metrics of every container
+#   - network "monitoring": prometheus, cadvisor and the backend (/metrics);
+#     the database and the frontend are not on it
+# All components are Apache 2.0 licensed (Grafana is AGPL and not used).
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+networks:
+  monitoring:
+
+volumes:
+  promdata:
+
+services:
+  backend:
+    # Prometheus reads GET /metrics through this network
+    networks: [data, web, monitoring]
+
+  prometheus:
+    image: prom/prometheus:v3.16.0-distroless
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --web.listen-address=:9090
+    volumes:
+      - ./monitoring/prometheus:/etc/prometheus:ro
+      - promdata:/prometheus
+    networks: [monitoring]
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+    healthcheck:
+      # distroless image: no shell, promtool calls the health endpoint
+      test: ["CMD", "/bin/promtool", "check", "healthy", "--url=http://127.0.0.1:9090"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+      start_interval: 1s
+    # runs as the image's non-root user (65532); only the data volume is writable
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits: {cpus: "0.5", memory: 512M}
+    logging: *default-logging
+
+  cadvisor:
+    image: ghcr.io/google/cadvisor:v0.57.0
+    restart: unless-stopped
+    command:
+      - --docker_only=true
+      - --housekeeping_interval=10s
+      # keep only the Compose labels; other container labels are not exported
+      - --store_container_labels=false
+      - --whitelisted_container_labels=com.docker.compose.project,com.docker.compose.service
+      # metrics not needed here (less CPU and memory)
+      - --disable_metrics=advtcp,cpuset,hugetlb,memory_numa,percpu,process,referenced_memory,resctrl,sched,tcp,udp
+    # Runs as root on purpose: it reads the cgroups and the Docker state of
+    # the host (read-only mounts below). The Docker and containerd sockets
+    # give it the container names (Docker 29 keeps containers in containerd);
+    # access to these sockets is powerful, so cAdvisor has no published port,
+    # no --privileged and is reachable only by Prometheus inside "monitoring".
+    volumes:
+      - /:/rootfs:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /run/containerd/containerd.sock:/run/containerd/containerd.sock:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+    networks: [monitoring]
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      resources:
+        limits: {cpus: "0.5", memory: 256M}
+    logging: *default-logging

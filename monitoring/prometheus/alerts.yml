@@ -1,0 +1,47 @@
+# Alert rules, evaluated by Prometheus and shown on its "Alerts" page.
+# No Alertmanager in the prototype: the coach is the only user and the
+# developer checks the page; notifications can be added later.
+
+groups:
+  - name: kinetune
+    rules:
+      - alert: BackendDown
+        expr: up{job="backend"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The API does not answer /metrics for 1 minute"
+
+      - alert: HighErrorRate
+        # share of 5xx answers over the last 5 minutes
+        expr: |
+          sum(rate(kinetune_http_requests_total{status=~"5.."}[5m]))
+            / clamp_min(sum(rate(kinetune_http_requests_total[5m])), 1e-9) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "More than 5 % of API requests fail with a server error"
+
+      - alert: SlowRequests
+        # 95th percentile above the NFR target for recommendations (3 s)
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(kinetune_http_request_duration_seconds_bucket[5m]))) > 3
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "95 % of API requests take longer than 3 s"
+
+      - alert: ContainerMemoryNearLimit
+        # working set above 90 % of the container's memory limit
+        expr: |
+          container_memory_working_set_bytes{name=~"kinetune.+"}
+            / (container_spec_memory_limit_bytes{name=~"kinetune.+"} > 0) > 0.9
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Container {{ $labels.name }} uses more than 90 % of its memory limit"

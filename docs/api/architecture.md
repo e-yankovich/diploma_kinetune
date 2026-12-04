@@ -48,7 +48,7 @@ sequenceDiagram
 | `app/repositories/` | Data access; the service depends on a protocol, so tests use an in-memory fake |
 | `app/models/` | SQLAlchemy ORM models over the existing schema (created by Alembic migrations in `db/`) |
 | `app/schemas/` | Pydantic request/response models and enumerations; the OpenAPI schemas come from here |
-| `app/core/` | Settings from environment variables, JSON logging, error classes and global handlers |
+| `app/core/` | Settings from environment variables, JSON logging, Prometheus metrics (`metrics.py`: `GET /metrics`, an operational endpoint hidden from the OpenAPI document and not proxied by nginx), error classes and global handlers |
 
 ## Resources
 

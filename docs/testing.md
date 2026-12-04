@@ -7,7 +7,7 @@ Automated tests of the prototype slice (exercise library): backend, frontend and
 | Layer | Type | What is checked | Tool | Location |
 |---|---|---|---|---|
 | Backend | Unit | Service logic (variation levels from the two graphs, not-found, sorting of joints/muscles, filters passed on), settings from the environment, JSON log format, error classes | pytest | `backend/tests/unit/` |
-| Backend | Integration (API) | HTTP layer with the service and the global error handlers: status codes (200, 404, 405, 422, 500, 503), error body, query validation, request id, OpenAPI error model. The repository is replaced by an in-memory fake through FastAPI dependency overrides. | pytest + FastAPI TestClient | `backend/tests/integration/test_api.py` |
+| Backend | Integration (API) | HTTP layer with the service and the global error handlers: status codes (200, 404, 405, 422, 500, 503), error body, query validation, request id, OpenAPI error model; Prometheus metrics (route-template labels, `unmatched` for unknown paths, `/metrics` hidden from OpenAPI, no client address). The repository is replaced by an in-memory fake through FastAPI dependency overrides. | pytest + FastAPI TestClient | `backend/tests/integration/test_api.py` |
 | Backend | Integration (database) | SQLAlchemy repository on PostgreSQL with the imported library: filters, sorting, family counts, variations and regressions of a real exercise | pytest | `backend/tests/integration/test_repository_db.py` (runs only with `TEST_DATABASE=1`) |
 | Frontend | Unit | API client (query building, error mapping, network errors, status messages), global state reducer, form validation rules | Vitest | `frontend/src/**/*.test.ts` |
 | Frontend | Component | Filter form (validation, controlled fields, apply/reset), sortable table, error boundary | Vitest + Testing Library | `frontend/src/components/*.test.tsx` |
@@ -20,8 +20,8 @@ Naming: backend `test_*.py` in `tests/unit` and `tests/integration`, test functi
 
 | Suite | Tests | Coverage (lines) |
 |---|---|---|
-| Backend without database | 42 passed, 3 skipped | **91 %** |
-| Backend with database (`TEST_DATABASE=1`) | 45 passed | **99 %** |
+| Backend without database | 48 passed, 3 skipped | **92 %** |
+| Backend with database (`TEST_DATABASE=1`) | 51 passed | **99 %** |
 | Frontend | 33 passed | **97.5 %** statements, 91 % branches |
 
 The frontend coverage run fails below 70 % (thresholds in `frontend/vite.config.ts`). The backend report is printed by `pytest-cov` (`--cov=app --cov-report=term-missing`).
