@@ -1,5 +1,6 @@
 """Exercise library endpoints (US1.2). Read-only; the library is loaded by the import script."""
 
+import os  # DEMO: unused import, ruff F401 must fail the lint job
 from typing import Annotated
 
 from fastapi import APIRouter, Path, Query

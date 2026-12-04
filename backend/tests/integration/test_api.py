@@ -12,7 +12,7 @@ from tests.conftest import FakeSession
 class TestListExercises:
     def test_returns_exercises(self, client):
         response = client.get("/api/v1/exercises")
-        assert response.status_code == 200
+        assert response.status_code == 201  # DEMO: wrong expected status, the test must fail
         names = [e["name"] for e in response.json()]
         assert names[:2] == ["Ankle Circles – Standing", "Ankle Circles – Seated"]
 
