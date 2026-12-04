@@ -1,4 +1,5 @@
 """Test doubles: in-memory objects shaped like the ORM models and a fake repository."""
+
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 
@@ -31,7 +32,8 @@ def make_exercise(
         is_active=active,
         families=[SimpleNamespace(name=f) for f in families],
         joints=[
-            SimpleNamespace(joint=SimpleNamespace(name=j), is_primary=p, load_level=load) for j, p, load in joints
+            SimpleNamespace(joint=SimpleNamespace(name=j), is_primary=p, load_level=load)
+            for j, p, load in joints
         ],
         muscles=[SimpleNamespace(muscle=SimpleNamespace(name=m), is_primary=p) for m, p in muscles],
         compensations=list(compensations),
@@ -78,7 +80,9 @@ def ankle_library() -> FakeExerciseRepository:
         muscles=(("shin", True), ("calves", True), ("sole of foot", False)),
         description="Rotation of the foot, standing on one leg.",
     )
-    seated = make_exercise(2, "Ankle Circles – Seated", families=("ankle mobility",), joints=(("ankle", True, "low"),))
+    seated = make_exercise(
+        2, "Ankle Circles – Seated", families=("ankle mobility",), joints=(("ankle", True, "low"),)
+    )
     flexion = make_exercise(
         4,
         "Ankle Flexion and Extension – Standing",

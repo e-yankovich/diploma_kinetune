@@ -3,6 +3,7 @@
 Skipped unless TEST_DATABASE=1 and the DB_* variables point to a database
 migrated to 0004 with the library imported (see docs/testing.md).
 """
+
 import asyncio
 import os
 
@@ -11,7 +12,9 @@ import pytest
 from app.repositories.exercise_repository import ExerciseFilter, SqlAlchemyExerciseRepository
 from app.schemas.exercise import ExerciseMode, ExerciseSort
 
-pytestmark = pytest.mark.skipif(os.environ.get("TEST_DATABASE") != "1", reason="needs a database (TEST_DATABASE=1)")
+pytestmark = pytest.mark.skipif(
+    os.environ.get("TEST_DATABASE") != "1", reason="needs a database (TEST_DATABASE=1)"
+)
 
 
 def with_repository(test):
@@ -55,7 +58,7 @@ def test_graphs_of_ankle_circles_standing():
         assert {j.joint.name for j in detail.joints} == {"ankle"}
         variations = {e.name for e in await repo.list_variations(standing.id)}
         regressions = {e.name for e in await repo.list_regressions(standing.id)}
-        assert "Ankle Circles – Seated" in variations & regressions      # in both graphs
+        assert "Ankle Circles – Seated" in variations & regressions  # in both graphs
         assert standing.name not in variations
         assert await repo.get_exercise(10**6) is None
 

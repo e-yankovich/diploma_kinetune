@@ -4,12 +4,13 @@ import type { ReactElement } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { vi } from 'vitest';
 import { Layout } from '../components/Layout';
+import { routerFuture } from '../routerFuture';
 import { AppStateProvider } from '../state/AppStateProvider';
 
 export function renderAt(path: string, routePath: string, element: ReactElement) {
   return render(
     <AppStateProvider>
-      <MemoryRouter initialEntries={[path]}>
+      <MemoryRouter initialEntries={[path]} future={routerFuture}>
         <Routes>
           <Route element={<Layout />}>
             <Route path={routePath} element={element} />

@@ -1,4 +1,5 @@
 """Unit tests of ExerciseService and the variation classification (no database)."""
+
 import asyncio
 
 import pytest

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import { App } from './App';
+import { routerFuture } from './routerFuture';
 import { AppStateProvider } from './state/AppStateProvider';
 import { families } from './test/fixtures';
 import { jsonResponse, mockFetch } from './test/utils';
@@ -11,7 +12,7 @@ import { jsonResponse, mockFetch } from './test/utils';
 function renderApp(path: string) {
   return render(
     <AppStateProvider>
-      <MemoryRouter initialEntries={[path]}>
+      <MemoryRouter initialEntries={[path]} future={routerFuture}>
         <App />
       </MemoryRouter>
     </AppStateProvider>,

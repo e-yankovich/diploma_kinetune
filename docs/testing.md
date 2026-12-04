@@ -58,7 +58,7 @@ npm run test:coverage    # with coverage report (text + coverage/index.html)
 scripts/test-in-docker.sh
 ```
 
-Uses `docker-compose.test.yml` in its own Compose project (`kinetune_test`): an empty database in tmpfs, migrations, library import and test data, then the database tests (`db/tests/run_all_tests.sh`: DDL smoke test, privileges, data-quality checks), the backend tests with `TEST_DATABASE=1` and the frontend tests. Every report is printed; the exit code is 0 only if all suites passed. Details: [`docs/containers/README.md`](containers/README.md#test-all-suites-in-containers).
+Uses `docker-compose.test.yml` in its own Compose project (`kinetune_test`): an empty database in tmpfs, migrations, library import and test data, then the database tests (`db/tests/run_all_tests.sh`: DDL smoke test, privileges, data-quality checks), the backend tests with `TEST_DATABASE=1` and the frontend tests. Every report is printed; the exit code is 0 only if all suites passed. The runs are free of warnings: the frontend switches on the React Router v7 flags (`src/routerFuture.ts`), and the backend test client uses `httpx2`, the HTTP client Starlette 1.x expects. `ruff check` and `ruff format --check` pass on the whole backend, `npm run lint` and `npm run format:check` on the frontend. Details: [`docs/containers/README.md`](containers/README.md#test-all-suites-in-containers).
 
 ## Known gaps
 

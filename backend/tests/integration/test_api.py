@@ -1,4 +1,5 @@
 """API integration tests: router + validation + service + error handlers (fake repository)."""
+
 from sqlalchemy.exc import OperationalError
 
 from app.db.session import get_session
@@ -9,13 +10,21 @@ class TestListExercises:
     def test_returns_exercises(self, client):
         response = client.get("/api/v1/exercises")
         assert response.status_code == 200
-        assert [e["name"] for e in response.json()][:2] == ["Ankle Circles – Standing", "Ankle Circles – Seated"]
+        names = [e["name"] for e in response.json()]
+        assert names[:2] == ["Ankle Circles – Standing", "Ankle Circles – Seated"]
 
     def test_query_parameters_reach_the_service(self, client, repository):
-        client.get("/api/v1/exercises?q=ankle&mode=static&difficulty=2&family_id=1&sort=difficulty&include_inactive=true")
+        client.get(
+            "/api/v1/exercises?q=ankle&mode=static&difficulty=2&family_id=1&sort=difficulty&include_inactive=true"
+        )
         flt = repository.last_filter
         assert (flt.q, flt.mode, flt.difficulty, flt.family_id, flt.sort, flt.active_only) == (
-            "ankle", "static", 2, 1, "difficulty", False,
+            "ankle",
+            "static",
+            2,
+            1,
+            "difficulty",
+            False,
         )
 
     def test_defaults(self, client, repository):
@@ -70,7 +79,8 @@ class TestHealth:
         assert client.get("/health").json() == {"status": "ok"}
 
     def test_database_down_gives_503(self, app, client):
-        app.dependency_overrides[get_session] = lambda: FakeSession(OperationalError("SELECT 1", {}, Exception("down")))
+        down = OperationalError("SELECT 1", {}, Exception("down"))
+        app.dependency_overrides[get_session] = lambda: FakeSession(down)
         response = client.get("/health")
         assert response.status_code == 503
         assert response.json()["error"]["code"] == "service_unavailable"

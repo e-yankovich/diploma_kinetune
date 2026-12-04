@@ -1,4 +1,5 @@
 """Shared fixtures: the app wired to the fake repository (no database needed)."""
+
 import pytest
 from fastapi.testclient import TestClient
 
