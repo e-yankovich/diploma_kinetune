@@ -14,3 +14,7 @@ select = ["E", "F", "I", "B", "UP", "SIM"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "--cov=app --cov-report=term-missing"
+
+[tool.coverage.report]
+# the run fails below 70 % (the diploma threshold), locally and in CI
+fail_under = 70

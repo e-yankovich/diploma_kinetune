@@ -1,0 +1,326 @@
+# Continuous integration: code checks -> build -> tests, plus a dependency audit.
+# Runs on every push, on pull requests to main and by hand. Each stage is its
+# own job, so a failure shows exactly which check broke; every job fails the
+# pipeline on an error. Reports (number of tests, coverage, linter results)
+# go to the job summaries; JUnit and coverage files are kept as artifacts.
+# Documentation: docs/cicd/README.md
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# least privilege: the jobs only read the repository
+permissions:
+  contents: read
+
+# a newer push to the same branch or pull request cancels the older run
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.12"
+  NODE_VERSION: "22.12"
+  # tool versions in one place (pinned, never "latest")
+  SHELLCHECK_IMAGE: koalaman/shellcheck:v0.10.0
+  HADOLINT_IMAGE: hadolint/hadolint:v2.15.1
+  ACTIONLINT_IMAGE: rhysd/actionlint:1.7.12
+  REDOCLY_CLI: "@redocly/cli@1.25.11"
+  PIP_AUDIT: pip-audit==2.10.1
+
+jobs:
+  # ------------------------------------------------------------------ 1. code checks
+  lint-backend:
+    name: Lint backend (ruff)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+      - name: ruff check (lint)
+        id: lint
+        run: ruff check --output-format=github .
+      - name: ruff format (format check)
+        id: format
+        run: ruff format --check .
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Backend code checks"
+            echo "| Check | Result |"
+            echo "|---|---|"
+            echo "| ruff check | ${{ steps.lint.outcome }} |"
+            echo "| ruff format --check | ${{ steps.format.outcome }} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  lint-frontend:
+    name: Lint frontend (ESLint, Prettier, TypeScript)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: ESLint
+        id: eslint
+        run: npm run lint
+      - name: Prettier (format check)
+        id: prettier
+        if: always() && steps.eslint.outcome != 'skipped'
+        run: npm run format:check
+      - name: TypeScript (type check)
+        id: tsc
+        if: always() && steps.eslint.outcome != 'skipped'
+        run: npm run typecheck
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Frontend code checks"
+            echo "| Check | Result |"
+            echo "|---|---|"
+            echo "| ESLint | ${{ steps.eslint.outcome }} |"
+            echo "| Prettier --check | ${{ steps.prettier.outcome }} |"
+            echo "| tsc | ${{ steps.tsc.outcome }} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  lint-infra:
+    name: Lint infrastructure (shell, Dockerfiles, Compose, workflows)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: shellcheck (all shell scripts)
+        id: shellcheck
+        run: |
+          mapfile -t scripts < <(git ls-files '*.sh')
+          docker run --rm -v "$PWD:/repo:ro" -w /repo "$SHELLCHECK_IMAGE" "${scripts[@]}"
+      - name: hadolint (all Dockerfiles)
+        id: hadolint
+        if: always()
+        run: |
+          status=0
+          for file in $(git ls-files '*Dockerfile'); do
+            echo "--- $file"
+            docker run --rm -i -v "$PWD/.hadolint.yaml:/.config/hadolint.yaml:ro" "$HADOLINT_IMAGE" \
+              hadolint --config /.config/hadolint.yaml - < "$file" || status=1
+          done
+          exit "$status"
+      - name: Compose files (every environment)
+        id: compose
+        if: always()
+        run: |
+          docker compose --env-file .env.example config -q
+          for override in dev test prod monitoring; do
+            echo "--- docker-compose.$override.yml"
+            docker compose --env-file .env.example -f docker-compose.yml -f "docker-compose.$override.yml" \
+              --profile import --profile test config -q
+          done
+      - name: actionlint (workflow files)
+        id: actionlint
+        if: always()
+        run: docker run --rm -v "$PWD:/repo:ro" -w /repo "$ACTIONLINT_IMAGE" -color
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Infrastructure checks"
+            echo "| Check | Result |"
+            echo "|---|---|"
+            echo "| shellcheck | ${{ steps.shellcheck.outcome }} |"
+            echo "| hadolint | ${{ steps.hadolint.outcome }} |"
+            echo "| docker compose config | ${{ steps.compose.outcome }} |"
+            echo "| actionlint | ${{ steps.actionlint.outcome }} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  api-spec:
+    name: API specification (up to date, lint)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Regenerate the OpenAPI document from the code
+        working-directory: backend
+        run: |
+          pip install -r requirements.txt
+          python scripts/export_openapi.py
+      - name: The committed document matches the code
+        run: |
+          git diff --exit-code docs/api/schemas/openapi.json \
+            || { echo "::error::docs/api/schemas/openapi.json is out of date: run backend/scripts/export_openapi.py"; exit 1; }
+      - name: Redocly lint
+        working-directory: docs/api
+        run: npx --yes "$REDOCLY_CLI" lint
+
+  security:
+    name: Dependency audit (pip-audit, npm audit)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Install pip-audit
+        run: pip install "$PIP_AUDIT"
+      - name: pip-audit backend (runtime)
+        id: audit_backend
+        run: pip-audit -r backend/requirements.txt
+      - name: pip-audit backend (development and tests)
+        id: audit_dev
+        if: always()
+        run: pip-audit -r backend/requirements-dev.txt
+      - name: pip-audit database tools
+        id: audit_db
+        if: always()
+        run: pip-audit -r db/requirements.txt
+      - name: npm audit frontend (high and critical fail)
+        id: audit_npm
+        if: always()
+        working-directory: frontend
+        run: npm audit --audit-level=high
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Dependency audit"
+            echo "| Audit | Result |"
+            echo "|---|---|"
+            echo "| pip-audit backend | ${{ steps.audit_backend.outcome }} |"
+            echo "| pip-audit backend dev | ${{ steps.audit_dev.outcome }} |"
+            echo "| pip-audit db tools | ${{ steps.audit_db.outcome }} |"
+            echo "| npm audit | ${{ steps.audit_npm.outcome }} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # ------------------------------------------------------------------ 2. build
+  build-frontend:
+    name: Build frontend
+    needs: lint-frontend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Build (tsc + vite)
+        run: npm run build
+      - name: Upload the build output
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frontend-dist
+          path: frontend/dist/
+          retention-days: 14
+          if-no-files-found: error
+
+  # ------------------------------------------------------------------ 3. tests
+  test-backend:
+    name: Backend tests (unit + API, coverage >= 70 %)
+    needs: lint-backend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+      - name: pytest (fails below 70 % coverage, pyproject.toml)
+        run: >-
+          pytest -p no:cacheprovider
+          --junitxml=reports/junit.xml
+          --cov-report=xml:reports/coverage.xml
+      - name: Test report
+        if: always()
+        run: >-
+          python ../scripts/ci/test-summary.py --title "Backend tests"
+          --junit reports/junit.xml --cobertura reports/coverage.xml >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-test-reports
+          path: backend/reports/
+          retention-days: 14
+
+  test-frontend:
+    name: Frontend tests (unit, component, integration; coverage >= 70 %)
+    needs: build-frontend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Vitest (fails below the 70 % thresholds in vite.config.ts)
+        run: >-
+          npx vitest run --coverage
+          --reporter=default --reporter=junit --outputFile.junit=reports/junit.xml
+          --coverage.reporter=text --coverage.reporter=json-summary --coverage.reportsDirectory=reports/coverage
+      - name: Test report
+        if: always()
+        run: >-
+          python3 ../scripts/ci/test-summary.py --title "Frontend tests"
+          --junit reports/junit.xml --istanbul reports/coverage/coverage-summary.json >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frontend-test-reports
+          path: frontend/reports/
+          retention-days: 14

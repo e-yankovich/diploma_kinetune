@@ -46,7 +46,7 @@ USER 101
 EXPOSE 8080
 # checked every second while starting (start-period), then every 10 s
 HEALTHCHECK --interval=10s --timeout=3s --retries=5 --start-period=30s --start-interval=1s \
-    CMD wget -q -O /dev/null http://127.0.0.1:8080/ || exit 1
+    CMD ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
 # The base image sets STOPSIGNAL SIGQUIT: nginx finishes open requests
 # before it exits (graceful shutdown).
 

@@ -12,6 +12,8 @@
 #             tests; used by docker-compose.dev.yml and docker-compose.test.yml
 #   runtime - production image (default, last stage): venv + app/ only
 
+# python-base is the named build context (docker/python-base, pinned there), not a registry image
+# hadolint ignore=DL3006
 FROM python-base AS build
 WORKDIR /build
 COPY requirements.txt .
@@ -24,6 +26,8 @@ RUN --mount=type=cache,target=/root/.cache/pip \
  && pip install -r requirements.txt \
  && pip uninstall -y pip
 
+# python-base is the named build context (docker/python-base, pinned there), not a registry image
+# hadolint ignore=DL3006
 FROM python-base AS dev
 WORKDIR /build
 COPY requirements.txt requirements-dev.txt ./
@@ -50,7 +54,10 @@ HEALTHCHECK --interval=10s --timeout=3s --retries=5 --start-period=30s --start-i
 # debugger (debugpy) on 5678 + auto-reload on code changes; development only
 CMD ["python", "-Xfrozen_modules=off", "-m", "debugpy", "--listen", "0.0.0.0:5678", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--no-access-log", "--reload", "--reload-dir", "app"]
 
+# python-base is the named build context (docker/python-base, pinned there), not a registry image
+# hadolint ignore=DL3006
 FROM python-base AS runtime
+WORKDIR /app
 # UVICORN_PORT is read by uvicorn itself, so the command needs no shell
 ENV UVICORN_PORT=8000
 COPY --from=build /opt/venv /opt/venv

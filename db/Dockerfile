@@ -7,6 +7,8 @@
 # Build without Compose:
 #   docker build --build-context python-base=docker-image://kinetune-python-base:0.1.0 db
 
+# python-base is the named build context (docker/python-base, pinned there), not a registry image
+# hadolint ignore=DL3006
 FROM python-base AS build
 WORKDIR /build
 COPY requirements.txt .
@@ -17,7 +19,10 @@ RUN --mount=type=cache,target=/root/.cache/pip \
  && pip install -r requirements.txt \
  && pip uninstall -y pip
 
+# python-base is the named build context (docker/python-base, pinned there), not a registry image
+# hadolint ignore=DL3006
 FROM python-base AS runtime
+WORKDIR /app
 COPY --from=build /opt/venv /opt/venv
 
 COPY alembic.ini \

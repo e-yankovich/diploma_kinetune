@@ -1,0 +1,3 @@
+# hadolint configuration (Dockerfile linter, run in CI)
+# Fail on warnings and errors; "info" findings are shown but do not fail.
+failure-threshold: warning
