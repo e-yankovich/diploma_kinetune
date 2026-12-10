@@ -435,7 +435,7 @@ The body areas a participant marked as uncomfortable (0..n per check-in). Only b
 | `body_area_id` | smallint | no | PK, FK → `body_area` | | |
 
 #### `feedback`
-Voluntary, anonymous feedback after class (E6, Should). The base for K4.
+Voluntary, anonymous feedback after class (E6, Should). The base for K4. The feedback form is postponed until after the MVP; the table stays in the schema for it.
 
 | Column | Type | Null | Key | Default | Description and rules |
 |---|---|---|---|---|---|
@@ -599,9 +599,9 @@ Derived values are calculated when they are read, not stored (3NF). Each formula
 |---|---|---|
 | K2 | `count(checkin) / participants_present` per session | Base: `participants_present`; if it is NULL or lower than the number of check-ins, the number of check-ins (thesis 2.5) |
 | K3 | `count(decision = 'accepted') / count(decisions)` | Counted over **decided** recommendations only (rows in `recommendation_decision`); warnings are included, as in the thesis (every suggestion is accepted or declined). Undecided recommendations are left out. Target ≥ 60 %; absolute numbers if fewer than 10. |
-| K4 | `count(feedback) / participants_present` per session | Same base as K2. Target ≥ 15 % |
+| K4 | `count(feedback) / participants_present` per session | Same base as K2. Target ≥ 15 %. Not measured in the pilot: feedback (E6) is postponed until after the MVP |
 
-Implemented by the views `v_session_kpi` (per closed session) and `v_coach_kpi` (over all closed sessions of a coach, from the sums, so a small class does not weigh as much as a large one), migration 0005. Targets from the thesis (Table 2.2): K2 ≥ 50 %, K3 ≥ 60 % (absolute numbers when there are fewer than 10 decisions), K4 ≥ 15 %; they are kept in the documentation, not in the data. K1 (time to prepare a plan) is recorded by the author for each new plan and is not stored in the database. Open sessions are not listed: the number present is entered when the check-in is closed.
+Implemented by the views `v_session_kpi` (per closed session) and `v_coach_kpi` (over all closed sessions of a coach, from the sums, so a small class does not weigh as much as a large one), migration 0005. Targets from the thesis (Table 2.2): K2 ≥ 50 %, K3 ≥ 60 % (absolute numbers when there are fewer than 10 decisions), K4 ≥ 15 %; they are kept in the documentation, not in the data. K4 is implemented in the views but not measured in the pilot, because the feedback form (E6) is postponed until after the MVP. K1 (time to prepare a plan) is recorded by the author for each new plan and is not stored in the database. Open sessions are not listed: the number present is entered when the check-in is closed.
 
 ---
 
