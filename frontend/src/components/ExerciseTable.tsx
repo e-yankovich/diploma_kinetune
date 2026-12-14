@@ -1,8 +1,8 @@
 // Exercise list as a table (cards on small screens) with sortable columns.
 import { Link } from 'react-router-dom';
 import type { ExerciseSort, ExerciseSummary } from '../types/api';
-import { MODE_LABEL, poseLabel } from '../utils/format';
-import { DifficultyBadge } from './Badge';
+import { poseLabel } from '../utils/format';
+import { DifficultyChip, ModeChip } from './Chip';
 
 interface Props {
   exercises: ExerciseSummary[];
@@ -56,10 +56,12 @@ export function ExerciseTable({ exercises, sort, onSort }: Props) {
                   {ex.name}
                 </Link>
               </td>
-              <td data-label="Mode">{MODE_LABEL[ex.mode]}</td>
+              <td data-label="Mode">
+                <ModeChip value={ex.mode} />
+              </td>
               <td data-label="Starting pose">{poseLabel(ex.starting_pose)}</td>
               <td data-label="Difficulty">
-                <DifficultyBadge value={ex.difficulty} />
+                <DifficultyChip value={ex.difficulty} />
               </td>
               <td data-label="Families">{ex.families.join(', ') || '—'}</td>
             </tr>

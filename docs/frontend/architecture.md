@@ -21,7 +21,7 @@ flowchart TB
         Filters[ExerciseFiltersForm]
         Table[ExerciseTable]
         RefList[ExerciseRefList]
-        Badge[Badges]
+        Ui[Button, Chip, Card, PageHeader]
         Skel[Skeleton]
         Msg[StateMessage]
         Toasts[Toasts]
@@ -55,7 +55,7 @@ flowchart TB
 | Folder | Content |
 |---|---|
 | `src/pages/` | Route containers |
-| `src/components/` | Reusable UI: layout, form, table, lists, badges, skeletons, state messages, toasts, error boundary |
+| `src/components/` | Reusable UI: layout, buttons, chips, cards, page header, form, table, lists, skeletons, state messages, toasts, error boundary |
 | `src/hooks/` | `useAsync` and the library data hooks |
 | `src/api/` | HTTP client and the exercise service |
 | `src/state/` | Global state (context, reducer, provider) |
@@ -111,7 +111,14 @@ All API errors are logged to the console by `utils/logger.ts` with status, code 
 - Relative units everywhere (`rem`, `em`, `%`, `clamp()` for the H1), so browser zoom and system font size scale the interface.
 - Touch targets ≥ 44 px (`--touch-target`): buttons, links in lists, form fields, navigation, the toast close button.
 - Contrast ≥ 4.5:1 for all text colours (values in `tokens.css`), visible focus outline, labels on every field, `aria-live` for the result count and toasts, `prefers-reduced-motion` respected.
+- Two colours differ from the design file on purpose: the error text is `#ad3c19` instead of `#c2441c` (4.1:1 → 5.0:1 on the error background), and text fields have a darker outline `--border-control` (3.7:1, WCAG 1.4.11 asks 3:1 for the boundary of a control).
 - The navigation stays in a sticky header on every screen size.
+
+## Visual style
+
+The style "soft aura" comes from the design file. `tokens.css` holds every value, named after the design's colour variables (`bg/canvas` → `--bg-canvas`): a warm light canvas, white cards with a large radius (24 px), pill-shaped buttons, a lime accent `#d4f25a` for the main action and a dark fill for secondary filled buttons. One fixed background layer with soft colour blobs (`body::before`) is drawn with CSS gradients, so no image is downloaded. Chip colours are the same everywhere: mode (Dynamic / Static / Stato-dynamic), difficulty (Easy / Medium / Hard), load level and status.
+
+Shared components: `Button` (`primary`, `dark`, `secondary`; size `large` = 56 px), `Chip` (`ModeChip`, `DifficultyChip`, `LoadChip`, `LevelChip`), `Card`, `PageHeader`. The system font is used for now (no font download); the design's Inter can be added later in `tokens.css`.
 
 ## Tech stack
 

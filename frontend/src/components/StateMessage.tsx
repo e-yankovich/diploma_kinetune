@@ -12,7 +12,7 @@ export function StateMessage({ title, message, onRetry, kind = 'empty' }: Props)
       <h2>{title}</h2>
       {message && <p>{message}</p>}
       {onRetry && (
-        <button type="button" className="button" onClick={onRetry}>
+        <button type="button" className="button button--dark" onClick={onRetry}>
           Try again
         </button>
       )}

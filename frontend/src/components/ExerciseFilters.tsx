@@ -95,7 +95,7 @@ export function ExerciseFiltersForm({ value, families, onApply, onReset }: Props
         </select>
       </div>
       <div className="filters__actions">
-        <button type="submit" className="button">
+        <button type="submit" className="button button--dark">
           Apply
         </button>
         <button type="button" className="button button--secondary" onClick={reset}>

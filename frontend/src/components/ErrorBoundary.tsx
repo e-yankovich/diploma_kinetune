@@ -27,7 +27,11 @@ export class ErrorBoundary extends Component<Props, State> {
         <div className="state state--error" role="alert">
           <h1>Something went wrong</h1>
           <p>The page could not be displayed. Reload the page to try again.</p>
-          <button type="button" className="button" onClick={() => window.location.reload()}>
+          <button
+            type="button"
+            className="button button--dark"
+            onClick={() => window.location.reload()}
+          >
             Reload
           </button>
         </div>

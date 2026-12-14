@@ -1,6 +1,6 @@
 // /exercises/:id — one exercise: joints with load, muscles, compensations, graphs.
 import { Link, useParams } from 'react-router-dom';
-import { DifficultyBadge, LevelBadge, LoadBadge } from '../components/Badge';
+import { DifficultyChip, LevelChip, LoadChip } from '../components/Chip';
 import { ExerciseRefList } from '../components/ExerciseRefList';
 import { SkeletonCard } from '../components/Skeleton';
 import { StateMessage } from '../components/StateMessage';
@@ -54,7 +54,7 @@ export function ExerciseDetailPage() {
         <div>
           <dt>Difficulty</dt>
           <dd>
-            <DifficultyBadge value={data.difficulty} />
+            <DifficultyChip value={data.difficulty} />
           </dd>
         </div>
         <div>
@@ -82,7 +82,7 @@ export function ExerciseDetailPage() {
                   {j.joint}
                   {j.is_primary && <span className="tag">main</span>}
                 </span>
-                <LoadBadge value={j.load_level} />
+                <LoadChip value={j.load_level} />
               </li>
             ))}
           </ul>
@@ -108,7 +108,7 @@ export function ExerciseDetailPage() {
           title="Variations"
           items={data.variations}
           emptyText="No other exercise shares a family with this one."
-          extra={(v) => <LevelBadge value={v.level} />}
+          extra={(v) => <LevelChip value={v.level} />}
         />
         <ExerciseRefList
           title="Regressions (easier)"

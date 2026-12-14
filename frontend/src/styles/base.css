@@ -16,31 +16,77 @@ body {
   font-family: var(--font-family);
   font-size: var(--font-size-base);
   line-height: 1.5;
-  color: var(--color-text);
-  background: var(--color-bg);
+  color: var(--text-primary);
+  background: var(--bg-canvas);
+}
+
+/* Background aura: blurred colour blobs on one fixed layer behind the app.
+   Colours and places never change and the blobs do not move. Drawn with CSS
+   gradients (no image download). Text always sits on cards or on the canvas
+   away from the strongest colours. */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(
+      circle min(380px, 80vw) at 260px 120px,
+      rgb(var(--aura-peach) / 0.95),
+      rgb(var(--aura-peach) / 0)
+    ),
+    radial-gradient(
+      circle min(310px, 60vw) at calc(100% - 250px) 150px,
+      rgb(var(--aura-pink) / 0.95),
+      rgb(var(--aura-pink) / 0)
+    ),
+    radial-gradient(
+      circle min(260px, 50vw) at 47% 380px,
+      rgb(var(--aura-lime) / 0.95),
+      rgb(var(--aura-lime) / 0)
+    ),
+    radial-gradient(
+      circle min(260px, 50vw) at calc(100% - 180px) calc(100% - 20px),
+      rgb(var(--aura-lilac) / 0.95),
+      rgb(var(--aura-lilac) / 0)
+    ),
+    radial-gradient(
+      circle min(280px, 55vw) at 80px calc(100% + 60px),
+      rgb(var(--aura-blue) / 0.95),
+      rgb(var(--aura-blue) / 0)
+    );
 }
 
 h1 {
-  font-size: var(--font-size-h1);
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-semibold);
   line-height: 1.2;
   margin: 0 0 var(--space-4);
 }
 
+@media (min-width: 48em) {
+  h1 {
+    font-size: var(--font-size-title-desktop);
+  }
+}
+
 h2 {
-  font-size: var(--font-size-h2);
+  font-size: var(--font-size-card-title);
+  font-weight: var(--font-weight-semibold);
   margin: 0 0 var(--space-3);
 }
 
 a {
-  color: var(--color-primary);
+  color: var(--text-primary);
+  text-underline-offset: 0.15em;
 }
 
 a:hover {
-  color: var(--color-primary-strong);
+  color: var(--text-secondary);
 }
 
 :focus-visible {
-  outline: 3px solid var(--color-primary);
+  outline: 3px solid var(--fill-dark);
   outline-offset: 2px;
 }
 
@@ -59,5 +105,5 @@ img {
 }
 
 .muted {
-  color: var(--color-muted);
+  color: var(--text-secondary);
 }

@@ -1,36 +1,85 @@
-/* Design tokens: one palette and type scale for all devices.
+/* Design tokens of the "soft aura" style. Names follow the colour variables
+   of the design file (collection "Kinetune / Color": bg/canvas -> --bg-canvas).
    Text colours meet WCAG 2.1 AA on their backgrounds (>= 4.5:1). */
 :root {
-  --color-bg: #f6f7f9;
-  --color-surface: #ffffff;
-  --color-text: #1a1d24; /* 16.0:1 on white */
-  --color-muted: #4b5563; /* 7.6:1 on white */
-  --color-border: #d1d5db;
-  --color-primary: #1f5fa8; /* 6.3:1 on white */
-  --color-primary-strong: #174a84;
-  --color-on-primary: #ffffff;
-  --color-error: #b42318; /* 6.5:1 on white */
-  --color-error-bg: #fdecea;
-  --color-info-bg: #e8f1fb;
-  --color-low: #1d6b3a;
-  --color-low-bg: #e3f4e8;
-  --color-medium: #7a4b00;
-  --color-medium-bg: #fff1d6;
-  --color-high: #9b1c1c;
-  --color-high-bg: #fde4e4;
+  /* surfaces */
+  --bg-canvas: #f1f0eb;
+  --bg-surface: #ffffff;
+  --bg-muted: #e3e1da;
+  --bg-glass: rgb(255 255 255 / 0.88);
 
+  /* text */
+  --text-primary: #1c1c1a; /* 17.1:1 on white, 13.0:1 on bg-muted */
+  --text-secondary: #5e5d58; /* 6.6:1 on white, 5.8:1 on canvas */
+  --text-on-dark: #ffffff;
+  --text-disabled: #7a7871; /* disabled controls only (no contrast requirement) */
+
+  /* lines, accents, fills */
+  --border-default: #d9d7cf; /* dividers and decorative outlines */
+  /* outline of text fields and selects: the design's #d9d7cf gives 1.4:1,
+     WCAG 1.4.11 asks 3:1 for the boundary of a control */
+  --border-control: #87857d; /* 3.7:1 on white, 3.2:1 on canvas */
+  --accent-lime: #d4f25a; /* main action, active tab; dark text on it 13.5:1 */
+  --fill-dark: #1c1c1a; /* secondary filled buttons, active filters */
+
+  /* error: the design uses #c2441c, which gives only 4.1:1 on its background;
+     a slightly darker shade keeps the same look and reaches 5.0:1 */
+  --error-text: #ad3c19;
+  --error-bg: #fbe3da;
+
+  /* chips: mode, difficulty, status, load (dark text on all of them) */
+  --chip-dynamic: #e3f0d6;
+  --chip-static: #e6e4ff;
+  --chip-stato-dynamic: #ffe6da;
+  --chip-easy: #efede6;
+  --chip-medium: #f3e7c8;
+  --chip-hard: #f7d8d0;
+  --chip-neutral: #e3e1da; /* Scheduled, Closed, Completed, Draft */
+  --chip-ready: #e3f0d6;
+  --chip-locked: #e6e4ff;
+
+  /* recommendation tags */
+  --tag-replacement: #ffe0d3;
+  --tag-alternative: #e6e4ff;
+  --tag-keep-in-mind: #f1f6be;
+
+  /* background aura colours (one fixed set for the whole app) */
+  --aura-peach: 255 179 138;
+  --aura-pink: 244 163 196;
+  --aura-lime: 212 242 90;
+  --aura-lilac: 185 167 245;
+  --aura-blue: 157 195 255;
+
+  /* type: system font for now (no font download); sizes from the design */
   --font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --font-size-base: 1rem;
-  --font-size-small: 0.875rem;
-  --font-size-h1: clamp(1.5rem, 1.2rem + 1.5vw, 2rem);
-  --font-size-h2: 1.125rem;
+  --font-size-base: 0.9375rem; /* 15 px body */
+  --font-size-small: 0.8125rem; /* 13 px hints */
+  --font-size-tiny: 0.75rem; /* 12 px chips, table headers */
+  --font-size-card-title: 1.0625rem; /* 17 px */
+  --font-size-title: 1.75rem; /* 28 px page title on mobile */
+  --font-size-title-desktop: 2.125rem; /* 34 px page title on desktop */
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
 
+  /* spacing */
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
   --space-4: 1rem;
+  --space-5: 1.25rem;
   --space-6: 1.5rem;
-  --radius: 0.5rem;
+  --space-8: 2rem;
+
+  /* radii */
+  --radius-card: 1.5rem; /* 24 px cards, tables */
+  --radius-input: 0.875rem; /* 14 px inputs, small rows */
+  --radius-chip: 0.625rem; /* 10 px chips */
+  --radius-pill: 999px; /* buttons, tabs, nav items */
+
+  --shadow-floating: 0 0.25rem 1rem rgb(0 0 0 / 0.08);
+
   --touch-target: 2.75rem; /* 44 px */
-  --content-width: 72rem;
+  --content-width: 70rem; /* 1120 px */
+  --content-width-narrow: 40rem; /* 640 px, Settings */
+  --tab-bar-height: 4.25rem; /* 68 px mobile bottom tab bar */
 }
