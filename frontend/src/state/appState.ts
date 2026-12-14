@@ -23,8 +23,22 @@ export const DEFAULT_FILTERS: ExerciseFilters = {
   mode: '',
   difficulty: '',
   familyId: '',
+  bodyAreaId: '',
+  startingPose: '',
   sort: 'name',
 };
+
+/** True when any filter or the search is set (the sort is not a filter). */
+export function hasActiveFilters(filters: ExerciseFilters): boolean {
+  return Boolean(
+    filters.q ||
+      filters.mode ||
+      filters.difficulty ||
+      filters.familyId ||
+      filters.bodyAreaId ||
+      filters.startingPose,
+  );
+}
 
 export const INITIAL_STATE: AppState = { filters: DEFAULT_FILTERS, toasts: [] };
 

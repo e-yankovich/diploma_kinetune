@@ -1,4 +1,6 @@
-// Exercise list as a table (cards on small screens) with sortable columns.
+// Exercise list as a table with sortable columns. On small screens each row is
+// laid out as a card (name, chips, families): one markup, no horizontal scroll.
+// The whole row opens the exercise card (the name link covers the row).
 import { Link } from 'react-router-dom';
 import type { ExerciseSort, ExerciseSummary } from '../types/api';
 import { poseLabel } from '../utils/format';
@@ -25,7 +27,7 @@ function SortButton({
       onClick={() => onSort(column)}
     >
       {label}
-      {active && <span aria-hidden="true"> ▲</span>}
+      {active && <span aria-hidden="true"> ↑</span>}
     </button>
   );
 }
@@ -33,7 +35,7 @@ function SortButton({
 export function ExerciseTable({ exercises, sort, onSort }: Props) {
   return (
     <div className="table-wrap">
-      <table className="table">
+      <table className="table exercise-table">
         <caption className="visually-hidden">Exercises, sorted by {sort}</caption>
         <thead>
           <tr>
@@ -46,24 +48,34 @@ export function ExerciseTable({ exercises, sort, onSort }: Props) {
               <SortButton column="difficulty" label="Difficulty" sort={sort} onSort={onSort} />
             </th>
             <th scope="col">Families</th>
+            <th scope="col">
+              <span className="visually-hidden">Open</span>
+            </th>
           </tr>
         </thead>
         <tbody>
           {exercises.map((ex) => (
             <tr key={ex.id}>
-              <td data-label="Name">
-                <Link to={`/exercises/${ex.id}`} className="table__link">
+              <td data-label="Name" className="exercise-table__name">
+                <Link to={`/library/exercises/${ex.id}`} className="table__link">
                   {ex.name}
                 </Link>
               </td>
-              <td data-label="Mode">
+              <td data-label="Mode" className="exercise-table__mode">
                 <ModeChip value={ex.mode} />
               </td>
-              <td data-label="Starting pose">{poseLabel(ex.starting_pose)}</td>
-              <td data-label="Difficulty">
+              <td data-label="Starting pose" className="exercise-table__pose">
+                {poseLabel(ex.starting_pose)}
+              </td>
+              <td data-label="Difficulty" className="exercise-table__difficulty">
                 <DifficultyChip value={ex.difficulty} />
               </td>
-              <td data-label="Families">{ex.families.join(', ') || '—'}</td>
+              <td data-label="Families" className="exercise-table__families">
+                {ex.families.join(', ') || '—'}
+              </td>
+              <td className="exercise-table__chevron" aria-hidden="true">
+                ›
+              </td>
             </tr>
           ))}
         </tbody>

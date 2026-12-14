@@ -1,5 +1,5 @@
 // API data taken from the real library (docs/api/reference/exercises.md).
-import type { ExerciseDetail, ExerciseSummary, Family, Page } from '../types/api';
+import type { BodyArea, ExerciseDetail, ExerciseSummary, Family, Page } from '../types/api';
 
 export const exercises: ExerciseSummary[] = [
   {
@@ -43,6 +43,11 @@ export const families: Family[] = [
     ],
   },
   { id: 2, name: 'hip mobility', exercise_count: 1, first_exercises: ['Deep Lunge'] },
+];
+
+export const bodyAreas: BodyArea[] = [
+  { id: 7, code: 'abdomen', name: 'Abdomen', joint_count: 0 },
+  { id: 9, code: 'knee', name: 'Knee', joint_count: 1 },
 ];
 
 export const detail: ExerciseDetail = {

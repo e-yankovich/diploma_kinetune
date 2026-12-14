@@ -1,58 +1,95 @@
 // End-to-end: the exercise library through the browser, with the real
 // backend and the imported library in PostgreSQL (no stubs).
-import { expect, test } from '@playwright/test';
+import { expect, test } from "@playwright/test";
 
-test.describe('Exercise library', () => {
-  test('the coach searches for an exercise and opens its card', async ({ page }) => {
+test.describe("Exercise library", () => {
+  test("the coach searches for an exercise and opens its card", async ({
+    page,
+  }) => {
     // the start page is Sessions; the library is one of the main sections
-    await page.goto('/');
+    await page.goto("/");
     await expect(page).toHaveURL(/\/sessions$/);
     await page
-      .getByRole('navigation', { name: 'Main navigation' })
-      .getByRole('link', { name: 'Library' })
+      .getByRole("navigation", { name: "Main navigation" })
+      .getByRole("link", { name: "Library" })
       .click();
-    await expect(page).toHaveURL(/\/exercises$/);
-    await expect(page.getByRole('heading', { level: 1, name: 'Library' })).toBeVisible();
+    await expect(page).toHaveURL(/\/library\/exercises$/);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Library" }),
+    ).toBeVisible();
 
-    // the whole active library is listed
-    const rows = page.locator('tbody tr');
-    await expect(rows.first()).toBeVisible();
-    expect(await rows.count()).toBeGreaterThan(50);
+    // 20 exercises at a time; "Show more" loads the next 20
+    const rows = page.locator("tbody tr");
+    await expect(rows).toHaveCount(20);
+    await page.getByRole("button", { name: /^Show more · \d+ left$/ }).click();
+    await expect(rows).toHaveCount(40);
 
-    // search by name
-    await page.getByLabel('Search by name').fill('Ankle Circles');
-    await page.getByRole('button', { name: 'Apply' }).click();
+    // the search applies by itself after a short pause (no Apply button)
+    await page.getByLabel("Search by name").fill("Ankle Circles");
     await expect(rows).toHaveCount(2);
 
     // the card with joints and the variation graph
-    await page.getByRole('link', { name: 'Ankle Circles – Seated' }).click();
-    await expect(page).toHaveURL(/\/exercises\/\d+$/);
+    await page.getByRole("link", { name: "Ankle Circles – Seated" }).click();
+    await expect(page).toHaveURL(/\/library\/exercises\/\d+$/);
     await expect(
-      page.getByRole('heading', { level: 1, name: 'Ankle Circles – Seated' }),
+      page.getByRole("heading", { level: 1, name: "Ankle Circles – Seated" }),
     ).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Joints' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: /^Variations/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Joints" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: /^Variations/ }),
+    ).toBeVisible();
   });
 
-  test('the coach filters by difficulty and opens a family', async ({ page }) => {
-    await page.goto('/exercises');
+  test("US1.2 AC1: the coach finds static exercises for the knee", async ({
+    page,
+  }) => {
+    await page.goto("/library/exercises");
+    await expect(page.locator("tbody tr")).toHaveCount(20);
 
-    // only hard exercises after the filter
-    await page.getByLabel('Difficulty').selectOption('3');
-    await page.getByRole('button', { name: 'Apply' }).click();
+    await page.getByLabel("Body part").selectOption({ label: "Knee" });
+    await page.getByLabel("Mode").selectOption("static");
+
+    // only static exercises are left, fewer than the whole library
+    const modes = page.locator('tbody td[data-label="Mode"]');
+    await expect
+      .poll(async () => [...new Set(await modes.allTextContents())])
+      .toEqual(["Static"]);
+    await expect(page.getByText(/^\d+ exercises?$/)).not.toHaveText(
+      /^9\d exercises$/,
+    );
+
+    // "Reset filters" brings the whole library back
+    await page.getByRole("button", { name: "Reset filters" }).click();
+    await expect(page.getByLabel("Mode")).toHaveValue("");
+    await expect(
+      page.getByRole("button", { name: /^Show more/ }),
+    ).toBeVisible();
+  });
+
+  test("the coach filters by difficulty and opens a family", async ({
+    page,
+  }) => {
+    // the old address still works
+    await page.goto("/exercises");
+    await expect(page).toHaveURL(/\/library\/exercises$/);
+
+    // only hard exercises after the filter, applied at once
+    await page.getByLabel("Difficulty").selectOption("3");
     const difficulties = page.locator('tbody td[data-label="Difficulty"]');
     await expect
       .poll(async () => [...new Set(await difficulties.allTextContents())])
-      .toEqual(['Hard']);
+      .toEqual(["Hard"]);
 
     // families tab of the library, then the exercises of one family
     await page
-      .getByRole('navigation', { name: 'Library' })
-      .getByRole('link', { name: 'Families' })
+      .getByRole("navigation", { name: "Library" })
+      .getByRole("link", { name: "Families" })
       .click();
-    await expect(page).toHaveURL(/\/families$/);
-    await page.getByRole('button', { name: /^ankle mobility/ }).click();
-    await expect(page).toHaveURL(/\/exercises$/);
-    await expect(page.getByRole('link', { name: 'Ankle Circles – Seated' })).toBeVisible();
+    await expect(page).toHaveURL(/\/library\/families$/);
+    await page.getByRole("button", { name: /^ankle mobility/ }).click();
+    await expect(page).toHaveURL(/\/library\/exercises$/);
+    await expect(
+      page.getByRole("link", { name: "Ankle Circles – Seated" }),
+    ).toBeVisible();
   });
 });

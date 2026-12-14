@@ -3,8 +3,8 @@ import { NavLink } from 'react-router-dom';
 import { PageHeader } from './PageHeader';
 
 const TABS = [
-  { to: '/exercises', label: 'Exercises' },
-  { to: '/families', label: 'Families' },
+  { to: '/library/exercises', label: 'Exercises' },
+  { to: '/library/families', label: 'Families' },
 ];
 
 export function LibraryHeader() {

@@ -1,11 +1,30 @@
 // Data hooks of the exercise library pages.
-import { getExercise, listExercises, listFamilies } from '../api/exercises';
-import type { ExerciseDetail, ExerciseFilters, ExerciseSummary, Family, Page } from '../types/api';
+import { useCallback } from 'react';
+import {
+  getExercise,
+  listBodyAreas,
+  listExercises,
+  listFamilies,
+  PAGE_SIZE,
+} from '../api/exercises';
+import type {
+  BodyArea,
+  ExerciseDetail,
+  ExerciseFilters,
+  ExerciseSummary,
+  Family,
+} from '../types/api';
 import { useAsync, type AsyncState } from './useAsync';
+import { usePagedList, type PagedList } from './usePagedList';
 
-// The whole library on one page for now; "Show more" comes with the library rework.
-export function useExercises(filters: ExerciseFilters): AsyncState<Page<ExerciseSummary>> {
-  return useAsync(() => listExercises(filters), [JSON.stringify(filters)]);
+/** The exercise list, 20 at a time; the first page again whenever the filters change. */
+export function useExercises(filters: ExerciseFilters): PagedList<ExerciseSummary> {
+  // the filters object changes only through setFilters (global state)
+  const load = useCallback(
+    (offset: number) => listExercises(filters, { limit: PAGE_SIZE, offset }),
+    [filters],
+  );
+  return usePagedList(load, JSON.stringify(filters));
 }
 
 export function useExercise(id: number): AsyncState<ExerciseDetail> {
@@ -14,4 +33,8 @@ export function useExercise(id: number): AsyncState<ExerciseDetail> {
 
 export function useFamilies(): AsyncState<Family[]> {
   return useAsync(listFamilies, []);
+}
+
+export function useBodyAreas(): AsyncState<BodyArea[]> {
+  return useAsync(listBodyAreas, []);
 }

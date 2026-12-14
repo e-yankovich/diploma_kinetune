@@ -1,6 +1,7 @@
 // Routes of the SPA. Main sections use the shell with the tab bar on mobile;
 // inner screens (exercise card, Settings, About, 404) use the shell with a Back button.
-import { Navigate, Route, Routes } from 'react-router-dom';
+// The library tabs are routes under /library; the old addresses redirect.
+import { Navigate, Route, Routes, useParams } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { AboutPage } from './pages/AboutPage';
 import { ExerciseDetailPage } from './pages/ExerciseDetailPage';
@@ -11,6 +12,12 @@ import { PlansPage } from './pages/PlansPage';
 import { SessionsPage } from './pages/SessionsPage';
 import { SettingsPage } from './pages/SettingsPage';
 
+/** /exercises/:id (old address) -> /library/exercises/:id */
+function OldExerciseRedirect() {
+  const { id } = useParams();
+  return <Navigate to={`/library/exercises/${id ?? ''}`} replace />;
+}
+
 export function App() {
   return (
     <Routes>
@@ -18,11 +25,15 @@ export function App() {
         <Route index element={<Navigate to="/sessions" replace />} />
         <Route path="/sessions" element={<SessionsPage />} />
         <Route path="/plans" element={<PlansPage />} />
-        <Route path="/exercises" element={<ExerciseListPage />} />
-        <Route path="/families" element={<FamiliesPage />} />
+        <Route path="/library" element={<Navigate to="/library/exercises" replace />} />
+        <Route path="/library/exercises" element={<ExerciseListPage />} />
+        <Route path="/library/families" element={<FamiliesPage />} />
+        <Route path="/exercises" element={<Navigate to="/library/exercises" replace />} />
+        <Route path="/families" element={<Navigate to="/library/families" replace />} />
+        <Route path="/exercises/:id" element={<OldExerciseRedirect />} />
       </Route>
       <Route element={<Layout inner />}>
-        <Route path="/exercises/:id" element={<ExerciseDetailPage />} />
+        <Route path="/library/exercises/:id" element={<ExerciseDetailPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/about" element={<AboutPage />} />
         <Route path="*" element={<NotFoundPage />} />

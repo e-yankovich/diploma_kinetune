@@ -16,7 +16,7 @@ describe('ExerciseTable', () => {
     expect(rows).toHaveLength(2);
     expect(within(rows[1]).getByRole('link', { name: 'Ankle Circles – Standing' })).toHaveAttribute(
       'href',
-      '/exercises/1',
+      '/library/exercises/1',
     );
     expect(within(rows[1]).getByText('Balance')).toBeInTheDocument();
     expect(within(rows[1]).getByText('Easy')).toBeInTheDocument();

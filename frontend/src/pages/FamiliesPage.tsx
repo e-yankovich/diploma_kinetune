@@ -1,4 +1,4 @@
-// /families — the movement families; a click opens the filtered library.
+// /library/families — the movement families; a click opens the filtered library.
 import { useNavigate } from 'react-router-dom';
 import { SkeletonRows } from '../components/Skeleton';
 import { StateMessage } from '../components/StateMessage';
@@ -13,7 +13,7 @@ export function FamiliesPage() {
 
   function openFamily(familyId: number) {
     setFilters({ ...DEFAULT_FILTERS, familyId });
-    navigate('/exercises');
+    navigate('/library/exercises');
   }
 
   return (

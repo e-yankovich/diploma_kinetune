@@ -27,7 +27,7 @@ export function ExerciseRefList<T extends ExerciseRef>({
         <ul className="ref-list">
           {items.map((item) => (
             <li key={item.id} className="ref-list__item">
-              <Link to={`/exercises/${item.id}`}>{item.name}</Link>
+              <Link to={`/library/exercises/${item.id}`}>{item.name}</Link>
               {extra?.(item)}
             </li>
           ))}

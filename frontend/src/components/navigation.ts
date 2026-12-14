@@ -14,7 +14,7 @@ export interface Section {
 export const MAIN_SECTIONS: Section[] = [
   { to: '/sessions', label: 'Sessions', icon: sessionsIcon, paths: ['/sessions'] },
   { to: '/plans', label: 'Plans', icon: plansIcon, paths: ['/plans'] },
-  { to: '/exercises', label: 'Library', icon: libraryIcon, paths: ['/exercises', '/families'] },
+  { to: '/library/exercises', label: 'Library', icon: libraryIcon, paths: ['/library'] },
 ];
 
 export function isInSection(pathname: string, section: Section): boolean {
@@ -23,7 +23,7 @@ export function isInSection(pathname: string, section: Section): boolean {
 
 /** Where Back goes when the screen was opened directly (no history in the app). */
 export function parentPath(pathname: string): string {
-  if (pathname.startsWith('/exercises/')) return '/exercises';
+  if (pathname.startsWith('/library/exercises/')) return '/library/exercises';
   if (pathname === '/about') return '/settings';
   return '/sessions';
 }

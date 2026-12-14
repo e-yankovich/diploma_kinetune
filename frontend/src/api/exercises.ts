@@ -9,18 +9,20 @@ import type {
 } from '../types/api';
 import { apiGet } from './client';
 
-/** Largest page the API returns (limit, max 100). */
-export const MAX_PAGE_SIZE = 100;
+/** Items per page: the API default; the UI loads the next page with "Show more". */
+export const PAGE_SIZE = 20;
 
 export function listExercises(
   filters: ExerciseFilters,
-  page: { limit: number; offset: number } = { limit: MAX_PAGE_SIZE, offset: 0 },
+  page: { limit: number; offset: number } = { limit: PAGE_SIZE, offset: 0 },
 ): Promise<Page<ExerciseSummary>> {
   return apiGet<Page<ExerciseSummary>>('/exercises', {
     q: filters.q.trim(),
     mode: filters.mode,
     difficulty: filters.difficulty,
     family_id: filters.familyId,
+    body_area_id: filters.bodyAreaId,
+    starting_pose: filters.startingPose,
     sort: filters.sort,
     limit: page.limit,
     offset: page.offset,

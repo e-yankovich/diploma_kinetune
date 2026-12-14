@@ -97,6 +97,8 @@ export interface ExerciseFilters {
   mode: ExerciseMode | '';
   difficulty: number | '';
   familyId: number | '';
+  bodyAreaId: number | '';
+  startingPose: StartingPose | '';
   sort: ExerciseSort;
 }
 

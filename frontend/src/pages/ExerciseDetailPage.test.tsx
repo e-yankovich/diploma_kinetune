@@ -7,7 +7,7 @@ import { ExerciseDetailPage } from './ExerciseDetailPage';
 describe('ExerciseDetailPage', () => {
   it('shows the joints, the variations with their level and the regressions', async () => {
     mockFetch([[/\/exercises\/1$/, () => jsonResponse(detail)]]);
-    renderAt('/exercises/1', '/exercises/:id', <ExerciseDetailPage />);
+    renderAt('/library/exercises/1', '/library/exercises/:id', <ExerciseDetailPage />);
 
     expect(
       await screen.findByRole('heading', { name: 'Ankle Circles – Standing' }),
@@ -28,7 +28,7 @@ describe('ExerciseDetailPage', () => {
         () => jsonResponse({ error: { code: 'not_found', message: 'x' } }, 404),
       ],
     ]);
-    renderAt('/exercises/9999', '/exercises/:id', <ExerciseDetailPage />);
+    renderAt('/library/exercises/9999', '/library/exercises/:id', <ExerciseDetailPage />);
     expect(await screen.findByText('Exercise not found')).toBeInTheDocument();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
@@ -36,7 +36,7 @@ describe('ExerciseDetailPage', () => {
   it('does not call the API for an invalid id', async () => {
     const fetchMock = mockFetch([]);
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    renderAt('/exercises/abc', '/exercises/:id', <ExerciseDetailPage />);
+    renderAt('/library/exercises/abc', '/library/exercises/:id', <ExerciseDetailPage />);
     expect(await screen.findByText('Exercise not found')).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalledWith('/api/v1/exercises/abc', expect.anything());
   });

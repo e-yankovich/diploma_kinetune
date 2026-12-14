@@ -69,32 +69,168 @@
   cursor: not-allowed;
 }
 
-.filters {
-  display: grid;
-  grid-template-columns: 1fr;
+/* Filter bar of the exercise list (Figma "Library / Exercises"): search box and
+   filter pills in one row on desktop; on mobile the pills scroll sideways inside
+   their own row (the page itself never scrolls sideways). */
+.filter-bar {
+  display: flex;
+  flex-direction: column;
   gap: var(--space-3);
-  padding: var(--space-4);
-  margin-bottom: var(--space-4);
-  background: var(--bg-surface);
-  border-radius: var(--radius-card);
+  margin-bottom: var(--space-3);
 }
 
-@media (min-width: 40em) {
-  .filters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+@media (min-width: 48em) {
+  .filter-bar {
+    flex-direction: row;
+    align-items: flex-start;
   }
 }
 
-@media (min-width: 64em) {
-  .filters {
-    grid-template-columns: 2fr repeat(3, minmax(0, 1fr)) auto;
-    align-items: end;
-  }
+.search-field {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
 }
 
-.filters__actions {
+.search-field input {
+  min-height: var(--touch-target);
+  padding: 0 var(--space-3) 0 2.5rem;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-input);
+  font: inherit;
+  color: var(--text-primary);
+  /* magnifier icon */
+  background: var(--bg-surface)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' fill='none' stroke='%235e5d58' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='8' cy='8' r='6'/%3E%3Cpath d='m16 16-3.5-3.5'/%3E%3C/svg%3E")
+    no-repeat 0.875rem center;
+}
+
+.search-field input::placeholder {
+  color: var(--text-secondary);
+}
+
+.search-field input[aria-invalid='true'] {
+  border-color: var(--status-error);
+}
+
+.filter-pills {
   display: flex;
   gap: var(--space-2);
+  /* room for the focus outline inside the scrolling row */
+  padding: 2px;
+  margin: -2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+@media (min-width: 48em) {
+  .filter-pills {
+    flex: 0 0 auto;
+    overflow: visible;
+  }
+}
+
+.pill-select {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  min-height: var(--touch-target);
+  padding: 0 2.125rem 0 var(--space-4);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-pill);
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+  color: var(--text-primary);
+  /* chevron */
+  background: var(--bg-surface)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%231c1c1a' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 4.5 3 3 3-3'/%3E%3C/svg%3E")
+    no-repeat right 0.875rem center;
+}
+
+/* a long family name does not stretch the pill too far */
+.pill-select__text {
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* the real control: invisible, covers the whole pill */
+.pill-select select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.pill-select:hover {
+  border-color: var(--text-primary);
+}
+
+.pill-select:focus-within {
+  outline: 2px solid var(--fill-dark);
+  outline-offset: 2px;
+}
+
+/* a chosen filter: dark pill with a light chevron */
+.pill-select--active {
+  border-color: var(--fill-dark);
+  color: var(--text-on-dark);
+  background-color: var(--fill-dark);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23ffffff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 4.5 3 3 3-3'/%3E%3C/svg%3E");
+}
+
+/* count of the list and "Reset filters" */
+.list-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--touch-target);
+  margin-bottom: var(--space-2);
+}
+
+.list-meta p {
+  margin: 0;
+}
+
+.link-button {
+  min-height: var(--touch-target);
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-secondary);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.link-button:hover {
+  color: var(--text-primary);
+}
+
+/* "Show more · N left": full width on mobile, centred on desktop */
+.show-more {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--space-4);
+}
+
+.show-more .button {
+  width: 100%;
+}
+
+@media (min-width: 48em) {
+  .show-more .button {
+    width: auto;
+    min-width: 13rem;
+  }
 }
 
 .field {
@@ -128,7 +264,8 @@
   font-size: var(--font-size-small);
 }
 
-/* table: rows become cards on small screens (no horizontal scroll at 360 px) */
+/* Tables: white card; on small screens the rows of the exercise table become
+   cards (see .exercise-table), so there is no horizontal scroll at 360 px. */
 .table-wrap {
   padding: var(--space-2);
   background: var(--bg-surface);
@@ -142,47 +279,32 @@
 
 .table th,
 .table td {
-  padding: var(--space-3);
+  padding: var(--space-3) var(--space-4);
   text-align: left;
   border-bottom: 1px solid var(--border-default);
-  vertical-align: top;
+  vertical-align: middle;
+}
+
+.table th {
+  padding-top: var(--space-2);
+  padding-bottom: var(--space-2);
+  font-size: var(--font-size-tiny);
+  font-weight: var(--font-weight-medium);
+  color: var(--text-secondary);
+}
+
+.table tbody tr:last-child td {
+  border-bottom: 0;
 }
 
 .table__link {
-  display: inline-block;
-  min-height: var(--touch-target);
-  padding: var(--space-2) 0;
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+  text-decoration: none;
 }
 
-@media (max-width: 39.99em) {
-  .table thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-  }
-
-  .table tr {
-    display: block;
-    padding: var(--space-2) var(--space-3);
-    border-bottom: 1px solid var(--border-default);
-  }
-
-  .table td {
-    display: flex;
-    justify-content: space-between;
-    gap: var(--space-3);
-    padding: var(--space-1) 0;
-    border: 0;
-  }
-
-  .table td::before {
-    content: attr(data-label);
-    font-weight: 600;
-    color: var(--text-secondary);
-  }
+.table__link:hover {
+  text-decoration: underline;
 }
 
 .sort {
@@ -191,13 +313,109 @@
   border: 0;
   background: none;
   font: inherit;
-  font-weight: 700;
-  color: var(--text-primary);
+  font-weight: var(--font-weight-medium);
+  color: var(--text-secondary);
   cursor: pointer;
 }
 
 .sort--active {
-  text-decoration: underline;
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+}
+
+/* the whole row opens the exercise: the name link covers the row */
+.exercise-table tbody tr {
+  position: relative;
+}
+
+.exercise-table .table__link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.exercise-table tbody tr:hover {
+  background: var(--bg-canvas);
+}
+
+.exercise-table__pose,
+.exercise-table__families {
+  color: var(--text-secondary);
+}
+
+.exercise-table__chevron {
+  width: 1.5rem;
+  font-size: 1.25rem;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 47.99em) {
+  .exercise-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .table-wrap:has(.exercise-table) {
+    padding: 0;
+    background: none;
+  }
+
+  .exercise-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  /* card: name / mode + difficulty + pose / families */
+  .exercise-table tbody tr {
+    display: grid;
+    grid-template-columns: auto auto 1fr;
+    grid-template-areas:
+      'name name name'
+      'mode difficulty pose'
+      'families families families';
+    align-items: center;
+    column-gap: var(--space-2);
+    row-gap: var(--space-2);
+    padding: var(--space-4);
+    background: var(--bg-surface);
+    border-radius: var(--radius-card);
+  }
+
+  .exercise-table td {
+    padding: 0;
+    border: 0;
+  }
+
+  .exercise-table__name {
+    grid-area: name;
+    font-size: var(--font-size-card-title);
+  }
+
+  .exercise-table__mode {
+    grid-area: mode;
+  }
+
+  .exercise-table__difficulty {
+    grid-area: difficulty;
+  }
+
+  .exercise-table__pose {
+    grid-area: pose;
+    font-size: var(--font-size-small);
+  }
+
+  .exercise-table__families {
+    grid-area: families;
+    font-size: var(--font-size-small);
+  }
+
+  .exercise-table__chevron {
+    display: none;
+  }
 }
 
 /* Chips: small coloured labels (mode, difficulty, load, status).

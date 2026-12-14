@@ -6,7 +6,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import { App } from './App';
 import { AppStateProvider } from './state/AppStateProvider';
-import { exercises, families, pageOf } from './test/fixtures';
+import { bodyAreas, exercises, families, pageOf } from './test/fixtures';
 import { jsonResponse, mockFetch } from './test/utils';
 
 function renderApp(path: string) {
@@ -48,9 +48,25 @@ describe('App routes', () => {
     );
   });
 
+  it('redirects the old library addresses', async () => {
+    mockFetch([
+      [/\/families/, () => jsonResponse(families)],
+      [/\/body-areas/, () => jsonResponse(bodyAreas)],
+      [/\/exercises/, () => jsonResponse(pageOf(exercises))],
+    ]);
+    renderApp('/exercises');
+    expect(await screen.findByText('2 exercises')).toBeInTheDocument();
+    const tabs = screen.getByRole('navigation', { name: 'Library' });
+    expect(within(tabs).getByRole('link', { name: 'Exercises' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+  });
+
   it('opens the families tab of the library', async () => {
     mockFetch([
       [/\/families/, () => jsonResponse(families)],
+      [/\/body-areas/, () => jsonResponse(bodyAreas)],
       [/\/exercises/, () => jsonResponse(pageOf(exercises))],
     ]);
     renderApp('/sessions');

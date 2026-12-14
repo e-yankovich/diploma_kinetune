@@ -39,7 +39,7 @@ describe('Layout', () => {
   });
 
   it('marks Library as active on the families page and the exercise card', () => {
-    renderShell('/exercises/7', true);
+    renderShell('/library/exercises/7', true);
     const [topNav] = screen.getAllByRole('navigation', { name: 'Main navigation' });
     expect(within(topNav).getByRole('link', { name: 'Library' })).toHaveAttribute(
       'aria-current',
@@ -56,11 +56,14 @@ describe('Layout', () => {
   it('Back goes to the previous page of the app', async () => {
     render(
       <AppStateProvider>
-        <MemoryRouter initialEntries={['/exercises', '/exercises/7']} initialIndex={1}>
+        <MemoryRouter
+          initialEntries={['/library/exercises', '/library/exercises/7']}
+          initialIndex={1}
+        >
           <Routes>
-            <Route path="/exercises" element={<p>list page</p>} />
+            <Route path="/library/exercises" element={<p>list page</p>} />
             <Route element={<Layout inner />}>
-              <Route path="/exercises/:id" element={<p>card page</p>} />
+              <Route path="/library/exercises/:id" element={<p>card page</p>} />
             </Route>
           </Routes>
         </MemoryRouter>
@@ -90,7 +93,7 @@ describe('Layout', () => {
 
 describe('parentPath', () => {
   it('knows the parent of each inner screen', () => {
-    expect(parentPath('/exercises/12')).toBe('/exercises');
+    expect(parentPath('/library/exercises/12')).toBe('/library/exercises');
     expect(parentPath('/about')).toBe('/settings');
     expect(parentPath('/settings')).toBe('/sessions');
   });

@@ -1,4 +1,4 @@
-// /exercises/:id — one exercise: joints with load, muscles, compensations, graphs.
+// /library/exercises/:id — one exercise: joints with load, muscles, compensations, graphs.
 import { Link, useParams } from 'react-router-dom';
 import { DifficultyChip, LevelChip, LoadChip } from '../components/Chip';
 import { ExerciseRefList } from '../components/ExerciseRefList';
@@ -34,7 +34,7 @@ export function ExerciseDetailPage() {
   return (
     <article className="detail">
       <p>
-        <Link to="/exercises" className="back-link">
+        <Link to="/library/exercises" className="back-link">
           ← Back to the library
         </Link>
       </p>
