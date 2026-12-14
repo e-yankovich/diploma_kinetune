@@ -1,5 +1,6 @@
-// Routing: the layout with navigation is on every route; unknown URLs show the 404 page.
-import { render, screen } from '@testing-library/react';
+// Routing: the shell with navigation is on every route; "/" opens Sessions;
+// unknown URLs show the 404 page.
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
@@ -19,22 +20,47 @@ function renderApp(path: string) {
 }
 
 describe('App routes', () => {
-  it('shows the about page with the main navigation', () => {
-    renderApp('/about');
+  it('opens Sessions from the start address', () => {
+    renderApp('/');
+    expect(screen.getByRole('heading', { name: 'Sessions', level: 1 })).toBeInTheDocument();
+    expect(screen.getByText('This part comes in the next version.')).toBeInTheDocument();
+  });
+
+  it('shows the Plans placeholder', () => {
+    renderApp('/plans');
+    expect(screen.getByRole('heading', { name: 'Plans', level: 1 })).toBeInTheDocument();
+  });
+
+  it('opens Settings with the gear and About from Settings', async () => {
+    renderApp('/sessions');
+    await userEvent.click(screen.getByRole('link', { name: 'Settings' }));
+    expect(screen.getByRole('heading', { name: 'Settings', level: 1 })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('link', { name: /About Kinetune/ }));
     expect(screen.getByRole('heading', { name: 'About Kinetune' })).toBeInTheDocument();
-    expect(screen.getByRole('navigation', { name: 'Main navigation' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'About' })).toHaveClass('nav__link--active');
   });
 
   it('shows the 404 page for an unknown URL', () => {
     renderApp('/no-such-page');
     expect(screen.getByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Go to the start page' })).toHaveAttribute(
+      'href',
+      '/sessions',
+    );
   });
 
-  it('navigates between pages with the main navigation', async () => {
+  it('opens the families tab of the library', async () => {
     mockFetch([[/\/families/, () => jsonResponse(families)]]);
-    renderApp('/about');
-    await userEvent.click(screen.getByRole('link', { name: 'Families' }));
-    expect(await screen.findByRole('heading', { name: 'Exercise families' })).toBeInTheDocument();
+    renderApp('/sessions');
+    const [topNav] = screen.getAllByRole('navigation', { name: 'Main navigation' });
+    await userEvent.click(within(topNav).getByRole('link', { name: 'Library' }));
+    const tabs = screen.getByRole('navigation', { name: 'Library' });
+    await userEvent.click(within(tabs).getByRole('link', { name: 'Families' }));
+    expect(await screen.findByText(families[0].name)).toBeInTheDocument();
+    // the families page renders its own header: look the tabs up again
+    const newTabs = screen.getByRole('navigation', { name: 'Library' });
+    expect(within(newTabs).getByRole('link', { name: 'Families' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
   });
 });

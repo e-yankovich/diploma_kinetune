@@ -15,16 +15,14 @@
   --text-disabled: #7a7871; /* disabled controls only (no contrast requirement) */
 
   /* lines, accents, fills */
-  --border-default: #d9d7cf; /* dividers and decorative outlines */
-  /* outline of text fields and selects: the design's #d9d7cf gives 1.4:1,
-     WCAG 1.4.11 asks 3:1 for the boundary of a control */
+  --border-default: #d9d7cf; /* dividers, outlines of buttons and chips */
+  /* outline of text fields and selects: WCAG 1.4.11 asks 3:1 for the boundary of a control */
   --border-control: #87857d; /* 3.7:1 on white, 3.2:1 on canvas */
   --accent-lime: #d4f25a; /* main action, active tab; dark text on it 13.5:1 */
   --fill-dark: #1c1c1a; /* secondary filled buttons, active filters */
 
-  /* error: the design uses #c2441c, which gives only 4.1:1 on its background;
-     a slightly darker shade keeps the same look and reaches 5.0:1 */
-  --error-text: #ad3c19;
+  /* error text and the outline of a field with an error */
+  --status-error: #ad3c19; /* 5.0:1 on error-bg, 6.1:1 on white */
   --error-bg: #fbe3da;
 
   /* chips: mode, difficulty, status, load (dark text on all of them) */

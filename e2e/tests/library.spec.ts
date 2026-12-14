@@ -4,9 +4,15 @@ import { expect, test } from '@playwright/test';
 
 test.describe('Exercise library', () => {
   test('the coach searches for an exercise and opens its card', async ({ page }) => {
+    // the start page is Sessions; the library is one of the main sections
     await page.goto('/');
+    await expect(page).toHaveURL(/\/sessions$/);
+    await page
+      .getByRole('navigation', { name: 'Main navigation' })
+      .getByRole('link', { name: 'Library' })
+      .click();
     await expect(page).toHaveURL(/\/exercises$/);
-    await expect(page.getByRole('heading', { level: 1, name: 'Exercise library' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Library' })).toBeVisible();
 
     // the whole active library is listed
     const rows = page.locator('tbody tr');
@@ -39,12 +45,12 @@ test.describe('Exercise library', () => {
       .poll(async () => [...new Set(await difficulties.allTextContents())])
       .toEqual(['Hard']);
 
-    // families page through the main navigation, then the library of one family
+    // families tab of the library, then the exercises of one family
     await page
-      .getByRole('navigation', { name: 'Main navigation' })
+      .getByRole('navigation', { name: 'Library' })
       .getByRole('link', { name: 'Families' })
       .click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Exercise families' })).toBeVisible();
+    await expect(page).toHaveURL(/\/families$/);
     await page.getByRole('button', { name: /^ankle mobility/ }).click();
     await expect(page).toHaveURL(/\/exercises$/);
     await expect(page.getByRole('link', { name: 'Ankle Circles – Seated' })).toBeVisible();

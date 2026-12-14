@@ -4,6 +4,7 @@ import { SkeletonRows } from '../components/Skeleton';
 import { StateMessage } from '../components/StateMessage';
 import { useFamilies } from '../hooks/useLibrary';
 import { DEFAULT_FILTERS, useAppState } from '../state/appState';
+import { LibraryHeader } from '../components/LibraryHeader';
 
 export function FamiliesPage() {
   const { data, error, loading, reload } = useFamilies();
@@ -17,7 +18,7 @@ export function FamiliesPage() {
 
   return (
     <>
-      <h1>Exercise families</h1>
+      <LibraryHeader />
       <p className="muted">
         Exercises of one family are variations of each other: another execution of the same
         movement.

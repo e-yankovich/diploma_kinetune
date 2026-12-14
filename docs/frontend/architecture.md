@@ -1,6 +1,6 @@
 # Frontend architecture
 
-Single Page Application for the coach. **Prototype slice (v0.1.0):** the exercise library (list, filters, sorting, exercise card, families). Code: `frontend/`.
+Single Page Application for the coach. **Prototype slice (v0.1.0):** the coach UI shell (navigation, Settings, About) and the exercise library (list, filters, sorting, exercise card, families). Sessions and Plans are placeholders until they are built; login comes later (plan step 6). Code: `frontend/`.
 
 ## Architecture diagram
 
@@ -9,15 +9,22 @@ flowchart TB
     subgraph Entry
         main[main.tsx<br/>ErrorBoundary → AppStateProvider → BrowserRouter]
     end
-    subgraph Routes[App.tsx — routes]
+    subgraph Main[App.tsx — main sections: Layout with the tab bar]
+        R0["/ → /sessions"]
+        R6["/sessions<br/>SessionsPage (placeholder)"]
+        R7["/plans<br/>PlansPage (placeholder)"]
         R1["/exercises<br/>ExerciseListPage"]
-        R2["/exercises/:id<br/>ExerciseDetailPage"]
         R3["/families<br/>FamiliesPage"]
+    end
+    subgraph Inner[inner screens: Layout inner, Back button]
+        R2["/exercises/:id<br/>ExerciseDetailPage"]
+        R8["/settings<br/>SettingsPage"]
         R4["/about<br/>AboutPage"]
         R5["*<br/>NotFoundPage"]
     end
     subgraph Components[components/ — reusable UI]
-        Layout[Layout + nav]
+        Layout[Layout: top bar, top nav,<br/>tab bar, Back button]
+        LibHeader[LibraryHeader: Exercises / Families tabs]
         Filters[ExerciseFiltersForm]
         Table[ExerciseTable]
         RefList[ExerciseRefList]
@@ -33,12 +40,15 @@ flowchart TB
     end
     State[(state/appState.ts<br/>global: filters, toasts)]
     API[[Backend /api/v1]]
-    main --> Routes
-    Routes --> Components
-    Routes --> Hooks
+    main --> Main
+    main --> Inner
+    Main --> Components
+    Inner --> Components
+    Main --> Hooks
+    Inner --> Hooks
     Hooks --> Service --> Client --> API
     Hooks -- errors --> State
-    Routes -- filters --> State
+    Main -- filters --> State
     Toasts -- reads --> State
 ```
 
@@ -75,18 +85,32 @@ The client uses the endpoints documented in [docs/api](../api/README.md):
 
 In development Vite proxies `/api` to the backend (`API_PROXY_TARGET`, default `http://localhost:8000`); in the container nginx serves the build and proxies `/api` to the backend service, so the browser talks to one origin (no CORS).
 
+## Navigation
+
+The shell (`components/Layout.tsx`) is the same on every screen; the main sections are listed once in `components/navigation.ts`.
+
+| | Desktop (≥ 48em) | Mobile (< 48em) |
+|---|---|---|
+| Main sections (Sessions, Plans, Library) | Top bar: Kinetune · Sessions · Plans · Library · gear (Settings) | Top bar: Kinetune · gear; floating bottom tab bar Sessions · Plans · Library |
+| Inner screens (exercise card, Settings, About, 404) | Same top bar | Only a Back button in the top bar, no tab bar |
+
+Back returns to the previous page of the app; when the screen was opened directly, it goes to the parent screen (exercise card → library, About → Settings, others → Sessions). The active section is marked with `aria-current="page"`; a "Skip to content" link is the first focusable element. The Library section has two tabs, Exercises and Families, which are links (`/exercises`, `/families`). About is not in the main navigation: it is linked from Settings.
+
 ## User flows
 
 ```mermaid
 flowchart LR
-    start((Open app)) --> list["/exercises<br/>list + filters"]
+    start((Open app)) --> sessions["/sessions<br/>(placeholder)"]
+    sessions -- tab Plans --> plans["/plans<br/>(placeholder)"]
+    sessions -- tab Library --> list["/exercises<br/>list + filters"]
+    sessions -- gear --> settings["/settings"] -- About Kinetune --> about["/about"]
     list -- apply filters / sort --> list
     list -- click a name --> detail["/exercises/:id<br/>exercise card"]
     detail -- click a variation,<br/>regression, progression --> detail
-    detail -- Back to the library<br/>(filters kept) --> list
-    start --> fam["/families"]
+    detail -- Back<br/>(filters kept) --> list
+    list -- tab Families --> fam["/families"]
     fam -- click a family --> list
-    list -. unknown URL .-> nf["404 page"] -- link --> list
+    start -. unknown URL .-> nf["404 page"] -- Go to the start page --> sessions
 ```
 
 Main flow ("find a gentler exercise"): open the library → filter by family → open the exercise → pick a variation marked **Easier** → check its joints and load.
@@ -106,19 +130,19 @@ All API errors are logged to the console by `utils/logger.ts` with status, code 
 
 ## Responsive and accessible UI
 
-- Breakpoints in `em`: phone < 40em (640 px), tablet 40–64em, desktop ≥ 64em. Card grid 1 / 2 / 3 columns; the filter form 1 / 2 / 5 columns.
+- Breakpoints in `em`: the navigation switches at 48em (768 px: bottom tab bar below, top navigation above); card grid 1 / 2 / 3 columns at 40em and 64em; the filter form 1 / 2 / 5 columns.
 - The table turns into stacked cards on phones (`data-label`), so there is no horizontal scroll at 360 px.
 - Relative units everywhere (`rem`, `em`, `%`, `clamp()` for the H1), so browser zoom and system font size scale the interface.
 - Touch targets ≥ 44 px (`--touch-target`): buttons, links in lists, form fields, navigation, the toast close button.
 - Contrast ≥ 4.5:1 for all text colours (values in `tokens.css`), visible focus outline, labels on every field, `aria-live` for the result count and toasts, `prefers-reduced-motion` respected.
-- Two colours differ from the design file on purpose: the error text is `#ad3c19` instead of `#c2441c` (4.1:1 → 5.0:1 on the error background), and text fields have a darker outline `--border-control` (3.7:1, WCAG 1.4.11 asks 3:1 for the boundary of a control).
-- The navigation stays in a sticky header on every screen size.
+- Contrast was checked for every colour pair of the design; two design colours were changed in the design file too: the error colour `status/error` is `#ad3c19` (5.0:1 on the error background) and text fields have their own outline `border/control` `#87857d` (3.7:1; WCAG 1.4.11 asks 3:1 for the boundary of a control).
+- The navigation is always reachable: the top navigation on desktop, the floating tab bar on mobile main sections (the content has room below it, so the tab bar never hides the last lines), a Back button on mobile inner screens.
 
 ## Visual style
 
 The style "soft aura" comes from the design file. `tokens.css` holds every value, named after the design's colour variables (`bg/canvas` → `--bg-canvas`): a warm light canvas, white cards with a large radius (24 px), pill-shaped buttons, a lime accent `#d4f25a` for the main action and a dark fill for secondary filled buttons. One fixed background layer with soft colour blobs (`body::before`) is drawn with CSS gradients, so no image is downloaded. Chip colours are the same everywhere: mode (Dynamic / Static / Stato-dynamic), difficulty (Easy / Medium / Hard), load level and status.
 
-Shared components: `Button` (`primary`, `dark`, `secondary`; size `large` = 56 px), `Chip` (`ModeChip`, `DifficultyChip`, `LoadChip`, `LevelChip`), `Card`, `PageHeader`. The system font is used for now (no font download); the design's Inter can be added later in `tokens.css`.
+Shared components: `Button` (`primary`, `dark`, `secondary`; size `large` = 56 px), `Chip` (`ModeChip`, `DifficultyChip`, `LoadChip`, `LevelChip`), `Card`, `PageHeader`, `LibraryHeader` (segmented tabs). Icons (sections, gear, Back) are the SVG files of the design in `src/assets/icons/`. The system font is used for now (no font download); the design's Inter can be added later in `tokens.css`.
 
 ## Tech stack
 

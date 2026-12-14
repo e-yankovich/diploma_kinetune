@@ -6,6 +6,7 @@ import { StateMessage } from '../components/StateMessage';
 import { useExercises, useFamilies } from '../hooks/useLibrary';
 import { useAppState } from '../state/appState';
 import type { ExerciseSort } from '../types/api';
+import { LibraryHeader } from '../components/LibraryHeader';
 
 export function ExerciseListPage() {
   const { state, setFilters, resetFilters } = useAppState();
@@ -19,7 +20,7 @@ export function ExerciseListPage() {
 
   return (
     <>
-      <h1>Exercise library</h1>
+      <LibraryHeader />
       <ExerciseFiltersForm
         key={JSON.stringify(filters)}
         value={filters}

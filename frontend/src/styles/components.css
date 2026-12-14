@@ -120,11 +120,11 @@
 }
 
 .field input[aria-invalid='true'] {
-  border-color: var(--error-text);
+  border-color: var(--status-error);
 }
 
 .field__error {
-  color: var(--error-text);
+  color: var(--status-error);
   font-size: var(--font-size-small);
 }
 
@@ -387,7 +387,7 @@
 
 .state--error {
   background: var(--error-bg);
-  color: var(--error-text);
+  color: var(--status-error);
 }
 
 .skeleton-list {
@@ -467,9 +467,9 @@
 }
 
 .toast--error {
-  border-color: var(--error-text);
+  border-color: var(--status-error);
   background: var(--error-bg);
-  color: var(--error-text);
+  color: var(--status-error);
 }
 
 .toast--info {
@@ -497,4 +497,52 @@
 
 .page-header__title {
   margin: 0;
+}
+
+/* a whole row that is a link (Settings: "About Kinetune") */
+.row-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--touch-target);
+  font-weight: var(--font-weight-medium);
+  color: var(--text-primary);
+  text-decoration: none;
+}
+
+.page-narrow > .card + .card {
+  margin-top: var(--space-4);
+}
+
+.settings-about {
+  padding-top: var(--space-2);
+  padding-bottom: var(--space-2);
+}
+
+/* segmented tabs (Library: Exercises / Families) */
+.segmented {
+  display: inline-flex;
+  padding: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--bg-muted);
+}
+
+.segmented__item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 7.5rem;
+  min-height: var(--touch-target);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-pill);
+  font-size: 0.875rem;
+  font-weight: var(--font-weight-medium);
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+
+.segmented__item--active {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
 }

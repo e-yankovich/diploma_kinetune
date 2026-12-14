@@ -1,58 +1,203 @@
-/* Page layout: header with navigation that stays visible on every device. */
+/* Coach UI shell: top bar (all sizes), top navigation (desktop) and the
+   floating bottom tab bar (mobile, main sections only). Desktop from 48em. */
 .layout {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
 }
 
-.layout__header {
-  position: sticky;
-  top: 0;
-  z-index: 10;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-4);
+.skip-link {
+  position: absolute;
+  left: var(--space-4);
+  top: -4rem;
+  z-index: 30;
   padding: var(--space-2) var(--space-4);
-  background: var(--bg-surface);
-  border-bottom: 1px solid var(--border-default);
+  border-radius: var(--radius-pill);
+  background: var(--fill-dark);
+  color: var(--text-on-dark);
 }
 
-.layout__brand {
-  font-weight: 700;
-  font-size: 1.25rem;
-  color: var(--text-primary);
+.skip-link:focus {
+  top: var(--space-2);
+  color: var(--text-on-dark);
 }
 
-.layout__main {
-  width: 100%;
-  max-width: var(--content-width);
-  margin: 0 auto;
-  padding: var(--space-6) var(--space-4);
-  flex: 1;
-}
-
-.nav {
+/* top bar */
+.topbar {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
 }
 
-.nav__link {
+.topbar__brand {
   display: inline-flex;
   align-items: center;
   min-height: var(--touch-target);
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-pill);
+  margin-right: auto;
+  font-size: 1rem;
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
   text-decoration: none;
+}
+
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--touch-target);
+  height: var(--touch-target);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface);
+  cursor: pointer;
+}
+
+.icon-button:hover {
+  background: var(--bg-muted);
+}
+
+.topbar__settings[aria-current='page'] {
+  background: var(--accent-lime);
+}
+
+/* desktop navigation: hidden on mobile */
+.topnav {
+  display: none;
+}
+
+.top-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-target);
+  padding: 0 0.875rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.875rem;
+  font-weight: var(--font-weight-medium);
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+
+.top-link:hover {
   color: var(--text-primary);
 }
 
-.nav__link--active {
-  background: var(--bg-muted);
+.top-link--active {
+  background: var(--bg-surface);
   color: var(--text-primary);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
+}
+
+/* inner screens on mobile: only the Back button in the top bar */
+.layout--inner .topbar__brand,
+.layout--inner .topbar__settings {
+  display: none;
+}
+
+.topbar__back {
+  margin-right: auto;
+}
+
+/* content */
+.layout__main {
+  width: 100%;
+  max-width: calc(var(--content-width) + 2 * var(--space-4));
+  margin: 0 auto;
+  padding: var(--space-2) var(--space-4) var(--space-8);
+  flex: 1;
+}
+
+.layout__main:focus {
+  outline: none;
+}
+
+/* room for the floating tab bar, so it never covers the last lines */
+.layout:not(.layout--inner) .layout__main {
+  padding-bottom: calc(var(--tab-bar-height) + var(--space-8));
+}
+
+/* narrow pages (Settings, About) */
+.page-narrow {
+  max-width: var(--content-width-narrow);
+  margin: 0 auto;
+}
+
+/* floating bottom tab bar (mobile) */
+.tabbar {
+  position: fixed;
+  left: var(--space-4);
+  right: var(--space-4);
+  bottom: calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
+  z-index: 20;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: var(--tab-bar-height);
+  padding: 0 0.625rem;
+  border-radius: var(--radius-pill);
+  background: var(--bg-glass);
+  backdrop-filter: blur(12px);
+  box-shadow: var(--shadow-floating);
+}
+
+.tabs-link {
+  display: flex;
+  flex: 0 1 6rem;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.125rem;
+  height: 3.25rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.6875rem; /* 11 px, as in the design */
+  font-weight: var(--font-weight-medium);
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+
+.tabs-link--active {
+  background: var(--accent-lime);
+  color: var(--text-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* desktop */
+@media (min-width: 48em) {
+  .topbar {
+    padding: 0.75rem var(--space-8);
+  }
+
+  .topbar__brand {
+    margin-right: var(--space-8);
+    font-size: 1.125rem;
+  }
+
+  .topnav {
+    display: flex;
+    gap: var(--space-2);
+    margin-right: auto;
+  }
+
+  .topbar__back {
+    display: none;
+  }
+
+  .layout--inner .topbar__brand,
+  .layout--inner .topbar__settings {
+    display: inline-flex;
+  }
+
+  .layout__main,
+  .layout:not(.layout--inner) .layout__main {
+    padding: var(--space-6) var(--space-8) var(--space-8);
+    max-width: calc(var(--content-width) + 2 * var(--space-8));
+  }
+
+  .tabbar {
+    display: none;
+  }
 }
 
 /* responsive grid for cards: 1 column (phone), 2 (tablet), 3 (desktop) */
