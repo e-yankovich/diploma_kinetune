@@ -37,18 +37,18 @@ export function ExerciseListPage() {
           onRetry={exercises.reload}
         />
       )}
-      {!exercises.loading && exercises.data && exercises.data.length === 0 && (
+      {!exercises.loading && exercises.data && exercises.data.items.length === 0 && (
         <StateMessage
           title="No exercises match the filters"
           message="Change or reset the filters."
         />
       )}
-      {!exercises.loading && exercises.data && exercises.data.length > 0 && (
+      {!exercises.loading && exercises.data && exercises.data.items.length > 0 && (
         <>
           <p className="muted" aria-live="polite">
-            {exercises.data.length} exercise{exercises.data.length === 1 ? '' : 's'}
+            {exercises.data.total} exercise{exercises.data.total === 1 ? '' : 's'}
           </p>
-          <ExerciseTable exercises={exercises.data} sort={filters.sort} onSort={changeSort} />
+          <ExerciseTable exercises={exercises.data.items} sort={filters.sort} onSort={changeSort} />
         </>
       )}
     </>

@@ -6,9 +6,9 @@ Automated tests of the prototype slice (exercise library): backend, frontend and
 
 | Layer | Type | What is checked | Tool | Location |
 |---|---|---|---|---|
-| Backend | Unit | Service logic (variation levels from the two graphs, not-found, sorting of joints/muscles, filters passed on), settings from the environment, JSON log format, error classes | pytest | `backend/tests/unit/` |
-| Backend | Integration (API) | HTTP layer with the service and the global error handlers: status codes (200, 404, 405, 422, 500, 503), error body, query validation, request id, OpenAPI error model; Prometheus metrics (route-template labels, `unmatched` for unknown paths, `/metrics` hidden from OpenAPI, no client address). The repository is replaced by an in-memory fake through FastAPI dependency overrides. | pytest + FastAPI TestClient | `backend/tests/integration/test_api.py` |
-| Backend | Integration (database) | SQLAlchemy repository on PostgreSQL with the imported library: filters, sorting, family counts, variations and regressions of a real exercise | pytest | `backend/tests/integration/test_repository_db.py` (runs only with `TEST_DATABASE=1`) |
+| Backend | Unit | Service logic (variation levels from the two graphs, not-found, sorting of joints/muscles, filters and page passed on, page with total/limit/offset, empty page after the end, families with their first exercises, body areas), settings from the environment, JSON log format, error classes | pytest | `backend/tests/unit/` |
+| Backend | Integration (API) | HTTP layer with the service and the global error handlers: status codes (200, 404, 405, 422, 500, 503), error body, query validation (including `limit`, `offset`, `body_area_id`), page format, request id, OpenAPI error model; Prometheus metrics (route-template labels, `unmatched` for unknown paths, `/metrics` hidden from OpenAPI, no client address). The repository is replaced by an in-memory fake through FastAPI dependency overrides. | pytest + FastAPI TestClient | `backend/tests/integration/test_api.py` |
+| Backend | Integration (database) | SQLAlchemy repository on PostgreSQL with the imported library: filters, sorting, pages that cover the library once in a stable order, body-area filter through main and secondary joints (US1.2 AC1: knee + static; abdomen finds nothing), family counts and first exercises, variations and regressions of a real exercise | pytest | `backend/tests/integration/test_repository_db.py` (runs only with `TEST_DATABASE=1`) |
 | Frontend | Unit | API client (query building, error mapping, network errors, status messages), global state reducer, form validation rules | Vitest | `frontend/src/**/*.test.ts` |
 | Frontend | Component | Filter form (validation, controlled fields, apply/reset), sortable table, error boundary, buttons and chips, the shell (sections in the top navigation and the tab bar, active section, no tab bar and a Back button on inner screens, Back target) | Vitest + Testing Library | `frontend/src/components/*.test.tsx` |
 | Frontend | Integration | Pages with hooks, API client and global state, `fetch` stubbed: loading skeleton → data, sorting request, empty state, 503 → error state + toast, 404 → "not found", routing and navigation (`/` → Sessions, placeholders, gear → Settings → About, library tabs) | Vitest + Testing Library | `frontend/src/pages/*.test.tsx`, `frontend/src/App.test.tsx` |
@@ -17,13 +17,13 @@ Automated tests of the prototype slice (exercise library): backend, frontend and
 
 Naming: backend `test_*.py` in `tests/unit` and `tests/integration`, test functions named after the behaviour (`test_unknown_id_gives_404_error_body`); frontend `*.test.ts(x)` next to the tested file, `describe` = unit under test, `it` = behaviour.
 
-## Coverage (25 Nov 2026)
+## Coverage (14 Dec 2026)
 
 | Suite | Tests | Coverage (lines) |
 |---|---|---|
-| Backend without database | 51 passed, 3 skipped | **92 %** |
-| Backend with database (`TEST_DATABASE=1`) | 54 passed | **99 %** |
-| Frontend | 33 passed | **94 %** statements, 98 % lines, 88 % branches |
+| Backend without database | 61 passed, 5 skipped | **91 %** |
+| Backend with database (`TEST_DATABASE=1`) | 66 passed | **99 %** |
+| Frontend | 46 passed | **95 %** statements, 98 % lines, 90 % branches |
 
 The frontend coverage run fails below 70 % (thresholds in `frontend/vite.config.ts`). The backend report is printed by `pytest-cov` (`--cov=app --cov-report=term-missing`).
 

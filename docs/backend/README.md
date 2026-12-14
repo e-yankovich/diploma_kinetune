@@ -90,14 +90,14 @@ The schema is **database-first**: tables, constraints and triggers are created b
 | **Single responsibility** | The router only translates HTTP to a service call (`api/v1/exercises.py`); the service holds the rules (`classify_variations` decides "easier / same / harder" from the two graphs); the repository only builds queries; error mapping lives in `core/error_handlers.py`, logging in `core/logging.py`, metrics in `core/metrics.py`. |
 | **Open/closed** | A new error type is a new subclass of `AppError` with its own `status_code` and `code` (`core/errors.py`); the global handler does not change. New filters extend the `ExerciseFilter` dataclass without touching the routes of other resources. |
 | **Liskov substitution** | `SqlAlchemyExerciseRepository` and the test `FakeExerciseRepository` (`tests/fakes.py`) both satisfy `ExerciseRepository`; the same `ExerciseService` and the same API tests run with either. |
-| **Interface segregation** | `ExerciseRepository` declares only the six read methods the service needs. Response schemas are split by use: `ExerciseSummary` for lists, `ExerciseDetail` for the card, `FamilyOut` for families — no "one big DTO". |
+| **Interface segregation** | `ExerciseRepository` declares only the seven read methods the service needs. Response schemas are split by use: `ExerciseSummary` for lists, `ExerciseDetail` for the card, `FamilyOut` for families, `BodyAreaOut` for the body-area filter — no "one big DTO". Lists that can grow are wrapped in one generic `Page[T]` (`app/schemas/pagination.py`); `limit` and `offset` are read by one shared dependency (`app/api/pagination.py`), so every list endpoint validates them the same way. |
 | **Dependency inversion** | `ExerciseService` depends on the `ExerciseRepository` protocol, not on SQLAlchemy; the concrete class is chosen in one place, `api/deps.py`, through FastAPI dependencies (overridden in the tests). |
 
 Other code rules: no magic strings (enums `ExerciseMode`, `StartingPose`, `ExerciseSort`, `VariationLevel`; constants `API_PREFIX`, `METRICS_PATH`); no duplication (shared helpers such as `_summary_fields`); docstrings and comments explain the *why*; `ruff check` and `ruff format` pass on the whole backend.
 
 ## API
 
-- REST over JSON, versioned under `/api/v1`; resources are nouns, only `GET` in this read-only slice: `GET /api/v1/exercises`, `GET /api/v1/exercises/{id}`, `GET /api/v1/families`; plus `GET /health` (service and database status) and `GET /metrics` (operational, hidden from the public API).
+- REST over JSON, versioned under `/api/v1`; resources are nouns, only `GET` in this read-only slice: `GET /api/v1/exercises` (paginated: `limit`, `offset`, `total`), `GET /api/v1/exercises/{id}`, `GET /api/v1/families`, `GET /api/v1/body-areas`; plus `GET /health` (service and database status) and `GET /metrics` (operational, hidden from the public API).
 - The OpenAPI 3.1 document is generated from the code and linted (`docs/api/schemas/openapi.json`); Swagger UI at `http://localhost:8000/docs`.
 - Full documentation (guides, reference with examples, error taxonomy, strategy): [`docs/api/`](../api/README.md).
 

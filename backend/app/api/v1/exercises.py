@@ -5,9 +5,11 @@ from typing import Annotated
 from fastapi import APIRouter, Path, Query
 
 from app.api.deps import ExerciseServiceDep
+from app.api.pagination import PageParamsDep
 from app.repositories.exercise_repository import ExerciseFilter
 from app.schemas.errors import NOT_FOUND, PUBLIC, UNAVAILABLE, VALIDATION
 from app.schemas.exercise import (
+    BodyAreaOut,
     ExerciseDetail,
     ExerciseMode,
     ExerciseSort,
@@ -15,33 +17,45 @@ from app.schemas.exercise import (
     FamilyOut,
     StartingPose,
 )
+from app.schemas.pagination import Page
 
 router = APIRouter(tags=["Exercise library"], responses={**VALIDATION, **UNAVAILABLE})
 
 
 @router.get(
-    "/exercises", response_model=list[ExerciseSummary], summary="List exercises", openapi_extra=PUBLIC
+    "/exercises",
+    response_model=Page[ExerciseSummary],
+    summary="List exercises (paginated)",
+    description="All filters are combined with AND. `total` is the number of exercises that "
+    "match the filters on all pages.",
+    openapi_extra=PUBLIC,
 )
 async def list_exercises(
     service: ExerciseServiceDep,
+    page: PageParamsDep,
     q: Annotated[str | None, Query(min_length=2, max_length=100, description="Part of the name")] = None,
     mode: ExerciseMode | None = None,
     starting_pose: StartingPose | None = None,
     difficulty: Annotated[int | None, Query(ge=1, le=3)] = None,
     family_id: Annotated[int | None, Query(gt=0)] = None,
+    body_area_id: Annotated[
+        int | None,
+        Query(gt=0, description="Exercises that load any joint of this body area (main or secondary)"),
+    ] = None,
     include_inactive: bool = False,
     sort: ExerciseSort = ExerciseSort.NAME,
-) -> list[ExerciseSummary]:
+) -> Page[ExerciseSummary]:
     flt = ExerciseFilter(
         q=q,
         mode=mode,
         starting_pose=starting_pose,
         difficulty=difficulty,
         family_id=family_id,
+        body_area_id=body_area_id,
         active_only=not include_inactive,
         sort=sort,
     )
-    return await service.list_exercises(flt)
+    return await service.list_exercises(flt, page)
 
 
 @router.get(
@@ -61,4 +75,16 @@ async def get_exercise(
     "/families", response_model=list[FamilyOut], summary="List exercise families", openapi_extra=PUBLIC
 )
 async def list_families(service: ExerciseServiceDep) -> list[FamilyOut]:
+    # not paginated on purpose: about 20 rows of reference data (docs/api/strategy.md)
     return await service.list_families()
+
+
+@router.get(
+    "/body-areas",
+    response_model=list[BodyAreaOut],
+    summary="List body areas",
+    description="Reference data for the body-area filter of the library, ordered from head to foot.",
+    openapi_extra=PUBLIC,
+)
+async def list_body_areas(service: ExerciseServiceDep) -> list[BodyAreaOut]:
+    return await service.list_body_areas()

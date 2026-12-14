@@ -6,11 +6,20 @@
 ### Health
 GET {{base}}/health
 
-### List active exercises, sorted by name
+### List active exercises, sorted by name (first page of 20)
 GET {{base}}/api/v1/exercises
 
 ### Filter: family 1, difficulty 1
 GET {{base}}/api/v1/exercises?family_id=1&difficulty=1&sort=name
+
+### Pagination: the second page of 20
+GET {{base}}/api/v1/exercises?limit=20&offset=20
+
+### US1.2 AC1: static exercises that load the knee (body area 9)
+GET {{base}}/api/v1/exercises?body_area_id=9&mode=static
+
+### Body areas (options of the body-area filter)
+GET {{base}}/api/v1/body-areas
 
 ### Search by name, include inactive exercises
 GET {{base}}/api/v1/exercises?q=pigeon&include_inactive=true

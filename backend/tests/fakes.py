@@ -3,7 +3,8 @@
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 
-from app.repositories.exercise_repository import ExerciseFilter, FamilyCount
+from app.repositories.exercise_repository import BodyAreaRow, ExerciseFilter, FamilyCount
+from app.schemas.pagination import PageParams
 
 
 def make_exercise(
@@ -47,11 +48,15 @@ class FakeExerciseRepository:
     regressions: dict[int, list] = field(default_factory=dict)
     progressions: dict[int, list] = field(default_factory=dict)
     families: list[FamilyCount] = field(default_factory=list)
+    body_areas: list[BodyAreaRow] = field(default_factory=list)
     last_filter: ExerciseFilter | None = None
+    last_page: PageParams | None = None
 
-    async def list_exercises(self, flt: ExerciseFilter) -> list:
-        self.last_filter = flt
-        return list(self.exercises.values())
+    async def list_exercises(self, flt: ExerciseFilter, page: PageParams) -> tuple[list, int]:
+        """No filtering (the database tests cover it); pagination like the real repository."""
+        self.last_filter, self.last_page = flt, page
+        everything = list(self.exercises.values())
+        return everything[page.offset : page.offset + page.limit], len(everything)
 
     async def get_exercise(self, exercise_id: int):
         return self.exercises.get(exercise_id)
@@ -67,6 +72,9 @@ class FakeExerciseRepository:
 
     async def list_families(self) -> list[FamilyCount]:
         return self.families
+
+    async def list_body_areas(self) -> list[BodyAreaRow]:
+        return self.body_areas
 
 
 def ankle_library() -> FakeExerciseRepository:
@@ -97,5 +105,20 @@ def ankle_library() -> FakeExerciseRepository:
         variations={1: [seated, flexion]},
         regressions={1: [seated]},
         progressions={2: [standing]},
-        families=[FamilyCount(1, "ankle mobility", 13), FamilyCount(2, "toe mobility", 2)],
+        families=[
+            FamilyCount(
+                1,
+                "ankle mobility",
+                13,
+                (
+                    "Ankle Circles – Seated",
+                    "Ankle Circles – Standing",
+                    "Ankle Flexion and Extension – Seated",
+                ),
+            ),
+            FamilyCount(
+                2, "toe mobility", 2, ("Ankle Flexion and Extension – Standing", "Toe Spreads – Seated")
+            ),
+        ],
+        body_areas=[BodyAreaRow(7, "abdomen", "Abdomen", 0), BodyAreaRow(9, "knee", "Knee", 1)],
     )

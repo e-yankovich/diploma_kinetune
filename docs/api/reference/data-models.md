@@ -50,9 +50,34 @@ ExerciseRef plus `level`: [VariationLevel](#variationlevel).
 
 `{ "muscle": string, "is_primary": boolean }` — main muscle = the muscle that is stretched.
 
+## Page
+
+One page of a list endpoint (same format for every paginated list; [strategy](../strategy.md#pagination)).
+
+| Field | Type | Description |
+|---|---|---|
+| `items` | array | The items of this page (at most `limit`) |
+| `total` | integer | Number of items that match the filters, on all pages |
+| `limit` | integer | Page size used, 1–100 |
+| `offset` | integer | Number of items skipped before this page |
+
 ## FamilyOut
 
-`{ "id": integer, "name": string, "exercise_count": integer }`
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | Use as `family_id` in `GET /exercises` |
+| `name` | string | Family name |
+| `exercise_count` | integer | Number of active exercises in the family |
+| `first_exercises` | string[] | Names of the first active exercises, alphabetical, at most 3 |
+
+## BodyAreaOut
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | Use as `body_area_id` in `GET /exercises` |
+| `code` | string | Stable code, e.g. `knee` |
+| `name` | string | English name, e.g. `Knee` |
+| `joint_count` | integer | Number of joints of the area (0 for `abdomen`) |
 
 ## ErrorResponse
 

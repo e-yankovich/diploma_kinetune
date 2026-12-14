@@ -6,7 +6,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import { App } from './App';
 import { AppStateProvider } from './state/AppStateProvider';
-import { families } from './test/fixtures';
+import { exercises, families, pageOf } from './test/fixtures';
 import { jsonResponse, mockFetch } from './test/utils';
 
 function renderApp(path: string) {
@@ -49,7 +49,10 @@ describe('App routes', () => {
   });
 
   it('opens the families tab of the library', async () => {
-    mockFetch([[/\/families/, () => jsonResponse(families)]]);
+    mockFetch([
+      [/\/families/, () => jsonResponse(families)],
+      [/\/exercises/, () => jsonResponse(pageOf(exercises))],
+    ]);
     renderApp('/sessions');
     const [topNav] = screen.getAllByRole('navigation', { name: 'Main navigation' });
     await userEvent.click(within(topNav).getByRole('link', { name: 'Library' }));

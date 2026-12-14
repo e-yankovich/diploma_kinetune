@@ -44,11 +44,24 @@ exercise_compensation = Table(
 )
 
 
+class BodyArea(Base):
+    """Reference data (migration 0002): 10 body areas, each joint and muscle belongs to one."""
+
+    __tablename__ = "body_area"
+
+    id: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    code: Mapped[str] = mapped_column(String(32))
+    name_en: Mapped[str] = mapped_column(String(64))
+    name_ru: Mapped[str] = mapped_column(String(64))
+    is_in_checkin: Mapped[bool] = mapped_column(Boolean)
+
+
 class Joint(Base):
     __tablename__ = "joint"
 
     id: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
     name: Mapped[str] = mapped_column(String(64))
+    body_area_id: Mapped[int] = mapped_column(ForeignKey(f"{SCHEMA}.body_area.id"))
 
 
 class Muscle(Base):

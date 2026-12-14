@@ -14,8 +14,18 @@ curl -s http://localhost:8000/api/v1/families
 
 ```json
 [
-  {"id": 1, "name": "ankle mobility", "exercise_count": 13},
-  {"id": 3, "name": "calf flexibility", "exercise_count": 17}
+  {
+    "id": 1,
+    "name": "ankle mobility",
+    "exercise_count": 13,
+    "first_exercises": ["Ankle Circles – Seated", "Ankle Circles – Standing", "Ankle Flexion and Extension – Seated"]
+  },
+  {
+    "id": 3,
+    "name": "calf flexibility",
+    "exercise_count": 17,
+    "first_exercises": ["Calf Stretch – Quadruped – Dynamic", "Calf Stretch – Quadruped – Static", "Calf Stretch – Quadruped – Static-Dynamic"]
+  }
 ]
 ```
 
@@ -27,7 +37,7 @@ Pick a family id for the filter in the next step (here `1`, "ankle mobility").
 curl -s "http://localhost:8000/api/v1/exercises?family_id=1&sort=difficulty"
 ```
 
-The list is sorted by difficulty, then by name. Each item has the `id` you need for step 3.
+The list is sorted by difficulty, then by name, and comes as a page: the exercises are in `items`, and `total` (13) is the size of the whole family. Each item has the `id` you need for step 3.
 
 ## Step 3 — open the exercise from the plan
 

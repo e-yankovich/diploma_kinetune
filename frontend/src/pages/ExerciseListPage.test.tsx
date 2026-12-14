@@ -2,7 +2,7 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { exercises, families } from '../test/fixtures';
+import { exercises, families, pageOf } from '../test/fixtures';
 import { jsonResponse, mockFetch, renderAt } from '../test/utils';
 import { ExerciseListPage } from './ExerciseListPage';
 
@@ -10,7 +10,7 @@ describe('ExerciseListPage', () => {
   it('loads the exercises and sorts by difficulty on request', async () => {
     const fetchMock = mockFetch([
       [/\/families/, () => jsonResponse(families)],
-      [/\/exercises/, () => jsonResponse(exercises)],
+      [/\/exercises/, () => jsonResponse(pageOf(exercises))],
     ]);
     renderAt('/exercises', '/exercises', <ExerciseListPage />);
 
@@ -21,7 +21,7 @@ describe('ExerciseListPage', () => {
     await userEvent.click(screen.getByRole('button', { name: /Difficulty/ }));
     await waitFor(() =>
       expect(fetchMock).toHaveBeenCalledWith(
-        '/api/v1/exercises?sort=difficulty',
+        '/api/v1/exercises?sort=difficulty&limit=100&offset=0',
         expect.anything(),
       ),
     );
@@ -47,7 +47,7 @@ describe('ExerciseListPage', () => {
   it('shows an empty state when nothing matches', async () => {
     mockFetch([
       [/\/families/, () => jsonResponse(families)],
-      [/\/exercises/, () => jsonResponse([])],
+      [/\/exercises/, () => jsonResponse(pageOf([]))],
     ]);
     renderAt('/exercises', '/exercises', <ExerciseListPage />);
     expect(await screen.findByText('No exercises match the filters')).toBeInTheDocument();

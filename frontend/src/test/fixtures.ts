@@ -1,5 +1,5 @@
 // API data taken from the real library (docs/api/reference/exercises.md).
-import type { ExerciseDetail, ExerciseSummary, Family } from '../types/api';
+import type { ExerciseDetail, ExerciseSummary, Family, Page } from '../types/api';
 
 export const exercises: ExerciseSummary[] = [
   {
@@ -26,9 +26,23 @@ export const exercises: ExerciseSummary[] = [
   },
 ];
 
+/** A page of the list endpoint, as GET /exercises returns it. */
+export function pageOf<T>(items: T[], total = items.length, limit = 20, offset = 0): Page<T> {
+  return { items, total, limit, offset };
+}
+
 export const families: Family[] = [
-  { id: 1, name: 'ankle mobility', exercise_count: 13 },
-  { id: 2, name: 'hip mobility', exercise_count: 1 },
+  {
+    id: 1,
+    name: 'ankle mobility',
+    exercise_count: 13,
+    first_exercises: [
+      'Ankle Circles – Seated',
+      'Ankle Circles – Standing',
+      'Ankle Flexion and Extension – Seated',
+    ],
+  },
+  { id: 2, name: 'hip mobility', exercise_count: 1, first_exercises: ['Deep Lunge'] },
 ];
 
 export const detail: ExerciseDetail = {

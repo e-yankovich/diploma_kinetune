@@ -2,7 +2,7 @@
 
 from enum import StrEnum
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ExerciseMode(StrEnum):
@@ -92,4 +92,20 @@ class ExerciseDetail(ExerciseSummary):
 class FamilyOut(BaseModel):
     id: int
     name: str
-    exercise_count: int
+    exercise_count: int = Field(description="Number of active exercises in the family")
+    first_exercises: list[str] = Field(
+        description="Names of the first active exercises of the family, alphabetical (at most 3)",
+        examples=[
+            ["Ankle Circles – Seated", "Ankle Circles – Standing", "Ankle Flexion and Extension – Seated"]
+        ],
+    )
+
+
+class BodyAreaOut(BaseModel):
+    id: int
+    code: str = Field(examples=["knee"])
+    name: str = Field(examples=["Knee"])
+    joint_count: int = Field(
+        description="Number of joints in the area; the library filter by body area uses joints, "
+        "so an area without joints (abdomen) finds no exercises"
+    )

@@ -56,4 +56,5 @@ sequenceDiagram
 |---|---|---|
 | Exercise | `/api/v1/exercises`, `/api/v1/exercises/{id}` | Read-only |
 | Family | `/api/v1/families` | Read-only; families are the hubs of the variation graph |
+| Body area | `/api/v1/body-areas` | Read-only reference data for the body-area filter |
 | Health | `/health` | Outside the versioned API |

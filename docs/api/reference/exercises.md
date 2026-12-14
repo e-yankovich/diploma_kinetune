@@ -4,15 +4,16 @@ Read-only endpoints over the coach's exercise library (US1.2). The library is lo
 
 Base path: `/api/v1` · Authentication: none (prototype) · All responses are JSON.
 
-- [GET /api/v1/exercises](#get-apiv1exercises) — list exercises with filters and sorting
+- [GET /api/v1/exercises](#get-apiv1exercises) — list exercises with filters, sorting and pagination
 - [GET /api/v1/exercises/{exercise_id}](#get-apiv1exercisesexercise_id) — one exercise with joints, muscles and graphs
-- [GET /api/v1/families](#get-apiv1families) — exercise families
+- [GET /api/v1/families](#get-apiv1families) — exercise families with their first exercises
+- [GET /api/v1/body-areas](#get-apiv1body-areas) — body areas for the body-area filter
 
 ---
 
 ## GET /api/v1/exercises
 
-Lists exercises. Without parameters: all **active** exercises sorted by name.
+Lists exercises, one page at a time. Without parameters: the first 20 **active** exercises sorted by name, and the number of all of them in `total`. Pagination: [strategy](../strategy.md#pagination).
 
 ### Query parameters
 
@@ -23,54 +24,68 @@ Lists exercises. Without parameters: all **active** exercises sorted by name.
 | `starting_pose` | enum | no | see [data models](data-models.md#startingpose) | Starting position |
 | `difficulty` | integer | no | 1–3 | Exact difficulty |
 | `family_id` | integer | no | > 0 | Only members of this family |
+| `body_area_id` | integer | no | > 0 | Only exercises that load a joint of this body area (main or secondary joint, any load level); ids from [`/body-areas`](#get-apiv1body-areas) |
 | `include_inactive` | boolean | no | default `false` | Also return deactivated exercises |
 | `sort` | enum | no | `name` (default), `difficulty` | `difficulty` sorts by difficulty, then name |
+| `limit` | integer | no | 1–100, default 20 | Page size |
+| `offset` | integer | no | ≥ 0, default 0 | Number of exercises to skip |
 
-Filters combine with AND. An unknown family id returns an empty list (not an error).
+Filters combine with AND; `total` counts the exercises that match the filters on all pages. An unknown family or body area id returns an empty page (not an error). The order is stable (name or difficulty, then id), so the pages never overlap.
 
 ### Example request
 
+Static exercises that load the knee (US1.2, AC1: "joint: knee" and "type: static"), first two:
+
 ```bash
-curl -s "http://localhost:8000/api/v1/exercises?family_id=1&difficulty=1&sort=name"
+curl -s "http://localhost:8000/api/v1/exercises?body_area_id=9&mode=static&limit=2"
 ```
 
 ### Example response — 200 OK
 
 ```json
-[
-  {
-    "id": 2,
-    "name": "Ankle Circles – Seated",
-    "mode": "dynamic",
-    "starting_pose": "seated",
-    "difficulty": 1,
-    "is_symmetric": true,
-    "rep_duration_sec": 2,
-    "is_active": true,
-    "families": ["ankle mobility"]
-  },
-  {
-    "id": 1,
-    "name": "Ankle Circles – Standing",
-    "mode": "dynamic",
-    "starting_pose": "balance",
-    "difficulty": 1,
-    "is_symmetric": false,
-    "rep_duration_sec": 2,
-    "is_active": true,
-    "families": ["ankle mobility"]
-  }
-]
+{
+  "items": [
+    {
+      "id": 22,
+      "name": "Calf Stretch – Standing Forward Fold – Static (Single-Leg)",
+      "mode": "static",
+      "starting_pose": "standing",
+      "difficulty": 1,
+      "is_symmetric": false,
+      "rep_duration_sec": 15,
+      "is_active": true,
+      "families": ["calf flexibility", "forward fold"]
+    },
+    {
+      "id": 90,
+      "name": "Child's Pose – Static",
+      "mode": "static",
+      "starting_pose": "kneeling",
+      "difficulty": 1,
+      "is_symmetric": true,
+      "rep_duration_sec": 15,
+      "is_active": true,
+      "families": ["relaxation", "spinal flexion"]
+    }
+  ],
+  "total": 23,
+  "limit": 2,
+  "offset": 0
+}
 ```
 
-Items: [ExerciseSummary](data-models.md#exercisesummary).
+Object: [Page](data-models.md#page) of [ExerciseSummary](data-models.md#exercisesummary). The next page: `offset=2`; the last page is reached when `offset + limit >= total`.
 
 ### Edge cases
 
 | Request | Result |
 |---|---|
-| `?q=zzzz` (no match) | `200` with `[]` |
+| `?q=zzzz` (no match) | `200` with `"items": []`, `"total": 0` |
+| `?offset=500` (after the last page) | `200` with `"items": []` and the real `total` |
+| `?body_area_id=7` (abdomen: no joints) | `200` with `"items": []`, `"total": 0` |
 | `?q=a` (too short) | `422 validation_error`, `location: query.q` |
+| `?limit=0`, `?limit=101` | `422 validation_error`, `location: query.limit` |
+| `?offset=-1` | `422 validation_error`, `location: query.offset` |
 | `?difficulty=7` | `422 validation_error`, `location: query.difficulty` |
 | `?mode=yoga` | `422 validation_error`, `location: query.mode` |
 
@@ -78,7 +93,7 @@ Items: [ExerciseSummary](data-models.md#exercisesummary).
 
 | Code | When |
 |---|---|
-| 200 | List returned (may be empty) |
+| 200 | Page returned (may be empty) |
 | 422 | A query parameter is invalid ([errors](errors.md)) |
 | 503 | The database is not available |
 
@@ -176,7 +191,7 @@ curl -s http://localhost:8000/api/v1/exercises/9999
 
 ## GET /api/v1/families
 
-Lists exercise families with the number of member exercises. Use the `id` as the `family_id` filter.
+Lists exercise families with the number of their active exercises and the first three of them (by name), for the family cards. Use the `id` as the `family_id` filter: the list it opens has exactly `exercise_count` exercises. Not paginated: about 20 rows of reference data ([strategy](../strategy.md#pagination)).
 
 ### Example request
 
@@ -188,9 +203,26 @@ curl -s http://localhost:8000/api/v1/families
 
 ```json
 [
-  {"id": 1, "name": "ankle mobility", "exercise_count": 13},
-  {"id": 3, "name": "calf flexibility", "exercise_count": 17},
-  {"id": 6, "name": "forward fold", "exercise_count": 14}
+  {
+    "id": 1,
+    "name": "ankle mobility",
+    "exercise_count": 13,
+    "first_exercises": [
+      "Ankle Circles – Seated",
+      "Ankle Circles – Standing",
+      "Ankle Flexion and Extension – Seated"
+    ]
+  },
+  {
+    "id": 3,
+    "name": "calf flexibility",
+    "exercise_count": 17,
+    "first_exercises": [
+      "Calf Stretch – Quadruped – Dynamic",
+      "Calf Stretch – Quadruped – Static",
+      "Calf Stretch – Quadruped – Static-Dynamic"
+    ]
+  }
 ]
 ```
 
@@ -201,4 +233,36 @@ Items: [FamilyOut](data-models.md#familyout). A family with one exercise is allo
 | Code | When |
 |---|---|
 | 200 | List returned, sorted by name |
+| 503 | The database is not available |
+
+---
+
+## GET /api/v1/body-areas
+
+Lists the 10 body areas, from head to foot: the options of the body-area filter. `joint_count` tells how many joints an area has; the filter works through joints (the same way the recommendations read discomfort), so an area without joints finds nothing — the coach UI shows only areas with `joint_count > 0`. Not paginated: reference data.
+
+### Example request
+
+```bash
+curl -s http://localhost:8000/api/v1/body-areas
+```
+
+### Example response — 200 OK (shortened)
+
+```json
+[
+  {"id": 1, "code": "head_neck", "name": "Head and neck", "joint_count": 1},
+  {"id": 7, "code": "abdomen", "name": "Abdomen", "joint_count": 0},
+  {"id": 9, "code": "knee", "name": "Knee", "joint_count": 1},
+  {"id": 10, "code": "ankle_foot", "name": "Ankle and foot", "joint_count": 2}
+]
+```
+
+Items: [BodyAreaOut](data-models.md#bodyareaout).
+
+### Status codes
+
+| Code | When |
+|---|---|
+| 200 | List returned |
 | 503 | The database is not available |

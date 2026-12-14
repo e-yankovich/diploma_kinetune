@@ -71,7 +71,25 @@ export interface ExerciseDetail extends ExerciseSummary {
 export interface Family {
   id: number;
   name: string;
+  /** active exercises of the family */
   exercise_count: number;
+  /** names of the first active exercises, alphabetical (at most 3) */
+  first_exercises: string[];
+}
+
+export interface BodyArea {
+  id: number;
+  code: string;
+  name: string;
+  joint_count: number;
+}
+
+/** One page of a paginated list (same format for every list endpoint). */
+export interface Page<T> {
+  items: T[];
+  total: number;
+  limit: number;
+  offset: number;
 }
 
 export interface ExerciseFilters {

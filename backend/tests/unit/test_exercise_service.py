@@ -7,6 +7,7 @@ import pytest
 from app.core.errors import NotFoundError
 from app.repositories.exercise_repository import ExerciseFilter
 from app.schemas.exercise import ExerciseMode, VariationLevel
+from app.schemas.pagination import PageParams
 from app.services.exercise_service import ExerciseService, classify_variations
 from tests.fakes import FakeExerciseRepository, ankle_library, make_exercise
 
@@ -70,22 +71,40 @@ class TestGetExercise:
 
 
 class TestListExercises:
-    def test_passes_the_filter_to_the_repository(self):
+    def test_passes_the_filter_and_the_page_to_the_repository(self):
         repo = ankle_library()
-        flt = ExerciseFilter(q="ankle", mode=ExerciseMode.DYNAMIC, difficulty=1)
-        run(ExerciseService(repo).list_exercises(flt))
-        assert repo.last_filter == flt
+        flt = ExerciseFilter(q="ankle", mode=ExerciseMode.DYNAMIC, difficulty=1, body_area_id=10)
+        page = PageParams(limit=5, offset=10)
+        run(ExerciseService(repo).list_exercises(flt, page))
+        assert (repo.last_filter, repo.last_page) == (flt, page)
 
     def test_maps_exercises_to_summaries(self):
-        result = run(ExerciseService(ankle_library()).list_exercises(ExerciseFilter()))
-        assert [e.id for e in result] == [1, 2, 4]
-        assert result[0].starting_pose == "balance"
-        assert result[2].families == ["ankle mobility", "toe mobility"]
+        result = run(ExerciseService(ankle_library()).list_exercises(ExerciseFilter(), PageParams()))
+        assert [e.id for e in result.items] == [1, 2, 4]
+        assert result.items[0].starting_pose == "balance"
+        assert result.items[2].families == ["ankle mobility", "toe mobility"]
+
+    def test_page_carries_total_limit_and_offset(self):
+        result = run(ExerciseService(ankle_library()).list_exercises(ExerciseFilter(), PageParams(2, 1)))
+        assert [e.id for e in result.items] == [2, 4]
+        assert (result.total, result.limit, result.offset) == (3, 2, 1)
+
+    def test_offset_after_the_end_gives_an_empty_page_with_the_total(self):
+        result = run(ExerciseService(ankle_library()).list_exercises(ExerciseFilter(), PageParams(20, 40)))
+        assert (result.items, result.total) == ([], 3)
 
     def test_empty_library(self):
-        assert run(ExerciseService(FakeExerciseRepository()).list_exercises(ExerciseFilter())) == []
+        result = run(ExerciseService(FakeExerciseRepository()).list_exercises(ExerciseFilter(), PageParams()))
+        assert (result.items, result.total) == ([], 0)
 
 
 def test_list_families():
     families = run(ExerciseService(ankle_library()).list_families())
     assert [(f.name, f.exercise_count) for f in families] == [("ankle mobility", 13), ("toe mobility", 2)]
+    assert families[0].first_exercises[0] == "Ankle Circles – Seated"
+    assert len(families[1].first_exercises) == 2
+
+
+def test_list_body_areas():
+    areas = run(ExerciseService(ankle_library()).list_body_areas())
+    assert [(a.code, a.joint_count) for a in areas] == [("abdomen", 0), ("knee", 1)]

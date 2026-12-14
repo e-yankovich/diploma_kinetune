@@ -3,7 +3,7 @@
   "info": {
     "title": "Kinetune API",
     "description": "Hybrid recommendation system for adapting group training plans. Prototype slice: the exercise library (read-only). Guides and examples: docs/api/ in the repository.",
-    "version": "0.1.0"
+    "version": "0.2.0"
   },
   "paths": {
     "/health": {
@@ -47,7 +47,8 @@
         "tags": [
           "Exercise library"
         ],
-        "summary": "List exercises",
+        "summary": "List exercises (paginated)",
+        "description": "All filters are combined with AND. `total` is the number of exercises that match the filters on all pages.",
         "operationId": "list_exercises_api_v1_exercises_get",
         "parameters": [
           {
@@ -138,6 +139,25 @@
             }
           },
           {
+            "name": "body_area_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Exercises that load any joint of this body area (main or secondary)",
+              "title": "Body Area Id"
+            },
+            "description": "Exercises that load any joint of this body area (main or secondary)"
+          },
+          {
             "name": "include_inactive",
             "in": "query",
             "required": false,
@@ -155,6 +175,33 @@
               "$ref": "#/components/schemas/ExerciseSort",
               "default": "name"
             }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Page size, 1–100",
+              "default": 20,
+              "title": "Limit"
+            },
+            "description": "Page size, 1–100"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Number of items to skip",
+              "default": 0,
+              "title": "Offset"
+            },
+            "description": "Number of items to skip"
           }
         ],
         "responses": {
@@ -163,11 +210,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ExerciseSummary"
-                  },
-                  "title": "Response List Exercises Api V1 Exercises Get"
+                  "$ref": "#/components/schemas/Page_ExerciseSummary_"
                 }
               }
             }
@@ -305,10 +348,92 @@
         },
         "security": []
       }
+    },
+    "/api/v1/body-areas": {
+      "get": {
+        "tags": [
+          "Exercise library"
+        ],
+        "summary": "List body areas",
+        "description": "Reference data for the body-area filter of the library, ordered from head to foot.",
+        "operationId": "list_body_areas_api_v1_body_areas_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BodyAreaOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Body Areas Api V1 Body Areas Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid path or query parameter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
     }
   },
   "components": {
     "schemas": {
+      "BodyAreaOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code",
+            "examples": [
+              "knee"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "examples": [
+              "Knee"
+            ]
+          },
+          "joint_count": {
+            "type": "integer",
+            "title": "Joint Count",
+            "description": "Number of joints in the area; the library filter by body area uses joints, so an area without joints (abdomen) finds no exercises"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "name",
+          "joint_count"
+        ],
+        "title": "BodyAreaOut"
+      },
       "ErrorBody": {
         "properties": {
           "code": {
@@ -618,14 +743,31 @@
           },
           "exercise_count": {
             "type": "integer",
-            "title": "Exercise Count"
+            "title": "Exercise Count",
+            "description": "Number of active exercises in the family"
+          },
+          "first_exercises": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "First Exercises",
+            "description": "Names of the first active exercises of the family, alphabetical (at most 3)",
+            "examples": [
+              [
+                "Ankle Circles – Seated",
+                "Ankle Circles – Standing",
+                "Ankle Flexion and Extension – Seated"
+              ]
+            ]
           }
         },
         "type": "object",
         "required": [
           "id",
           "name",
-          "exercise_count"
+          "exercise_count",
+          "first_exercises"
         ],
         "title": "FamilyOut"
       },
@@ -677,6 +819,44 @@
           "is_primary"
         ],
         "title": "MuscleRef"
+      },
+      "Page_ExerciseSummary_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ExerciseSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total",
+            "description": "Number of items that match the filters (all pages)"
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "description": "Page size that was used"
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Offset",
+            "description": "Number of items skipped before this page"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[ExerciseSummary]"
       },
       "StartingPose": {
         "type": "string",

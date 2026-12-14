@@ -36,22 +36,27 @@ curl -s "http://localhost:8000/api/v1/exercises?difficulty=1&sort=name"
 ```
 
 ```json
-[
-  {
-    "id": 2,
-    "name": "Ankle Circles – Seated",
-    "mode": "dynamic",
-    "starting_pose": "seated",
-    "difficulty": 1,
-    "is_symmetric": true,
-    "rep_duration_sec": 2,
-    "is_active": true,
-    "families": ["ankle mobility"]
-  }
-]
+{
+  "items": [
+    {
+      "id": 2,
+      "name": "Ankle Circles – Seated",
+      "mode": "dynamic",
+      "starting_pose": "seated",
+      "difficulty": 1,
+      "is_symmetric": true,
+      "rep_duration_sec": 2,
+      "is_active": true,
+      "families": ["ankle mobility"]
+    }
+  ],
+  "total": 55,
+  "limit": 20,
+  "offset": 0
+}
 ```
 
-(The response is shortened; the real list has every matching exercise.)
+(The response is shortened.) Lists come in pages of 20: `total` is the number of all matching exercises; ask for the next page with `offset=20`, or for a bigger page with `limit` (at most 100). See [pagination](../strategy.md#pagination).
 
 ## 4. Open one exercise
 

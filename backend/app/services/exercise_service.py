@@ -4,6 +4,7 @@ from app.core.errors import NotFoundError
 from app.models.library import Exercise
 from app.repositories.exercise_repository import ExerciseFilter, ExerciseRepository
 from app.schemas.exercise import (
+    BodyAreaOut,
     ExerciseDetail,
     ExerciseRef,
     ExerciseSummary,
@@ -13,6 +14,7 @@ from app.schemas.exercise import (
     Variation,
     VariationLevel,
 )
+from app.schemas.pagination import Page, PageParams
 
 
 def _summary_fields(ex: Exercise) -> dict:
@@ -56,9 +58,14 @@ class ExerciseService:
     def __init__(self, repository: ExerciseRepository) -> None:
         self._repo = repository
 
-    async def list_exercises(self, flt: ExerciseFilter) -> list[ExerciseSummary]:
-        exercises = await self._repo.list_exercises(flt)
-        return [ExerciseSummary(**_summary_fields(ex)) for ex in exercises]
+    async def list_exercises(self, flt: ExerciseFilter, page: PageParams) -> Page[ExerciseSummary]:
+        exercises, total = await self._repo.list_exercises(flt, page)
+        return Page[ExerciseSummary](
+            items=[ExerciseSummary(**_summary_fields(ex)) for ex in exercises],
+            total=total,
+            limit=page.limit,
+            offset=page.offset,
+        )
 
     async def get_exercise(self, exercise_id: int) -> ExerciseDetail:
         ex = await self._repo.get_exercise(exercise_id)
@@ -89,6 +96,14 @@ class ExerciseService:
 
     async def list_families(self) -> list[FamilyOut]:
         return [
-            FamilyOut(id=f.id, name=f.name, exercise_count=f.exercise_count)
+            FamilyOut(
+                id=f.id, name=f.name, exercise_count=f.exercise_count, first_exercises=list(f.first_exercises)
+            )
             for f in await self._repo.list_families()
+        ]
+
+    async def list_body_areas(self) -> list[BodyAreaOut]:
+        return [
+            BodyAreaOut(id=a.id, code=a.code, name=a.name, joint_count=a.joint_count)
+            for a in await self._repo.list_body_areas()
         ]
