@@ -37,10 +37,6 @@ export function AboutPage() {
           A check-in has no name and no contact details. The coach sees only the number of
           participants for each answer.
         </p>
-
-        <p className="muted">
-          This prototype has the exercise library. Plans, sessions and suggestions are being built.
-        </p>
       </Card>
     </div>
   );

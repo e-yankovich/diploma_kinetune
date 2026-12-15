@@ -722,10 +722,6 @@
   margin-top: var(--space-1);
 }
 
-.about > .muted:last-child {
-  margin: var(--space-5) 0 0;
-}
-
 /* families (Figma "Library / Families"): the whole card opens the family */
 .family-grid {
   display: grid;
