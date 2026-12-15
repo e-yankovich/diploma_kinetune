@@ -11,10 +11,7 @@ import { StateMessage } from '../components/StateMessage';
 import { useBodyAreas, useExercises, useFamilies } from '../hooks/useLibrary';
 import { hasActiveFilters, useAppState } from '../state/appState';
 import type { ExerciseSort } from '../types/api';
-
-function plural(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? '' : 's'}`;
-}
+import { plural } from '../utils/format';
 
 export function ExerciseListPage() {
   const { state, setFilters, resetFilters } = useAppState();

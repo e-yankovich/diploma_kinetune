@@ -6,7 +6,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import { App } from './App';
 import { AppStateProvider } from './state/AppStateProvider';
-import { bodyAreas, exercises, families, pageOf } from './test/fixtures';
+import { bodyAreas, exercises, families, pageOf, plans } from './test/fixtures';
 import { jsonResponse, mockFetch } from './test/utils';
 
 function renderApp(path: string) {
@@ -26,9 +26,16 @@ describe('App routes', () => {
     expect(screen.getByText('This part comes in the next version.')).toBeInTheDocument();
   });
 
-  it('shows the Plans placeholder', () => {
+  it('opens the plans list, a plan and New plan (placeholders until the builder)', async () => {
+    mockFetch([[/\/plans\?/, () => jsonResponse(pageOf(plans))]]);
     renderApp('/plans');
     expect(screen.getByRole('heading', { name: 'Plans', level: 1 })).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('link', { name: 'Ankles and calves' }));
+    expect(screen.getByRole('heading', { name: 'Plan', level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Back' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }));
+    await userEvent.click(await screen.findByRole('link', { name: /New plan/ }));
+    expect(screen.getByRole('heading', { name: 'New plan', level: 1 })).toBeInTheDocument();
   });
 
   it('opens Settings with the gear and About from Settings', async () => {

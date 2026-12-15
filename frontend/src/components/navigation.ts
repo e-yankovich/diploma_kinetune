@@ -24,6 +24,7 @@ export function isInSection(pathname: string, section: Section): boolean {
 /** Where Back goes when the screen was opened directly (no history in the app). */
 export function parentPath(pathname: string): string {
   if (pathname.startsWith('/library/exercises/')) return '/library/exercises';
+  if (pathname.startsWith('/plans/')) return '/plans';
   if (pathname === '/about') return '/settings';
   return '/sessions';
 }

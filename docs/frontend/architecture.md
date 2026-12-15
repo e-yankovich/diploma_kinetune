@@ -1,6 +1,6 @@
 # Frontend architecture
 
-Single Page Application for the coach. **Prototype slice (v0.1.0):** the coach UI shell (navigation, Settings, About) and the exercise library (list with search, instant filters, sorting and "Show more"; exercise card; families). Sessions and Plans are placeholders until they are built; login comes later (plan step 6). Code: `frontend/`.
+Single Page Application for the coach. **Prototype slice (v0.1.0):** the coach UI shell (navigation, Settings, About) the exercise library (list with search, instant filters, sorting and "Show more"; exercise card; families) and the plans list (search, status filter, sort, "Show more", Duplicate). Sessions and the plan builder are placeholders until they are built; login comes later (plan step 6). Code: `frontend/`.
 
 ## Architecture diagram
 
@@ -12,13 +12,14 @@ flowchart TB
     subgraph Main[App.tsx — main sections: Layout with the tab bar]
         R0["/ → /sessions"]
         R6["/sessions<br/>SessionsPage (placeholder)"]
-        R7["/plans<br/>PlansPage (placeholder)"]
+        R7["/plans<br/>PlansPage"]
         R1["/library/exercises<br/>ExerciseListPage"]
         R3["/library/families<br/>FamiliesPage"]
         R9["/library, /exercises, /families,<br/>/exercises/:id → redirects"]
     end
     subgraph Inner[inner screens: Layout inner, Back button]
         R2["/library/exercises/:id<br/>ExerciseDetailPage"]
+        R10["/plans/new, /plans/:id<br/>PlanPage (placeholder)"]
         R8["/settings<br/>SettingsPage"]
         R4["/about<br/>AboutPage"]
         R5["*<br/>NotFoundPage"]
@@ -27,7 +28,9 @@ flowchart TB
         Layout[Layout: top bar, top nav,<br/>tab bar, Back button]
         LibHeader[LibraryHeader: Exercises / Families tabs]
         Filters[ExerciseFilterBar:<br/>search + filter pills]
+        Search[SearchBox, PillSelect]
         Table[ExerciseTable]
+        Plans[PlanTable, PlanStatusChip, RowMenu]
         Detail[JointLoadList, RelatedList]
         Ui[Button, Chip, Card, PageHeader]
         Skel[Skeleton]
@@ -35,11 +38,11 @@ flowchart TB
         Toasts[Toasts]
     end
     subgraph Logic[hooks/ + api/ — data and API]
-        Hooks[useExercises, useExercise, useFamilies, useBodyAreas, useOpenFamily<br/>useAsync: loading, error, retry<br/>usePagedList: pages, Show more]
-        Service[api/exercises.ts]
-        Client[api/client.ts<br/>fetch wrapper, ApiError]
+        Hooks[useExercises, useExercise, useFamilies, useBodyAreas, useOpenFamily, usePlans<br/>useAsync: loading, error, retry<br/>usePagedList: pages, Show more]
+        Service[api/exercises.ts, api/plans.ts]
+        Client[api/client.ts<br/>fetch wrapper: apiGet, apiPost, ApiError]
     end
-    State[(state/appState.ts<br/>global: filters, toasts)]
+    State[(state/appState.ts<br/>global: library filters,<br/>plans filters, toasts)]
     API[[Backend /api/v1]]
     main --> Main
     main --> Inner
@@ -57,8 +60,8 @@ flowchart TB
 
 - **Component-based, container/presentational split.** Pages (`pages/`) are containers: they read the global state, call the data hooks and decide which state to show (loading, error, empty, data). Components (`components/`) are presentational and reusable: they get data and callbacks through props.
 - **Data access in one place.** Components never call `fetch`. `api/client.ts` is the only HTTP wrapper (base URL, JSON, error mapping to `ApiError`); `api/exercises.ts` has one function per endpoint; `hooks/` wrap them with loading/error state.
-- **Global state: React Context + `useReducer`** (`state/appState.ts`). Two small slices need to live across routes: the library filters (kept when the coach opens an exercise and comes back) and the toast queue (any page can report an error). A state library (Redux, Zustand) would add a dependency and boilerplate for two slices; the reducer is a pure function and is unit-tested. Server data is not cached globally — each page loads what it shows.
-- **Local state** for the search text while the coach types (`ExerciseFilterBar`), per-request loading/error (`useAsync`) and the loaded pages of a list (`usePagedList`).
+- **Global state: React Context + `useReducer`** (`state/appState.ts`). Three small slices need to live across routes: the library filters (kept when the coach opens an exercise and comes back), the plans list filters (kept when the coach opens a plan and comes back) and the toast queue (any page can report an error). A state library (Redux, Zustand) would add a dependency and boilerplate for three slices; the reducer is a pure function and is unit-tested. Server data is not cached globally — each page loads what it shows.
+- **Local state** for the search text while the coach types (`SearchBox`, shared by the library and the plans list), an open row menu (`RowMenu`), the plan being copied, per-request loading/error (`useAsync`) and the loaded pages of a list (`usePagedList`).
 - **Instant filters.** Each filter pill applies at once (no Apply button): the global filters change, `usePagedList` loads the first page again. The search waits 300 ms after the last key press and is sent only when valid (empty or 2–100 characters); one character shows "Enter at least 2 characters." The filter pills are native `select` elements made transparent over a text label, so the pill is as wide as its text and still works with the keyboard, screen readers and the phone's own picker. The Body part pill offers only areas with joints (the filter works through joints; Abdomen has none).
 - **Pagination: "Show more".** Lists load 20 items (`limit=20&offset=…`, [API pagination](../api/strategy.md#pagination)); "Show more · N left" appends the next page, so the coach keeps the place in the list. No infinite scroll (the end of the list and the tab bar stay reachable) and no page numbers (the coach looks for an exercise, not a page). A response for old filters is dropped; if a further page fails, the shown items stay and a toast explains the error. When the coach comes back from an exercise, the filters are kept and the first page is loaded again.
 - **Types:** `types/api.ts` mirrors the API data models ([docs/api/reference/data-models.md](../api/reference/data-models.md)); no `any` (ESLint rule `no-explicit-any` is an error).
@@ -97,14 +100,19 @@ The shell (`components/Layout.tsx`) is the same on every screen; the main sectio
 | Main sections (Sessions, Plans, Library) | Top bar: Kinetune · Sessions · Plans · Library · gear (Settings) | Top bar: Kinetune · gear; floating bottom tab bar Sessions · Plans · Library |
 | Inner screens (exercise card, Settings, About, 404) | Same top bar | Only a Back button in the top bar, no tab bar |
 
-Back returns to the previous page of the app; when the screen was opened directly, it goes to the parent screen (exercise card → library, About → Settings, others → Sessions). The active section is marked with `aria-current="page"`; a "Skip to content" link is the first focusable element. The Library section has two tabs, Exercises and Families, which are routes (`/library/exercises`, `/library/families`); the old addresses `/exercises`, `/exercises/:id` and `/families` redirect to them. About is not in the main navigation: it is linked from Settings (and later from the login page). It is one text card: what the platform does, how a class works, families and easier/harder versions, privacy of check-ins. It shows no version number and no build status (the Sessions and Plans placeholders say what is not built yet).
+Back returns to the previous page of the app; when the screen was opened directly, it goes to the parent screen (exercise card → library, a plan → plans list, About → Settings, others → Sessions). The active section is marked with `aria-current="page"`; a "Skip to content" link is the first focusable element. The Library section has two tabs, Exercises and Families, which are routes (`/library/exercises`, `/library/families`); the old addresses `/exercises`, `/exercises/:id` and `/families` redirect to them. About is not in the main navigation: it is linked from Settings (and later from the login page). It is one text card: what the platform does, how a class works, families and easier/harder versions, privacy of check-ins. It shows no version number and no build status (the Sessions and plan builder placeholders say what is not built yet).
+
+The **plans list** (`/plans`, Figma "3 · Plans list") shows the coach's plans 20 at a time with "Show more": search by name (the same `SearchBox` as the library: 300 ms pause, 2–100 characters), status filter All / Draft / Ready / Locked (a segmented control, buttons with `aria-pressed`), sort Recently used (default) / Last edited / Name / Duration, and the count next to the title. Status, duration, "used in N classes" and "last used" come from the API (`display_status`, `duration_sec`, `used_count`, `last_used_at`; decided 10 Dec 2026); dates are shown in the studio time zone (Europe/Vilnius) as "Tue, 15 Dec", edits as "edited today / yesterday / N days ago". Desktop: a table; the name opens the plan, a draft has "Continue", the "…" menu has Duplicate (the copy is a new draft; a toast names it and the list reloads). Mobile (from 360 px): one card per plan with the status chip and one line "45 min · 16 exercises · last used Tue, 15 Dec"; the card opens the plan; no row buttons, as in the design. "Schedule" for ready and locked plans comes with the sessions (step 5). `/plans/new` and `/plans/:id` are placeholders until the plan builder (step 4.5) and the locked plan view (step 4.6) are built.
 
 ## User flows
 
 ```mermaid
 flowchart LR
     start((Open app)) --> sessions["/sessions<br/>(placeholder)"]
-    sessions -- tab Plans --> plans["/plans<br/>(placeholder)"]
+    sessions -- tab Plans --> plans["/plans<br/>plans list"]
+    plans -- search / status / sort /<br/>Show more / Duplicate --> plans
+    plans -- a plan, Continue,<br/>New plan --> plan["/plans/:id, /plans/new<br/>(placeholder)"]
+    plan -- Back<br/>(filters kept) --> plans
     sessions -- tab Library --> list["/library/exercises<br/>list + filters"]
     sessions -- gear --> settings["/settings"] -- About Kinetune --> about["/about"]
     list -- filter / search / sort /<br/>Show more --> list

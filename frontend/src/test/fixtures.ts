@@ -1,5 +1,12 @@
 // API data taken from the real library (docs/api/reference/exercises.md).
-import type { BodyArea, ExerciseDetail, ExerciseSummary, Family, Page } from '../types/api';
+import type {
+  BodyArea,
+  ExerciseDetail,
+  ExerciseSummary,
+  Family,
+  Page,
+  PlanSummary,
+} from '../types/api';
 
 export const exercises: ExerciseSummary[] = [
   {
@@ -69,3 +76,46 @@ export const detail: ExerciseDetail = {
   regressions: [{ id: 2, name: 'Ankle Circles – Seated', difficulty: 1 }],
   progressions: [],
 };
+
+/** Plans as GET /plans returns them (titles from the test data). */
+export const plans: PlanSummary[] = [
+  {
+    id: 1,
+    title: 'Hips and hamstrings',
+    status: 'reviewed',
+    display_status: 'locked',
+    is_locked: true,
+    target_duration_min: 40,
+    duration_sec: 2388,
+    item_count: 18,
+    used_count: 2,
+    last_used_at: '2026-12-15T17:00:00Z',
+    updated_at: '2026-11-20T10:00:00Z',
+  },
+  {
+    id: 4,
+    title: 'Shoulders (work in progress)',
+    status: 'draft',
+    display_status: 'draft',
+    is_locked: false,
+    target_duration_min: null,
+    duration_sec: 126,
+    item_count: 2,
+    used_count: 0,
+    last_used_at: null,
+    updated_at: '2026-12-13T09:00:00Z',
+  },
+  {
+    id: 6,
+    title: 'Ankles and calves',
+    status: 'reviewed',
+    display_status: 'ready',
+    is_locked: false,
+    target_duration_min: 8,
+    duration_sec: 480,
+    item_count: 1,
+    used_count: 0,
+    last_used_at: null,
+    updated_at: '2026-12-01T09:00:00Z',
+  },
+];

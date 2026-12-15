@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appReducer, DEFAULT_FILTERS, INITIAL_STATE } from './appState';
+import { appReducer, DEFAULT_FILTERS, DEFAULT_PLAN_FILTERS, INITIAL_STATE } from './appState';
 
 describe('appReducer', () => {
   it('sets and resets the filters', () => {
@@ -9,6 +9,15 @@ describe('appReducer', () => {
     });
     expect(filtered.filters).toMatchObject({ familyId: 3, sort: 'difficulty' });
     expect(appReducer(filtered, { type: 'resetFilters' }).filters).toEqual(DEFAULT_FILTERS);
+  });
+
+  it('keeps the plans list filters apart from the library filters', () => {
+    const state = appReducer(INITIAL_STATE, {
+      type: 'setPlanFilters',
+      filters: { ...DEFAULT_PLAN_FILTERS, status: 'locked' },
+    });
+    expect(state.planFilters).toEqual({ q: '', status: 'locked', sort: 'recently_used' });
+    expect(appReducer(state, { type: 'resetFilters' }).planFilters.status).toBe('locked');
   });
 
   it('adds and removes toasts without touching the filters', () => {

@@ -1,9 +1,10 @@
-// Global state (React Context + useReducer): the library filters, kept when the
-// coach opens an exercise and comes back, and the notification (toast) queue.
-// A state library (Redux, Zustand) is not needed for two small slices; see
+// Global state (React Context + useReducer): the library filters and the plans
+// list filters, kept when the coach opens an exercise or a plan and comes back,
+// and the notification (toast) queue.
+// A state library (Redux, Zustand) is not needed for three small slices; see
 // docs/frontend/architecture.md.
 import { createContext, useContext } from 'react';
-import type { ExerciseFilters } from '../types/api';
+import type { ExerciseFilters, PlanFilters } from '../types/api';
 
 export type ToastKind = 'error' | 'info';
 
@@ -15,6 +16,7 @@ export interface Toast {
 
 export interface AppState {
   filters: ExerciseFilters;
+  planFilters: PlanFilters;
   toasts: Toast[];
 }
 
@@ -40,11 +42,19 @@ export function hasActiveFilters(filters: ExerciseFilters): boolean {
   );
 }
 
-export const INITIAL_STATE: AppState = { filters: DEFAULT_FILTERS, toasts: [] };
+/** Plans list: all statuses, recently used first (decided 10 Dec 2026). */
+export const DEFAULT_PLAN_FILTERS: PlanFilters = { q: '', status: '', sort: 'recently_used' };
+
+export const INITIAL_STATE: AppState = {
+  filters: DEFAULT_FILTERS,
+  planFilters: DEFAULT_PLAN_FILTERS,
+  toasts: [],
+};
 
 export type AppAction =
   | { type: 'setFilters'; filters: ExerciseFilters }
   | { type: 'resetFilters' }
+  | { type: 'setPlanFilters'; filters: PlanFilters }
   | { type: 'addToast'; toast: Toast }
   | { type: 'removeToast'; id: number };
 
@@ -54,6 +64,8 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       return { ...state, filters: action.filters };
     case 'resetFilters':
       return { ...state, filters: DEFAULT_FILTERS };
+    case 'setPlanFilters':
+      return { ...state, planFilters: action.filters };
     case 'addToast':
       return { ...state, toasts: [...state.toasts, action.toast] };
     case 'removeToast':
@@ -65,6 +77,7 @@ export interface AppContextValue {
   state: AppState;
   setFilters: (filters: ExerciseFilters) => void;
   resetFilters: () => void;
+  setPlanFilters: (filters: PlanFilters) => void;
   notify: (message: string, kind?: ToastKind) => void;
   dismiss: (id: number) => void;
 }

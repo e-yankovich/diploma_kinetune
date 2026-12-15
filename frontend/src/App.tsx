@@ -1,5 +1,5 @@
 // Routes of the SPA. Main sections use the shell with the tab bar on mobile;
-// inner screens (exercise card, Settings, About, 404) use the shell with a Back button.
+// inner screens (exercise card, plan, Settings, About, 404) use the shell with a Back button.
 // The library tabs are routes under /library; the old addresses redirect.
 import { Navigate, Route, Routes, useParams } from 'react-router-dom';
 import { Layout } from './components/Layout';
@@ -8,6 +8,7 @@ import { ExerciseDetailPage } from './pages/ExerciseDetailPage';
 import { ExerciseListPage } from './pages/ExerciseListPage';
 import { FamiliesPage } from './pages/FamiliesPage';
 import { NotFoundPage } from './pages/NotFoundPage';
+import { PlanPage } from './pages/PlanPage';
 import { PlansPage } from './pages/PlansPage';
 import { SessionsPage } from './pages/SessionsPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -34,6 +35,8 @@ export function App() {
       </Route>
       <Route element={<Layout inner />}>
         <Route path="/library/exercises/:id" element={<ExerciseDetailPage />} />
+        <Route path="/plans/new" element={<PlanPage />} />
+        <Route path="/plans/:id" element={<PlanPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/about" element={<AboutPage />} />
         <Route path="*" element={<NotFoundPage />} />

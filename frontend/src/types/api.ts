@@ -102,6 +102,45 @@ export interface ExerciseFilters {
   sort: ExerciseSort;
 }
 
+// ---- plans (docs/api/reference/plans.md) ----
+
+/** Status shown to the coach: draft (also a completed plan), ready, locked (calculated). */
+export type PlanDisplayStatus = 'draft' | 'ready' | 'locked';
+export type PlanSort = 'recently_used' | 'last_edited' | 'title' | 'duration';
+
+export const PLAN_STATUSES: readonly PlanDisplayStatus[] = ['draft', 'ready', 'locked'];
+export const PLAN_SORTS: readonly PlanSort[] = [
+  'recently_used',
+  'last_edited',
+  'title',
+  'duration',
+];
+
+export interface PlanSummary {
+  id: number;
+  title: string;
+  status: 'draft' | 'completed' | 'reviewed';
+  display_status: PlanDisplayStatus;
+  is_locked: boolean;
+  target_duration_min: number | null;
+  /** calculated from the items, as in the plan check */
+  duration_sec: number;
+  /** a left/right pair counts as two */
+  item_count: number;
+  /** sessions of the plan with the check-in closed */
+  used_count: number;
+  /** start of the latest session in the past */
+  last_used_at: string | null;
+  updated_at: string;
+}
+
+/** Filters of the plans list; '' = all statuses. */
+export interface PlanFilters {
+  q: string;
+  status: PlanDisplayStatus | '';
+  sort: PlanSort;
+}
+
 export interface ApiErrorBody {
   error: {
     code: string;

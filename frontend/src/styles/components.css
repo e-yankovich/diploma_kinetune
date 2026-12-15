@@ -896,6 +896,8 @@
   gap: var(--space-2);
   justify-items: end;
   pointer-events: none;
+  /* above the page content (row actions), the tab bar (20) and the skip link (30) */
+  z-index: 40;
 }
 
 .toast {
@@ -990,4 +992,223 @@
   background: var(--bg-surface);
   color: var(--text-primary);
   font-weight: var(--font-weight-semibold);
+}
+
+/* page title count ("84 plans") and controls on the right of the title */
+.page-header__count {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.page-header__extra {
+  margin-left: auto;
+}
+
+/* segmented control that fits a phone: items as narrow as their text */
+.segmented--compact .segmented__item {
+  min-width: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}
+
+.segmented--compact .segmented__item--active {
+  background: var(--bg-surface);
+  font-weight: var(--font-weight-semibold);
+}
+
+.segmented__item:focus-visible {
+  outline: 2px solid var(--fill-dark);
+  outline-offset: 1px;
+}
+
+/* chip with a small icon (Locked) */
+.chip__icon {
+  margin-right: 0.25rem;
+  vertical-align: -1px;
+}
+
+/* Plans list toolbar (Figma "3 · Plans list"): search, status, sort in one row
+   on desktop; stacked on mobile. */
+.plans-toolbar {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.plans-toolbar .search-field {
+  align-self: stretch;
+}
+
+@media (min-width: 48em) {
+  .plans-toolbar {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .plans-toolbar .search-field {
+    align-self: auto;
+  }
+}
+
+/* Plans table: the name link covers the row; actions lie above it. */
+.plan-table tbody tr {
+  position: relative;
+}
+
+.plan-table .table__link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.plan-table tbody tr:hover {
+  background: var(--bg-canvas);
+}
+
+.plan-table__name .table__link {
+  display: block;
+  font-size: var(--font-size-card-title);
+}
+
+.plan-table__usage,
+.plan-table__facts {
+  display: block;
+  font-size: var(--font-size-small);
+  color: var(--text-secondary);
+}
+
+.plan-table__facts {
+  display: none;
+}
+
+.plan-table td.plan-table__actions {
+  width: 1%;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.plan-table__actions > * {
+  position: relative;
+  z-index: 1;
+  vertical-align: middle;
+}
+
+.plan-table__actions .button {
+  min-width: 7.5rem;
+}
+
+/* "…" row menu */
+.row-menu {
+  display: inline-block;
+  position: relative;
+  margin-left: var(--space-2);
+}
+
+.row-menu__button {
+  font-size: 1.25rem;
+  line-height: 1;
+  color: var(--text-primary);
+  background: none;
+}
+
+.row-menu__list {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  right: 0;
+  z-index: 10;
+  min-width: 10rem;
+  padding: var(--space-1);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-input);
+  box-shadow: var(--shadow-floating);
+}
+
+.row-menu__item {
+  display: block;
+  width: 100%;
+  min-height: var(--touch-target);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: 0.625rem;
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.row-menu__item:hover,
+.row-menu__item:focus-visible {
+  background: var(--bg-canvas);
+}
+
+.row-menu__item:disabled {
+  color: var(--text-disabled);
+  cursor: not-allowed;
+}
+
+@media (max-width: 47.99em) {
+  .plan-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .table-wrap:has(.plan-table) {
+    padding: 0;
+    background: none;
+  }
+
+  .plan-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  /* card: name + status / facts */
+  .plan-table tbody tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      'name status'
+      'name status';
+    align-items: start;
+    column-gap: var(--space-3);
+    padding: var(--space-4);
+    background: var(--bg-surface);
+    border-radius: var(--radius-card);
+  }
+
+  .plan-table td {
+    padding: 0;
+    border: 0;
+  }
+
+  .plan-table__name {
+    grid-area: name;
+    min-width: 0;
+  }
+
+  .plan-table__status {
+    grid-area: status;
+  }
+
+  .plan-table__usage,
+  .plan-table__wide {
+    display: none;
+  }
+
+  .plan-table__facts {
+    display: block;
+    margin-top: var(--space-1);
+  }
 }

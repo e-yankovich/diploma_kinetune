@@ -1,6 +1,6 @@
 // Provider of the global state (see appState.ts).
 import { useCallback, useMemo, useReducer, type ReactNode } from 'react';
-import type { ExerciseFilters } from '../types/api';
+import type { ExerciseFilters, PlanFilters } from '../types/api';
 import { AppContext, appReducer, INITIAL_STATE, type ToastKind } from './appState';
 
 const TOAST_LIFETIME_MS = 6000;
@@ -23,10 +23,14 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     [],
   );
   const resetFilters = useCallback(() => dispatch({ type: 'resetFilters' }), []);
+  const setPlanFilters = useCallback(
+    (filters: PlanFilters) => dispatch({ type: 'setPlanFilters', filters }),
+    [],
+  );
 
   const value = useMemo(
-    () => ({ state, setFilters, resetFilters, notify, dismiss }),
-    [state, setFilters, resetFilters, notify, dismiss],
+    () => ({ state, setFilters, resetFilters, setPlanFilters, notify, dismiss }),
+    [state, setFilters, resetFilters, setPlanFilters, notify, dismiss],
   );
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

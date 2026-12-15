@@ -95,6 +95,8 @@ describe('parentPath', () => {
   it('knows the parent of each inner screen', () => {
     expect(parentPath('/library/exercises/12')).toBe('/library/exercises');
     expect(parentPath('/about')).toBe('/settings');
+    expect(parentPath('/plans/4')).toBe('/plans');
+    expect(parentPath('/plans/new')).toBe('/plans');
     expect(parentPath('/settings')).toBe('/sessions');
   });
 });
