@@ -199,6 +199,7 @@ Table app_user {
   is_active boolean [not null, default: true, note: 'false = cannot log in; rows kept for history']
   created_at timestamptz [not null, default: `now()`]
   last_login_at timestamptz
+  password_changed_at timestamptz [not null, default: `now()`, note: 'set by trigger on every password change; older login tokens are rejected']
   Note: 'Any account that logs in (coach, admin; client later). Personal data.'
 }
 
@@ -248,8 +249,8 @@ Table plan {
   status plan_status [not null, default: 'draft', note: 'trigger: draft -> completed -> reviewed; any change of the plan or its items -> draft']
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
-  Note: '''Blueprint of a class. Locked (items and all fields) as soon as any session uses it;
-change a locked plan through duplicate_plan(plan_id).'''
+  Note: '''Blueprint of a class. Locked (items and all fields) once the check-in of any session
+that uses it is closed; editable before. Change a locked plan through duplicate_plan(plan_id).'''
 }
 
 Table plan_item {
@@ -273,19 +274,20 @@ Read through view v_plan_item (blueprint) or v_session_plan (concrete plan of a 
 Table session {
   id integer [pk, increment]
   coach_id integer [not null, note: 'app_user with role coach; = plan owner']
-  plan_id integer [not null, note: 'trigger: plan must be reviewed; the plan is locked from then on']
-  group_name varchar(80) [not null, note: "CHECK btrim <> ''"]
-  starts_at timestamptz [not null]
+  plan_id integer [not null, note: 'trigger: plan must be reviewed (also to close the check-in); changes only while open']
+  group_name varchar(80) [not null, note: "CHECK btrim <> ''; changes only while open"]
+  starts_at timestamptz [not null, note: 'changes only while open; after the first check-in only on the same day (Europe/Vilnius)']
   status session_status [not null, default: 'open', note: 'trigger: new session starts open; open -> closed -> reviewed (all recommendations decided) -> done']
   checkin_token varchar(43) [unique, not null, note: "random 32 bytes base64url; CHECK ~ '^[A-Za-z0-9_-]{43}$'"]
   checkin_closed_at timestamptz [note: "CHECK (status = 'open') = (checkin_closed_at IS NULL)"]
-  participants_present smallint [note: "entered when the check-in is closed; base for BR9/BR10, K2, K4; CHECK >= 0; NOT NULL unless status = 'open'"]
+  participants_present smallint [note: "entered when the check-in is closed, changed only while closed; base for BR9/BR10, K2, K4; CHECK >= 0; NOT NULL unless status = 'open'"]
   created_at timestamptz [not null, default: `now()`]
   indexes {
     starts_at
     plan_id [note: 'plan lock check']
   }
-  Note: 'Concrete plan of one class = plan + decisions on its recommendations; calculated by view v_session_plan (no copy)'
+  Note: '''Concrete plan of one class = plan + decisions on its recommendations; calculated by view v_session_plan (no copy).
+Deleted only while open and without check-ins.'''
 }
 
 Table checkin {
@@ -346,12 +348,13 @@ Table recommendation_decision {
   decision decision_type [not null]
   decided_at timestamptz [not null, default: `now()`]
   Note: '''Warnings are decided too. K3 = accepted / decided.
-Trigger: at most one accepted replacement per plan item and session.'''
+Trigger: at most one accepted replacement per plan item and session.
+Never edited; deleted (Undo) only while the session is closed.'''
 }
 
 // ───────────── Views and functions (calculated, not stored) ─────────────
 // item_duration_sec(reps_count, rep_duration_sec, is_symmetric, side) -> integer
-// plan_is_locked(plan_id) -> boolean            (any session uses the plan)
+// plan_is_locked(plan_id) -> boolean            (the check-in of a session of the plan is closed)
 // duplicate_plan(plan_id, title = NULL) -> new draft plan id
 // v_exercise_variation: exercise_id, variation_id, family_id   (pairs sharing a family, both directions)
 // v_plan_item:    plan_id, plan_item_id, seq, phase, position, exercise_id, side, reps_count, duration_sec

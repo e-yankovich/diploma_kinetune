@@ -1,6 +1,6 @@
 # Kinetune — Data Dictionary
 
-DBMS: PostgreSQL 18 · OLTP · normalised to 3NF · all objects in schema `kinetune` · DDL: `db/01_schema.sql`, `db/02_triggers.sql` (migration 0001), reporting views `db/06_reporting_views.sql` (migration 0005) · v0.7
+DBMS: PostgreSQL 18 · OLTP · normalised to 3NF · all objects in schema `kinetune` · DDL: `db/01_schema.sql`, `db/02_triggers.sql` (migration 0001), reporting views `db/06_reporting_views.sql` (migration 0005), life cycle rules `db/07_lifecycle_rules.sql` (migration 0006) · v0.8
 
 ---
 
@@ -283,6 +283,7 @@ Every account that logs in: coaches and admins now, clients later. **Personal da
 | `is_active` | boolean | no | | `true` | `false` = the account cannot log in. Used instead of deleting a user who owns plans or sessions. |
 | `created_at` | timestamptz | no | | `now()` | |
 | `last_login_at` | timestamptz | yes | | | Updated on successful login; NULL = never logged in |
+| `password_changed_at` | timestamptz | no | | `now()` | Time of the last password change (0006). Set only by a trigger: on insert and whenever `password_hash` changes, from the API or the maintenance script; a value written directly is ignored (**T**, DQ42). The backend rejects login tokens issued before it, so a password change logs out the other sessions. Not readable by `app_read`. |
 
 #### `role`
 | Column | Type | Null | Key | Default | Description and rules |
@@ -367,8 +368,9 @@ The **blueprint** of a class, built by the coach. It is checked with BR1–BR8 (
 - Any status → `draft`: the coach reopens the plan.
 - **Any change** to the plan's items (insert, update, delete) or to a plan field (title, notes, target duration, owner) moves a `completed` or `reviewed` plan back to `draft`, because the check has to be run again (**T**). If one statement changes a field and the status together, the field change wins and the plan becomes `draft`.
 - A session can be created only from a `reviewed` plan (**T**, DQ30).
+- The plan of an open session can still be edited (it then goes back to `draft`). The check-in of the session can be closed only while its plan is `reviewed` again (**T**, DQ37): the coach finishes the plan first.
 
-**Lock.** As soon as any session uses a plan (in any session status), the plan is **locked** (**T**, DQ31): its items and all its fields (title, notes, target duration, status) can no longer change; only the technical `updated_at` is maintained. The plan of a past or running class therefore never changes afterwards. To change a locked plan, the coach duplicates it with `duplicate_plan()` (§7) and edits the copy, which starts as a new `draft`. `plan_is_locked(plan_id)` tells the UI whether a plan is locked. A locked plan is always `reviewed`, because sessions are created only from reviewed plans.
+**Lock.** A plan is **locked** as soon as the check-in of any session that uses it is closed (session status `closed`, `reviewed` or `done`) (**T**, DQ31; changed in 0006, before it any session locked the plan). Until then the coach may edit the plan, and open and future sessions use the latest version. Once locked, its items and all its fields (title, notes, target duration, status) can no longer change; only the technical `updated_at` is maintained. The plan of a class whose recommendations were calculated therefore never changes afterwards; new sessions can still use it. To change a locked plan, the coach duplicates it with `duplicate_plan()` (§7) and edits the copy, which starts as a new `draft`. `plan_is_locked(plan_id)` tells the UI whether a plan is locked. A locked plan is always `reviewed`, because a check-in is closed only with a reviewed plan (DQ37).
 
 #### `plan_item`
 One exercise in a plan, at a given position within a phase.
@@ -397,16 +399,18 @@ One class. A session is the **concrete plan** of that class: the blueprint (`pla
 |---|---|---|---|---|---|
 | `id` | integer | no | PK | identity | |
 | `coach_id` | integer | no | FK → `app_user` | | Must be the plan's owner (**T**, DQ08) and hold the `coach` role (**T**, DQ21) |
-| `plan_id` | integer | no | FK → `plan` | | Must be a `reviewed` plan when the session is created (**T**, DQ30). The plan is locked from then on (DQ31). |
-| `group_name` | varchar(80) | no | | | Free label, e.g. "Tuesday evening". CHECK `btrim(group_name) <> ''`. |
-| `starts_at` | timestamptz | no | | | Planned start of the class |
+| `plan_id` | integer | no | FK → `plan` | | Must be a `reviewed` plan when the session is created or moved to another plan (**T**, DQ30). Can change only while the session is `open` (**T**, DQ38). The plan is locked when the check-in is closed (DQ31). |
+| `group_name` | varchar(80) | no | | | Free label, e.g. "Tuesday evening". CHECK `btrim(group_name) <> ''`. Can change only while the session is `open` (**T**, DQ38). |
+| `starts_at` | timestamptz | no | | | Planned start of the class. Can change only while the session is `open`; after the first check-in only within the same day in the studio's time zone, Europe/Vilnius (**T**, DQ38). |
 | `status` | session_status | no | | `open` | A new session starts as `open`; only forward transitions open → closed → reviewed → done (**T**, DQ04). See below. |
 | `checkin_token` | varchar(43) | no | UQ | | Random 32-byte value, base64url-encoded. It is the check-in link (`<site>/checkin/<token>`); the QR code is drawn from the link by the frontend, so neither is stored. Not guessable and not derived from the id. CHECK `checkin_token ~ '^[A-Za-z0-9_-]{43}$'`. |
 | `checkin_closed_at` | timestamptz | yes | | | Set when the coach closes the check-in. CHECK `(status = 'open') = (checkin_closed_at IS NULL)` (DQ04). |
-| `participants_present` | smallint | yes | | | Entered by the coach when closing the check-in (participants present at that moment); the base for the BR9/BR10 shares, K2 and K4. CHECK `>= 0`. Required from `closed` on: CHECK `status = 'open' OR participants_present IS NOT NULL` (DQ05). It can be corrected later. |
+| `participants_present` | smallint | yes | | | Entered by the coach when closing the check-in (participants present at that moment); the base for the BR9/BR10 shares, K2 and K4. CHECK `>= 0`. Required from `closed` on: CHECK `status = 'open' OR participants_present IS NOT NULL` (DQ05). Entered when the check-in is closed and changed only while the session is `closed`; fixed from `reviewed` on (**T**, DQ39). A changed number makes the backend calculate the recommendations again (DQ41). |
 | `created_at` | timestamptz | no | | `now()` | |
 
 Indexes: (`starts_at`) for the session list and per-period KPIs; (`plan_id`) for the plan lock check.
+
+**Editing and deleting a session** (0006). The coach edits a session only while its check-in is open (**T**, DQ38): the plan (another `reviewed` plan), the group, the date and the time. While there are no check-ins, everything can change; after the first check-in the date is fixed and the time can move only within the same day (Europe/Vilnius). The group name can still change. A session can be deleted only while it is `open` and has no check-ins (**T**, DQ40); later it is part of the class history. The rules hold for every database role.
 
 **Session status `reviewed`.** The coach moves a session from `closed` to `reviewed` when they have decided on **every** recommendation of the session (warnings are decided too, see `decision_type`) and the concrete plan has been checked again with BR1–BR8. A trigger rejects `reviewed` while any recommendation has no decision (**T**, DQ32); a session with no recommendations can be marked `reviewed` right away. This status is **not stored derived data**: it records a step the coach took (the session review), and the trigger only checks that the step is allowed. Whether the BR1–BR8 re-check was run is checked by the backend, which sets the status only after running it.
 
@@ -480,11 +484,13 @@ A recommendation with no decision row has not been answered yet. Warnings (BR11)
 
 At most one replacement can be accepted per plan item and session (**T**, DQ33), so the concrete plan has exactly one exercise per item. Accepting an alternative does not change the concrete plan; it is shown next to the original.
 
+**Undo and recalculation** (0006). A decision is never edited, but while the session is `closed` it can be deleted: Undo removes the decision row and the recommendation is undecided again. When the number of participants present changes, the backend deletes the session's recommendations (their decisions cascade) and calculates them again. Both deletes are allowed only while the session is `closed`; from `reviewed` on ("Finish preparation") decisions and recommendations are final (**T**, DQ41).
+
 ---
 
 ## 5. Relationships and delete behaviour
 
-The rule: deleting a session removes everything collected for it (supports data minimisation); reference and library data cannot be deleted while in use (exercises are deactivated instead).
+The rule: deleting a session removes everything collected for it (supports data minimisation); reference and library data cannot be deleted while in use (exercises are deactivated instead). Since 0006 a session can be deleted only while it is `open` and has no check-ins (DQ40), so in practice the cascade removes nothing but the session; the classes held stay as history.
 
 | Child.column | Parent | ON DELETE | Reason |
 |---|---|---|---|
@@ -503,14 +509,14 @@ The rule: deleting a session removes everything collected for it (supports data 
 | `user_role.granted_by` | `app_user` | SET NULL | The assignment stays valid if the granting admin is removed |
 | `plan_item.plan_id` | `plan` | CASCADE | Items belong to the plan |
 | `plan_item.exercise_id` | `exercise` | RESTRICT | Use `is_active = false` instead |
-| `session.plan_id` | `plan` | RESTRICT | Keeps session history interpretable; the plan is also locked (DQ31) |
+| `session.plan_id` | `plan` | RESTRICT | Keeps session history interpretable; the plan is also locked once the check-in is closed (DQ31) |
 | `checkin.session_id`, `feedback.session_id`, `recommendation.session_id` | `session` | CASCADE | Session data is deleted together with the session |
 | `checkin_discomfort.checkin_id` | `checkin` | CASCADE | |
 | `checkin_discomfort.body_area_id` | `body_area` | RESTRICT | |
-| `recommendation.plan_item_id` | `plan_item` | RESTRICT | Keeps history. Items of a plan with sessions cannot be deleted anyway (plan lock, DQ31). |
+| `recommendation.plan_item_id` | `plan_item` | RESTRICT | Keeps history. Recommendations exist only after the check-in is closed, and then the plan's items cannot be deleted anyway (plan lock, DQ31). |
 | `recommendation.rule_id` | `rule` | RESTRICT | |
 | `recommendation.candidate_exercise_id` | `exercise` | RESTRICT | |
-| `recommendation_decision.recommendation_id` | `recommendation` | CASCADE | 1:1 dependent |
+| `recommendation_decision.recommendation_id` | `recommendation` | CASCADE | 1:1 dependent; deleted with its recommendation when the recommendations are calculated again (DQ41) |
 
 ---
 
@@ -549,13 +555,19 @@ Data quality is grouped by dimension. Single-table rules are listed in §4. The 
 | DQ27 | Validity | Every compensating exercise in `exercise_compensation` is active | Q | error (library import fails) |
 | DQ28 | Completeness | Every active exercise has at least one primary joint | Q | warning |
 | DQ29 | Consistency | A new plan starts as `draft`; plan status moves draft → completed → reviewed (or back to `draft`); a plan that is not a draft has `target_duration_min`; any change to the plan or its items moves it back to `draft` | C + T | error |
-| DQ30 | Consistency | A session is created only from a `reviewed` plan (T); a plan used by a session is `reviewed` (Q) | T + Q | error |
-| DQ31 | Immutability | A plan used by any session is locked: its items and fields do not change | T | error |
+| DQ30 | Consistency | A session is created, or moved to another plan, only with a `reviewed` plan | T | error |
+| DQ31 | Immutability | A plan is locked when the check-in of any session that uses it is closed: its items and fields do not change (0006; before, any session locked it) | T | error |
 | DQ32 | Completeness | A session becomes `reviewed` only when every recommendation has a decision | T | error |
 | DQ33 | Consistency | At most one accepted replacement per plan item and session | T | error |
 | DQ34 | Completeness | Every body area shown in the check-in (`is_in_checkin`) has at least one joint | Q | error (seed fails) |
 | DQ35 | Completeness | Every exercise family has at least 2 exercises (a family with one exercise is allowed in the MVP; reported only) | Q | warning |
 | DQ36 | Consistency | At most one progression per pair of exercises: no duplicate edge, no progressions in both directions | C (unique index) | error |
+| DQ37 | Consistency | A check-in is closed only while the session's plan is `reviewed` (T); a plan used by a session with a closed check-in is `reviewed` (Q) | T + Q | error |
+| DQ38 | Immutability | Plan, group, date and time of a session change only while it is `open`; after the first check-in the date is fixed (time within the same day, Europe/Vilnius) | T | error |
+| DQ39 | Consistency | `participants_present` is entered when the check-in is closed and changes only while the session is `closed` | T | error |
+| DQ40 | Immutability | A session is deleted only while it is `open` and has no check-ins | T | error |
+| DQ41 | Immutability | Decisions and recommendations are deleted (Undo, recalculation) only while the session is `closed`; never edited | T | error |
+| DQ42 | Security | `app_user.password_changed_at` is set by the database whenever the password hash changes; no role writes it | T | error |
 
 Check queries (Q) are kept in Git next to the migrations and run (a) in the automated tests, (b) after every library import, and (c) before the pilot.
 
@@ -571,7 +583,7 @@ Derived values are calculated when they are read, not stored (3NF). Each formula
 | `v_plan_item` | view | Items of a **blueprint**: `plan_id`, `plan_item_id`, `seq`, `phase`, `position`, `exercise_id`, `side`, `reps_count`, `duration_sec` | Plan check BR1–BR8 on the blueprint (plan review); plan duration for BR8 = `sum(duration_sec)` |
 | `v_exercise_variation` | view | Variation pairs: `exercise_id`, `variation_id`, `family_id` — different exercises that share a family, both directions, one row per shared family | The variation graph as pairs (explanations, debugging). The candidate search reads `exercise_family_member` directly (one hop). |
 | `v_session_plan` | view | Items of the **concrete plan of a session**: `session_id`, `plan_id`, `plan_item_id`, `seq`, `phase`, `position`, `exercise_id` (effective, after accepted replacements), `original_exercise_id`, `is_replaced`, `replacement_recommendation_id`, `alternative_exercise_ids` (accepted alternatives, shown next to the original), `side`, `reps_count`, `duration_sec` (of the effective exercise) | Session view (US5.2); BR1–BR8 check on the concrete plan (session review) |
-| `plan_is_locked(plan_id)` | function | `true` when any session uses the plan | Lock trigger (DQ31); the UI shows a locked plan as read-only and offers "duplicate" |
+| `plan_is_locked(plan_id)` | function | `true` when the check-in of any session that uses the plan is closed (0006) | Lock trigger (DQ31); the UI shows a locked plan as read-only and offers "duplicate" |
 | `duplicate_plan(plan_id, title = NULL)` | function | Id of a new `draft` plan with the same coach, notes, target duration and items. Default title: `<title> (copy)`. Raises `P0002` if the plan does not exist. | Changing a locked plan (T9). Runs with the caller's rights; the API checks that the caller owns the plan. |
 | `v_checkin_summary` | view (0005) | Per session: `participants_present`, `checkin_count`, `base_count` (participants present; the number of check-ins when it is higher or not entered yet), `checkins_exceed_present`, `low_energy_count`, `poor_sleep_count` | Aggregated check-in results for the coach (US3.4) and the input of the recommendation rules; never single check-ins |
 | `v_checkin_discomfort` | view (0005) | Per session and body part of the check-in form (`is_in_checkin`): `body_area_id`, `body_area_code`, `body_area_name`, `discomfort_count`; zero rows included | Discomfort counts per body part (each factor counted separately, BR9/BR10) |

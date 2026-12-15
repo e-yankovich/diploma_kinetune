@@ -60,7 +60,7 @@ R = SELECT · I = INSERT · U = UPDATE (columns listed) · D = DELETE. A group a
 
 | Table | app_read | app_write (backend) | app_admin |
 |---|---|---|---|
-| `app_user` | R on `id`, `display_name`, `is_active`, `created_at`, `last_login_at` only | R (all columns, for login), I, U (`email`, `password_hash`, `display_name`, `is_active`, `last_login_at`) | — |
+| `app_user` | R on `id`, `display_name`, `is_active`, `created_at`, `last_login_at` only | R (all columns, for login and the token check), I, U (`email`, `password_hash`, `display_name`, `is_active`, `last_login_at`); `password_changed_at` is set only by a trigger (0006, DQ42) | — |
 | `role`, `permission`, `role_permission` | R | — | I, U, D |
 | `user_role` | R | I, D (granted / revoked, never edited) | U |
 | `body_area`, `muscle`, `joint`, `rule` | R | — | I, U, D |
@@ -68,10 +68,10 @@ R = SELECT · I = INSERT · U = UPDATE (columns listed) · D = DELETE. A group a
 | `exercise_family`, `exercise_family_member`, `exercise_compensation` | R | — | I, U, D |
 | `plan` | R | I, D, U (`title`, `notes`, `target_duration_min`, `status`) | — |
 | `plan_item` | R | I, D, U (`exercise_id`, `phase`, `position`, `side`, `reps_count`) | — |
-| `session` | R | I, D (cascades to the session's data), U (`group_name`, `starts_at`, `status`, `participants_present`) | — |
+| `session` | R | I, D (only an open session without check-ins, DQ40), U (`group_name`, `starts_at`, `status`, `participants_present`; `plan_id` since 0006, DQ38) | — |
 | `checkin`, `checkin_discomfort`, `feedback` | R | I only (participant answers are never edited) | — |
-| `recommendation` | R | I, U (`explanation`, `explanation_source`: LLM enrichment, T3) | — |
-| `recommendation_decision` | R | I only (a decision is final) | — |
+| `recommendation` | R | I, U (`explanation`, `explanation_source`: LLM enrichment, T3), D (recalculation, only while the session is `closed`; 0006, DQ41) | — |
+| `recommendation_decision` | R | I, D (Undo, only while the session is `closed`; 0006, DQ41); never edited | — |
 | Sequences | — | USAGE | — |
 
 Nobody except the owner `kinetune_migrator` can run DDL, `TRUNCATE` or disable triggers.
@@ -88,7 +88,7 @@ Nobody except the owner `kinetune_migrator` can run DDL, `TRUNCATE` or disable t
 | `plan_is_locked()` | EXECUTE | (inherited) | Caller; fixed `search_path` |
 | `duplicate_plan()` | — | EXECUTE | **Caller** (`kinetune_api`): it inserts with the backend's own grants; the API checks that the caller owns the plan |
 | `has_role()` | EXECUTE | (inherited) | Caller; fixed `search_path` |
-| Trigger functions (`fn_*`, 16) | — | — | **Owner** (`SECURITY DEFINER`, `search_path = kinetune, pg_temp`); fired by the triggers, never called directly |
+| Trigger functions (`fn_*`, 16 + 5 from 0006) | — | — | **Owner** (`SECURITY DEFINER`, `search_path = kinetune, pg_temp`); fired by the triggers, never called directly |
 
 `EXECUTE` is revoked from `PUBLIC` on every function. A new function must revoke it **explicitly in its own migration** (`REVOKE EXECUTE ON FUNCTION … FROM PUBLIC`): a function is executable by `PUBLIC` when it is created, and schema-level default privileges can add rights but cannot take this global default away. `privileges_test.sql` fails if any function is executable by `PUBLIC` (it caught exactly this when migration 0005 was written).
 
@@ -101,7 +101,7 @@ Every migration that adds an object goes through this list; `tests/privileges_te
 | Table | SELECT for `app_read` comes from default privileges (**T**). Grant **write** access explicitly in the same migration if the backend writes it: `app_write` for operational data, `app_admin` for reference/library data (**T** for the library and reference tables). Use column lists for `UPDATE`. |
 | View | Grant SELECT to `app_read` explicitly (**T**: every view is readable). Grant EXECUTE on every function the view calls to the roles that read it. |
 | Function | `REVOKE EXECUTE … FROM PUBLIC` explicitly in the migration; EXECUTE is never `PUBLIC` (**T**). Grant EXECUTE to the narrowest group that needs it. Set `search_path = kinetune, pg_temp`. |
-| Trigger function | `ALTER FUNCTION … SECURITY DEFINER SET search_path = kinetune, pg_temp` in `04_roles_privileges.sql` (**T**: every trigger function), and add its name to `TRIGGER_FUNCTIONS` in migration 0003 (downgrade). |
+| Trigger function | Create it `SECURITY DEFINER SET search_path = kinetune, pg_temp` and `REVOKE EXECUTE … FROM PUBLIC` in the migration's own SQL file (**T**: every trigger function); its downgrade drops it. A replaced function (`CREATE OR REPLACE`) states these attributes again, because replacing resets them. Migration 0006 (`07_lifecycle_rules.sql`) is the example. (The baseline functions get them from `04_roles_privileges.sql`, listed in `TRIGGER_FUNCTIONS` of migration 0003; applied migrations are not edited.) |
 | Enum type | No grant needed (types are usable by everyone who can use the schema). |
 | Group role | Only in `04_roles_privileges.sql`, created if missing, `NOLOGIN`. |
 
@@ -109,10 +109,10 @@ Every migration that adds an object goes through this list; `tests/privileges_te
 
 ## 4. Tests
 
-`db/tests/privileges_test.sql` runs as a superuser after the migrations, creates its own fixture rows (ids 9001+) and rolls everything back, so it works on an empty database and on one with test data. 93 checks (PASS lines); it checks:
+`db/tests/privileges_test.sql` runs as a superuser after the migrations, creates its own fixture rows (ids 9001+) and rolls everything back, so it works on an empty database and on one with test data. 106 checks (PASS lines); it checks:
 
 - catalog rules: no application role is a superuser; every table and view is readable by `app_read`; no function is executable by `PUBLIC`; every trigger function is `SECURITY DEFINER` with a fixed `search_path`; the backend cannot write reference, library or access-control tables; `app_admin` can maintain them;
-- `kinetune_api`: the use cases it needs work (login read, check-in, plan edit, decisions, duplicate a plan, read the views), everything else is rejected (editing check-ins, decisions, the library, rule texts, permissions, DDL), and the business rules still apply to it (DQ03, DQ05, DQ22, DQ30–DQ32);
+- `kinetune_api`: the use cases it needs work (login read, password change, check-in, plan edit, decisions and their undo, recalculation, changing the plan of an open session, deleting an open session without check-ins, duplicate a plan, read the views), everything else is rejected (editing check-ins, editing decisions, writing `password_changed_at`, the library, rule texts, permissions, DDL), and the business rules still apply to it (DQ03, DQ05, DQ22, DQ30–DQ32, DQ38–DQ41);
 - reporting views (0005): the KPIs, check-in counts and the masked e-mail of the fixture data have the expected values (K2 0.200, K3 0.500, K4 0.200; open sessions not listed; `c***@kinetune.test`);
 - `kinetune_reader`: reads data and views, reads accounts only through `v_app_user_masked`, cannot read e-mail or password hashes, cannot write (also not through a view) or duplicate a plan;
 - `app_admin`: maintains the library (families, compensation, edges) and rule texts, but cannot run DDL;

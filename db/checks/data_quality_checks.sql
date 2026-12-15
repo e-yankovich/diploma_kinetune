@@ -111,11 +111,13 @@ SELECT check_id, severity, detail FROM (
        AND NOT EXISTS (SELECT 1 FROM exercise_joint j WHERE j.exercise_id = e.id AND j.is_primary)
 
     UNION ALL
-    -- a plan used by a session must have been reviewed (it is locked since then)
-    SELECT 'DQ30', 'error', format('plan %s is used by session(s) but has status %s', p.id, p.status)
+    -- a plan locked by a closed check-in must be reviewed (closing needs a
+    -- reviewed plan, and the plan cannot change after that). The plan of an
+    -- open session may be a draft again: the coach is still editing it.
+    SELECT 'DQ37', 'error', format('plan %s is used by a session with a closed check-in but has status %s', p.id, p.status)
       FROM plan p
      WHERE p.status <> 'reviewed'
-       AND EXISTS (SELECT 1 FROM session s WHERE s.plan_id = p.id)
+       AND EXISTS (SELECT 1 FROM session s WHERE s.plan_id = p.id AND s.status <> 'open')
 
     UNION ALL
     SELECT 'DQ34', 'error', format('body area "%s" is shown in the check-in but has no joint', b.code)

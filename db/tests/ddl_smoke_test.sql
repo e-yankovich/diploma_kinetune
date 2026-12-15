@@ -1,8 +1,8 @@
 -- Kinetune — DDL smoke test
 -- Runs a valid end-to-end flow, then checks that each constraint/trigger
 -- rejects bad data. Everything is rolled back at the end.
--- Needs 01_schema.sql, 02_triggers.sql and 04_roles_privileges.sql applied
--- (tests/run_ddl_test.sh does this). The test inserts its own reference rows.
+-- Needs 01_schema.sql, 02_triggers.sql, 04_roles_privileges.sql and
+-- 07_lifecycle_rules.sql applied (tests/run_ddl_test.sh does this). The test inserts its own reference rows.
 -- psql -v ON_ERROR_STOP=1 -f tests/ddl_smoke_test.sql
 
 BEGIN;
@@ -175,18 +175,62 @@ SELECT pg_temp.expect_fail('language en/ru',
 SELECT pg_temp.expect_fail('feedback before check-in is closed',
   $q$INSERT INTO feedback (session_id, rating) VALUES (1,4)$q$);
 
--- ---------- plan lock: any session locks its plan ----------
-SELECT pg_temp.expect_true('plan with a session is locked', plan_is_locked(1));
-SELECT pg_temp.expect_fail('DQ31 locked plan (open session): add an item',
-  $q$INSERT INTO plan_item (plan_id, exercise_id, phase, position, reps_count) VALUES (1,1,'cool_down',1,5)$q$);
-SELECT pg_temp.expect_fail('DQ31 locked plan (open session): rename',
-  $q$UPDATE plan SET title = 'Renamed' WHERE id = 1$q$);
+-- ---------- session edits and delete while open (DQ38, DQ39, DQ40) ----------
+-- fixed times: Vilnius is UTC+2 in December
+INSERT INTO session (id, coach_id, plan_id, group_name, starts_at, checkin_token) OVERRIDING SYSTEM VALUE VALUES
+  (50, 1, 1, 'Edit test',   '2026-12-20 18:00+02', repeat('e', 43)),
+  (51, 1, 1, 'Delete test', '2026-12-20 18:00+02', repeat('f', 43));
+UPDATE session SET starts_at = '2026-12-22 19:00+02', group_name = 'Edit test 2' WHERE id = 50;
+SELECT pg_temp.expect_true('DQ38 without check-ins the date, time and group can change',
+  (SELECT starts_at = '2026-12-22 19:00+02' AND group_name = 'Edit test 2' FROM session WHERE id = 50));
+INSERT INTO checkin (session_id, energy, poor_sleep, language) VALUES (50, 'normal', false, 'en');
+UPDATE session SET starts_at = '2026-12-22 23:30+02', group_name = 'Edit test 3' WHERE id = 50;
+SELECT pg_temp.expect_true('DQ38 after a check-in the time can move on the same day, the group can change',
+  (SELECT starts_at = '2026-12-22 23:30+02' AND group_name = 'Edit test 3' FROM session WHERE id = 50));
+SELECT pg_temp.expect_fail('DQ38 after a check-in the date is fixed',
+  $q$UPDATE session SET starts_at = '2026-12-23 19:00+02' WHERE id = 50$q$);
+SELECT pg_temp.expect_fail('DQ38 the day is taken in Vilnius time (22:30 UTC = 00:30 the next day)',
+  $q$UPDATE session SET starts_at = '2026-12-22 22:30+00' WHERE id = 50$q$);
+SELECT pg_temp.expect_fail('DQ39 participants present cannot be entered while the check-in is open',
+  $q$UPDATE session SET participants_present = 3 WHERE id = 50$q$);
+SELECT pg_temp.expect_fail('DQ40 a session with check-ins cannot be deleted',
+  $q$DELETE FROM session WHERE id = 50$q$);
+DELETE FROM session WHERE id = 51;
+SELECT pg_temp.expect_true('DQ40 an open session without check-ins can be deleted',
+  NOT EXISTS (SELECT 1 FROM session WHERE id = 51));
+
+-- ---------- plan lock: only a closed check-in locks the plan ----------
+SELECT pg_temp.expect_true('DQ31 plan used only by an open session is not locked', NOT plan_is_locked(1));
+UPDATE plan_item SET reps_count = reps_count WHERE id = 1;
+SELECT pg_temp.expect_true('DQ31 the plan of an open session can be edited (back to draft)',
+  (SELECT status = 'draft' FROM plan WHERE id = 1));
+SELECT pg_temp.expect_fail('DQ37 close the check-in while the plan is a draft',
+  $q$UPDATE session SET status = 'closed', participants_present = 1 WHERE id = 1$q$);
+UPDATE plan SET status = 'completed' WHERE id = 1;
+SELECT pg_temp.expect_fail('DQ37 close the check-in while the plan is completed (warnings not confirmed)',
+  $q$UPDATE session SET status = 'closed', participants_present = 1 WHERE id = 1$q$);
+UPDATE plan SET status = 'reviewed' WHERE id = 1;
 
 SELECT pg_temp.expect_fail('DQ05 close without participants_present',
   $q$UPDATE session SET status = 'closed' WHERE id = 1$q$);
 UPDATE session SET status = 'closed', participants_present = 1 WHERE id = 1;
 SELECT pg_temp.expect_true('close sets checkin_closed_at',
   (SELECT checkin_closed_at IS NOT NULL FROM session WHERE id = 1));
+SELECT pg_temp.expect_true('DQ31 closing the check-in locks the plan', plan_is_locked(1));
+UPDATE session SET participants_present = 2 WHERE id = 1;
+UPDATE session SET participants_present = 1 WHERE id = 1;
+SELECT pg_temp.expect_true('DQ39 participants present can change while the session is closed',
+  (SELECT participants_present = 1 FROM session WHERE id = 1));
+SELECT pg_temp.expect_fail('DQ38 a closed session: the group cannot change',
+  $q$UPDATE session SET group_name = 'Renamed' WHERE id = 1$q$);
+SELECT pg_temp.expect_fail('DQ38 a closed session: the time cannot change',
+  $q$UPDATE session SET starts_at = starts_at + interval '5 minutes' WHERE id = 1$q$);
+SELECT pg_temp.expect_fail('DQ40 a closed session cannot be deleted',
+  $q$DELETE FROM session WHERE id = 1$q$);
+SELECT pg_temp.expect_fail('DQ31 locked plan (closed check-in): add an item',
+  $q$INSERT INTO plan_item (plan_id, exercise_id, phase, position, reps_count) VALUES (1,1,'cool_down',1,5)$q$);
+SELECT pg_temp.expect_fail('DQ31 locked plan (closed check-in): rename',
+  $q$UPDATE plan SET title = 'Renamed' WHERE id = 1$q$);
 
 INSERT INTO recommendation (session_id, plan_item_id, rule_id, form, candidate_exercise_id,
                             affected_count, explanation, explanation_source)
@@ -197,7 +241,20 @@ INSERT INTO recommendation (session_id, plan_item_id, rule_id, form, is_warning,
 INSERT INTO recommendation (session_id, plan_item_id, rule_id, form, candidate_exercise_id,
                             affected_count, explanation, explanation_source)
   VALUES (1, 2, 10, 'replacement', 4, 1, 'Another candidate for the same item', 'template');  -- rec 3
+INSERT INTO recommendation_decision (recommendation_id, decision) VALUES (1, 'declined');
+DELETE FROM recommendation_decision WHERE recommendation_id = 1;
+SELECT pg_temp.expect_true('DQ41 undo: a decision can be deleted while the session is closed',
+  NOT EXISTS (SELECT 1 FROM recommendation_decision WHERE recommendation_id = 1));
 INSERT INTO recommendation_decision (recommendation_id, decision) VALUES (1, 'accepted');
+-- recalculation: recommendations are deleted with their decisions
+INSERT INTO recommendation (id, session_id, plan_item_id, rule_id, form, candidate_exercise_id,
+                            affected_count, explanation, explanation_source) OVERRIDING SYSTEM VALUE
+  VALUES (40, 1, 3, 9, 'alternative', 3, 1, 'To be recalculated', 'template');
+INSERT INTO recommendation_decision (recommendation_id, decision) VALUES (40, 'accepted');
+DELETE FROM recommendation WHERE id = 40;
+SELECT pg_temp.expect_true('DQ41 a recommendation can be deleted while closed; its decision cascades',
+  NOT EXISTS (SELECT 1 FROM recommendation WHERE id = 40)
+  AND NOT EXISTS (SELECT 1 FROM recommendation_decision WHERE recommendation_id = 40));
 SELECT pg_temp.expect_fail('DQ33 second accepted replacement for the same item',
   $q$INSERT INTO recommendation_decision (recommendation_id, decision) VALUES (3, 'accepted')$q$);
 INSERT INTO recommendation_decision (recommendation_id, decision) VALUES (3, 'declined');
@@ -211,6 +268,10 @@ INSERT INTO recommendation_decision (recommendation_id, decision) VALUES (2, 'ac
 UPDATE session SET status = 'reviewed' WHERE id = 1;
 SELECT pg_temp.expect_true('reviewed allowed when every recommendation is decided',
   (SELECT status = 'reviewed' FROM session WHERE id = 1));
+SELECT pg_temp.expect_fail('DQ41 decisions are final from reviewed on (no undo)',
+  $q$DELETE FROM recommendation_decision WHERE recommendation_id = 1$q$);
+SELECT pg_temp.expect_fail('DQ41 recommendations cannot be deleted from reviewed on',
+  $q$DELETE FROM recommendation WHERE id = 2$q$);
 
 -- concrete plan of the session: the accepted replacement swaps the exercise,
 -- the blueprint stays as it is
@@ -226,7 +287,11 @@ SELECT pg_temp.expect_true('plan_item is unchanged by the decision',
   (SELECT exercise_id = 2 FROM plan_item WHERE id = 2));
 
 INSERT INTO feedback (session_id, rating, comment) VALUES (1, 5, 'Good');
-UPDATE session SET status = 'done', participants_present = 6 WHERE id = 1;
+SELECT pg_temp.expect_fail('DQ39 participants present is fixed from reviewed on',
+  $q$UPDATE session SET participants_present = 6 WHERE id = 1$q$);
+UPDATE session SET status = 'done' WHERE id = 1;
+SELECT pg_temp.expect_fail('DQ39 participants present is fixed when the class is done',
+  $q$UPDATE session SET participants_present = 6 WHERE id = 1$q$);
 DO $$ BEGIN RAISE NOTICE 'PASS  valid flow completed'; END $$;
 
 -- ---------- plan lock after the class ----------
@@ -263,6 +328,22 @@ BEGIN
 END $$;
 SELECT pg_temp.expect_fail('duplicate_plan of a missing plan',
   $q$SELECT duplicate_plan(9999)$q$);
+
+-- ---------- password change time (DQ42) ----------
+SELECT pg_temp.expect_true('DQ42 a new account gets password_changed_at',
+  (SELECT password_changed_at = now() FROM app_user WHERE id = 1));
+ALTER TABLE app_user DISABLE TRIGGER trg_app_user_password_changed;
+UPDATE app_user SET password_changed_at = '2026-01-01' WHERE id = 1;
+ALTER TABLE app_user ENABLE TRIGGER trg_app_user_password_changed;
+UPDATE app_user SET display_name = 'Coach A' WHERE id = 1;
+SELECT pg_temp.expect_true('DQ42 other changes keep password_changed_at',
+  (SELECT password_changed_at = '2026-01-01' FROM app_user WHERE id = 1));
+UPDATE app_user SET password_changed_at = '2030-01-01' WHERE id = 1;
+SELECT pg_temp.expect_true('DQ42 password_changed_at cannot be set directly',
+  (SELECT password_changed_at = '2026-01-01' FROM app_user WHERE id = 1));
+UPDATE app_user SET password_hash = 'argon2id$new' WHERE id = 1;
+SELECT pg_temp.expect_true('DQ42 a new password hash sets password_changed_at',
+  (SELECT password_changed_at = now() FROM app_user WHERE id = 1));
 
 -- ---------- rejections: constraints ----------
 SELECT pg_temp.expect_fail('email must be lower-case',
@@ -342,7 +423,13 @@ UPDATE plan SET status = 'completed' WHERE title = 'Other plan';
 UPDATE plan SET status = 'reviewed'  WHERE title = 'Other plan';
 INSERT INTO session (coach_id, plan_id, group_name, starts_at, checkin_token)
   SELECT 1, id, 'Thursday', now(), repeat('c', 43) FROM plan WHERE title = 'Other plan';
+UPDATE session SET plan_id = 1 WHERE group_name = 'Thursday';
+SELECT pg_temp.expect_true('DQ38 the plan of an open session can change to another reviewed plan',
+  (SELECT plan_id = 1 FROM session WHERE group_name = 'Thursday'));
+UPDATE session SET plan_id = (SELECT id FROM plan WHERE title = 'Other plan') WHERE group_name = 'Thursday';
 UPDATE session SET status = 'closed', participants_present = 0 WHERE group_name = 'Thursday';
+SELECT pg_temp.expect_fail('DQ38 a closed session: the plan cannot change',
+  $q$UPDATE session SET plan_id = 1 WHERE group_name = 'Thursday'$q$);
 SELECT pg_temp.expect_fail('DQ01 plan item from another plan',
   $q$INSERT INTO recommendation (session_id, plan_item_id, rule_id, form, candidate_exercise_id, affected_count, explanation, explanation_source) SELECT id,2,9,'alternative',3,1,'x','template' FROM session WHERE group_name = 'Thursday'$q$);
 SELECT pg_temp.expect_fail('DQ05 participants_present cannot be removed after close',
@@ -359,11 +446,9 @@ SELECT pg_temp.expect_fail('DQ08 session plan must belong to its coach',
 SELECT pg_temp.expect_fail('duplicate position fails at constraint check',
   $q$UPDATE plan_item SET position = 1 WHERE plan_id = (SELECT id FROM plan WHERE title = 'Scratch plan') AND position = 2; SET CONSTRAINTS uq_plan_item_position IMMEDIATE$q$);
 
--- cascade: deleting a session removes its participant data
-DELETE FROM session WHERE id = 1;
-SELECT pg_temp.expect_true('deleting a session cascades to its data',
-  NOT EXISTS (SELECT 1 FROM checkin) AND NOT EXISTS (SELECT 1 FROM recommendation)
-  AND NOT EXISTS (SELECT 1 FROM feedback));
+-- a finished class is history: it cannot be deleted (DQ40)
+SELECT pg_temp.expect_fail('DQ40 a done session with check-ins cannot be deleted',
+  $q$DELETE FROM session WHERE id = 1$q$);
 -- cascade: deleting an exercise removes its family and compensation rows
 DELETE FROM exercise_compensation WHERE compensation_exercise_id = 5;
 DELETE FROM exercise WHERE id = 5;

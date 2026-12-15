@@ -135,26 +135,28 @@ INSERT INTO exercise (id, name, mode, starting_pose, difficulty, rep_duration_se
 INSERT INTO exercise_joint (exercise_id, joint_id, is_primary, load_level)
   SELECT 9001, id, true, 'low' FROM joint WHERE name = 'knee';
 
--- plan 9001: reviewed and used by sessions (locked); plan 9002: draft, unlocked
+-- plan 9001: reviewed, locked (session 9001 is closed); plan 9002: draft;
+-- plan 9003: reviewed, unlocked (for changing the plan of an open session)
 INSERT INTO plan (id, coach_id, title) OVERRIDING SYSTEM VALUE VALUES
-  (9001, 9001, 'Priv locked plan'), (9002, 9001, 'Priv draft plan');
+  (9001, 9001, 'Priv locked plan'), (9002, 9001, 'Priv draft plan'), (9003, 9001, 'Priv other plan');
 INSERT INTO plan_item (id, plan_id, exercise_id, phase, position, reps_count) OVERRIDING SYSTEM VALUE VALUES
   (9001, 9001, 9001, 'warm_up', 1, 10),
   (9002, 9001, 9002, 'main',    1, 4),
-  (9003, 9002, 9001, 'warm_up', 1, 10);
-UPDATE plan SET target_duration_min = 45 WHERE id = 9001;
-UPDATE plan SET status = 'completed' WHERE id = 9001;
-UPDATE plan SET status = 'reviewed'  WHERE id = 9001;
+  (9003, 9002, 9001, 'warm_up', 1, 10),
+  (9004, 9003, 9002, 'main',    1, 4);
+UPDATE plan SET target_duration_min = 45 WHERE id IN (9001, 9003);
+UPDATE plan SET status = 'completed' WHERE id IN (9001, 9003);
+UPDATE plan SET status = 'reviewed'  WHERE id IN (9001, 9003);
 
 -- S9001: closed, with a check-in, feedback and two recommendations;
--- S9002: open (accepts check-ins); S9003: closed, for the delete test
+-- S9002: open (accepts check-ins); S9003: open, no check-ins (delete test)
 INSERT INTO session (id, coach_id, plan_id, group_name, starts_at, checkin_token) OVERRIDING SYSTEM VALUE VALUES
   (9001, 9001, 9001, 'Priv closed', now(), rpad('priv_s1_', 43, 'x')),
   (9002, 9001, 9001, 'Priv open',   now(), rpad('priv_s2_', 43, 'x')),
   (9003, 9001, 9001, 'Priv delete', now(), rpad('priv_s3_', 43, 'x'));
 INSERT INTO checkin (id, session_id, energy, poor_sleep, language) OVERRIDING SYSTEM VALUE VALUES
-  (9001, 9001, 'low', true, 'en'), (9003, 9003, 'normal', false, 'ru');
-UPDATE session SET status = 'closed', participants_present = 5 WHERE id IN (9001, 9003);
+  (9001, 9001, 'low', true, 'en');
+UPDATE session SET status = 'closed', participants_present = 5 WHERE id = 9001;
 INSERT INTO feedback (session_id, rating) VALUES (9001, 5);
 INSERT INTO recommendation (id, session_id, plan_item_id, rule_id, form, candidate_exercise_id,
                             affected_count, explanation, explanation_source) OVERRIDING SYSTEM VALUE VALUES
@@ -166,9 +168,16 @@ INSERT INTO recommendation (id, session_id, plan_item_id, rule_id, form, is_warn
 -- =========================== kinetune_api ===========================
 SET ROLE kinetune_api;
 SELECT pg_temp.expect_ok  ('read password hash for login',          $q$SELECT password_hash FROM app_user WHERE email = 'coach.priv@kinetune.test'$q$);
+SELECT pg_temp.expect_ok  ('read the password change time (token check)', $q$SELECT password_changed_at FROM app_user WHERE id = 9001$q$);
+SELECT pg_temp.expect_ok  ('change the password',                   $q$UPDATE app_user SET password_hash = password_hash WHERE id = 9001$q$);
+SELECT pg_temp.expect_fail('set the password change time directly', $q$UPDATE app_user SET password_changed_at = now() WHERE id = 9001$q$);
 SELECT pg_temp.expect_ok  ('submit a check-in (open session)',      $q$INSERT INTO checkin (session_id, energy, poor_sleep, language) VALUES (9002, 'normal', false, 'en')$q$);
 SELECT pg_temp.expect_ok  ('LLM enrichment of an explanation',      $q$UPDATE recommendation SET explanation = 'LLM text', explanation_source = 'llm' WHERE id = 9002$q$);
-SELECT pg_temp.expect_ok  ('record a decision',                     $q$INSERT INTO recommendation_decision (recommendation_id, decision) VALUES (9001, 'accepted')$q$);
+SELECT pg_temp.expect_ok  ('record a decision',                     $q$INSERT INTO recommendation_decision (recommendation_id, decision) VALUES (9001, 'declined')$q$);
+SELECT pg_temp.expect_ok  ('undo a decision (session closed)',      $q$DELETE FROM recommendation_decision WHERE recommendation_id = 9001$q$);
+SELECT pg_temp.expect_ok  ('record the decision again',             $q$INSERT INTO recommendation_decision (recommendation_id, decision) VALUES (9001, 'accepted')$q$);
+SELECT pg_temp.expect_ok  ('add a recommendation (to recalculate)', $q$INSERT INTO recommendation (session_id, plan_item_id, rule_id, form, candidate_exercise_id, affected_count, explanation, explanation_source) VALUES (9001, 9001, 9, 'alternative', 9002, 1, 'Recalculate me', 'template')$q$);
+SELECT pg_temp.expect_ok  ('recalculate: delete a recommendation (session closed)', $q$DELETE FROM recommendation WHERE session_id = 9001 AND explanation = 'Recalculate me'$q$);
 SELECT pg_temp.expect_ok  ('create a plan',                         $q$INSERT INTO plan (coach_id, title) VALUES (9001, 'New plan')$q$);
 SELECT pg_temp.expect_ok  ('set the target duration',               $q$UPDATE plan SET target_duration_min = 40 WHERE id = 9002$q$);
 SELECT pg_temp.expect_ok  ('set the plan status',                   $q$UPDATE plan SET status = 'completed' WHERE id = 9002$q$);
@@ -191,7 +200,13 @@ SELECT pg_temp.expect_fail('DQ05 close without participants present', $q$UPDATE 
 -- normal flow continues
 SELECT pg_temp.expect_ok  ('decide the last recommendation',        $q$INSERT INTO recommendation_decision (recommendation_id, decision) VALUES (9002, 'declined')$q$);
 SELECT pg_temp.expect_ok  ('mark a session reviewed (all decided)', $q$UPDATE session SET status = 'reviewed' WHERE id = 9001$q$);
-SELECT pg_temp.expect_ok  ('delete a session (cascades to its data)', $q$DELETE FROM session WHERE id = 9003$q$);
+SELECT pg_temp.expect_fail('DQ41 undo a decision of a reviewed session', $q$DELETE FROM recommendation_decision WHERE recommendation_id = 9001$q$);
+SELECT pg_temp.expect_fail('DQ41 delete recommendations of a reviewed session', $q$DELETE FROM recommendation WHERE session_id = 9001$q$);
+SELECT pg_temp.expect_ok  ('change the plan of an open session',   $q$UPDATE session SET plan_id = 9003 WHERE id = 9002$q$);
+SELECT pg_temp.expect_ok  ('delete an open session without check-ins', $q$DELETE FROM session WHERE id = 9003$q$);
+SELECT pg_temp.expect_fail('DQ40 delete a session with check-ins',  $q$DELETE FROM session WHERE id = 9001$q$);
+SELECT pg_temp.expect_fail('DQ38 change the plan of a reviewed session', $q$UPDATE session SET plan_id = 9003 WHERE id = 9001$q$);
+SELECT pg_temp.expect_fail('DQ39 change participants present of a reviewed session', $q$UPDATE session SET participants_present = 6 WHERE id = 9001$q$);
 -- not allowed
 SELECT pg_temp.expect_fail('edit a participant''s check-in',        $q$UPDATE checkin SET energy = 'high' WHERE id = 9001$q$);
 SELECT pg_temp.expect_fail('delete feedback',                       $q$DELETE FROM feedback$q$);

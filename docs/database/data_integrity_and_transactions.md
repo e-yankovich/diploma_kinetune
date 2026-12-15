@@ -2,7 +2,7 @@
 
 DBMS: PostgreSQL 18 · Backend: FastAPI + SQLAlchemy · Migrations: Alembic
 
-Rule IDs (DQ01–DQ36) refer to §6 of the data dictionary.
+Rule IDs (DQ01–DQ42) refer to §6 of the data dictionary.
 
 ---
 
@@ -47,7 +47,7 @@ Declared in `db/01_schema.sql` (migration 0001) plus the password-hash check (`0
 
 ### 2.3 Triggers (procedural)
 
-Rules that need data from another table, or from the row's previous state, cannot be written as `CHECK`. They are triggers written in PL/pgSQL (`db/02_triggers.sql`: 18 triggers, plus the helper functions `has_role(user_id, role_code)` and `plan_is_locked(plan_id)`). Every trigger raises an exception with a clear message and SQLSTATE `P0001` (or `23514` for check-like violations), so the API can map it to an HTTP 409/422 answer.
+Rules that need data from another table, or from the row's previous state, cannot be written as `CHECK`. They are triggers written in PL/pgSQL (`db/02_triggers.sql`: 18 triggers, plus the helper functions `has_role(user_id, role_code)` and `plan_is_locked(plan_id)`; `db/07_lifecycle_rules.sql`, migration 0006: 6 more triggers and the new plan lock). Every trigger raises an exception with a clear message and SQLSTATE `P0001` (or `23514` for check-like violations), so the API can map it to an HTTP 409/422 answer.
 
 | Trigger (table, timing) | Rule | DQ |
 |---|---|---|
@@ -57,8 +57,13 @@ Rules that need data from another table, or from the row's previous state, canno
 | `trg_session_plan_reviewed` (`session`; BEFORE INSERT/UPDATE of `plan_id`) | A session is created only from a `reviewed` plan. Locks the plan row `FOR SHARE` (§3.4). | DQ30 |
 | `trg_session_owner` (`session`; BEFORE INSERT/UPDATE) | The session's coach owns the plan and holds the `coach` role | DQ08, DQ21 |
 | `trg_plan_owner` (`plan`; BEFORE INSERT/UPDATE) | The plan's owner holds the `coach` role | DQ21 |
-| `trg_plan_status` (`plan`; BEFORE INSERT/UPDATE) | A new plan starts as `draft`; draft → completed → reviewed, or back to `draft`; any changed field (title, notes, target, owner) moves the plan back to `draft`; a locked plan cannot change at all (`updated_at` alone is not a change) | DQ29, DQ31 |
+| `trg_plan_status` (`plan`; BEFORE INSERT/UPDATE) | A new plan starts as `draft`; draft → completed → reviewed, or back to `draft`; any changed field (title, notes, target, owner) moves the plan back to `draft`; a locked plan (a closed check-in, 0006) cannot change at all (`updated_at` alone is not a change) | DQ29, DQ31 |
 | `trg_plan_item_guard` (`plan_item`; BEFORE INSERT/UPDATE/DELETE) | Rejects any item change of a locked plan; otherwise moves a completed/reviewed plan back to `draft`. Locks the plan row `FOR UPDATE` (§3.4). | DQ29, DQ31 |
+| `trg_session_close_plan_reviewed` (`session`; BEFORE UPDATE of `status`, open → closed; 0006) | The check-in is closed only while the plan is `reviewed`. Locks the plan row `FOR SHARE` (§3.4). | DQ37 |
+| `trg_session_edit_guard` (`session`; BEFORE UPDATE of `plan_id`, `group_name`, `starts_at`, `participants_present`; 0006) | Plan, group, date and time change only while `open`; after the first check-in the date is fixed (same day, Europe/Vilnius). `participants_present` is entered when the check-in is closed and changes only while `closed`. | DQ38, DQ39 |
+| `trg_session_delete_guard` (`session`; BEFORE DELETE; 0006) | Only an `open` session without check-ins can be deleted | DQ40 |
+| `trg_recommendation_delete_guard` (`recommendation`), `trg_decision_delete_guard` (`recommendation_decision`) (BEFORE DELETE; 0006) | Delete (Undo, recalculation) only while the session is `closed`. Locks the session row `FOR SHARE` (§3.4). | DQ41 |
+| `trg_app_user_password_changed` (`app_user`; BEFORE INSERT/UPDATE of `password_hash`, `password_changed_at`; 0006) | Sets `password_changed_at` on insert and on every password change; ignores a value written directly | DQ42 |
 | `trg_plan_item_side` (`plan_item`; BEFORE INSERT/UPDATE) | A symmetric exercise has `side = 'both'` | DQ25 |
 | `trg_plan_set_updated_at` (`plan`; BEFORE UPDATE), `trg_plan_touch_from_item` (`plan_item`; AFTER INSERT/UPDATE/DELETE) | Keep `plan.updated_at` current | — |
 | `trg_recommendation_consistency` (`recommendation`; BEFORE INSERT) | The plan item belongs to the session's plan; the candidate differs from the original exercise | DQ01, DQ02 |
@@ -79,7 +84,7 @@ The API (Pydantic models) validates every request before it reaches the database
 
 ### 2.5 Check queries
 
-The rules that concern the library or the data as a whole (DQ09–DQ17, DQ24, DQ26–DQ28, DQ34, DQ35, and the data check of DQ30) are SQL queries stored in `db/checks/`. Each query returns the rows that **violate** the rule, so an empty result means the rule holds. They run:
+The rules that concern the library or the data as a whole (DQ09–DQ17, DQ24, DQ26–DQ28, DQ34, DQ35, and the data check of DQ37) are SQL queries stored in `db/checks/`. Each query returns the rows that **violate** the rule, so an empty result means the rule holds. They run:
 
 - at the end of every library/seed import, **inside the import transaction**: if any error-level check returns rows, the whole import is rolled back (§3.6);
 - in the automated tests (CI);
@@ -91,7 +96,8 @@ Warning-level checks (DQ11, DQ13, DQ15, DQ16, DQ17, DQ28, DQ35) are reported but
 
 - Passwords are stored only as argon2id hashes (`app_user.password_hash`).
 - Participants are anonymous: no table has a column for their name, contact, IP address or device id (DQ20). A test scans column names in `information_schema` for forbidden patterns (`ip`, `phone`, `device`, …).
-- Deleting a session deletes all participant data collected for it in one statement (cascade to `checkin`, `checkin_discomfort`, `feedback`, `recommendation`, `recommendation_decision`).
+- Deleting a session deletes all data collected for it in one statement (cascade to `checkin`, `checkin_discomfort`, `feedback`, `recommendation`, `recommendation_decision`). Since 0006 only an `open` session without check-ins can be deleted (DQ40): a class that took place stays in the history, and its check-ins carry no personal data.
+- A password change sets `app_user.password_changed_at` (DQ42); login tokens issued earlier are rejected by the backend.
 
 ### 2.7 Plan and session model
 
@@ -110,20 +116,24 @@ Declined and undecided recommendations change nothing. At most one replacement p
 ```text
 plan:     draft ──► completed ──► reviewed           (any change ──► draft)
                                      │
-                                     ▼  session created (plan is now locked)
+                                     ▼  session created (the plan can still be edited)
 session:  open ──► closed ──► reviewed ──► done
                     │            ▲
                     │            └ every recommendation decided (DQ32)
-                    └ recommendations generated (T2)
+                    └ plan reviewed (DQ37), plan now locked (DQ31),
+                      recommendations generated (T2)
 ```
 
 **Protection of past sessions (plan lock).** If a session's plan could still change, the concrete plan of that session would change afterwards: its items, durations and the targets of its recommendations. Therefore:
 
 1. A session can be created only from a `reviewed` plan (DQ30).
-2. From that moment the plan is **locked** (DQ31), whatever the session's status: no item can be inserted, changed or deleted, and no plan field (title, notes, target duration, status) can change.
-3. To change a locked plan, the coach duplicates it (`duplicate_plan()`, T9) and edits the copy, which starts as a new `draft`. Later sessions use the copy; earlier sessions keep the original.
+2. While the check-in is open, the coach may still edit the plan (it goes back to `draft`). Open and future sessions use the latest version. The check-in can be closed only when the plan is `reviewed` again (DQ37).
+3. When the check-in of any session that uses the plan is closed, the plan is **locked** (DQ31) for ever: no item can be inserted, changed or deleted, and no plan field (title, notes, target duration, status) can change. Recommendations are calculated from it at that moment, so their targets stay valid.
+4. To change a locked plan, the coach duplicates it (`duplicate_plan()`, T9) and edits the copy, which starts as a new `draft`. New sessions can still use the locked plan or the copy.
 
-The lock is calculated (`plan_is_locked()` = a session exists), not stored, so it cannot get out of step with the sessions.
+The lock is calculated (`plan_is_locked()` = a session of the plan has left `open`), not stored, so it cannot get out of step with the sessions. Before migration 0006 any session locked its plan; the decision of 10 Dec 2026 moved the lock to the closed check-in.
+
+**Sessions after the check-in** (0006). From `closed` on, the plan, group, date and time of a session are fixed (DQ38), and a session with check-ins cannot be deleted (DQ40). While `closed` the coach may change the number of participants present (DQ39) and undo decisions (DQ41); from `reviewed` on ("Finish preparation") both are final.
 
 **What is not protected (by design).** The concrete plan reads exercise data (`rep_duration_sec`, `is_symmetric`, `mode`) from the current library. If the author edits an exercise, the calculated values of old plans and sessions follow. The library is the single source of exercise data.
 
@@ -176,6 +186,8 @@ BEGIN;
          participants_present = :present   -- required to close (DQ05)
    WHERE id = :sid AND status = 'open'
   RETURNING id;                            -- 0 rows -> already closed: stop, return current state
+  -- trigger trg_session_close_plan_reviewed: plan must be 'reviewed' (DQ37),
+  --   locks the plan row FOR SHARE; from now on the plan is locked (DQ31)
   -- read check-in aggregates (now stable: no new check-ins can arrive, §3.4)
   -- run rules BR9–BR11 in the backend, candidate search via WITH RECURSIVE
   INSERT INTO recommendation (...) VALUES (...), (...);  -- template explanations
@@ -220,6 +232,15 @@ COMMIT;
 - Accepting a replacement: the trigger `trg_decision_single_replacement` locks the plan item row and rejects a second accepted replacement for the same item and session (DQ33). Two concurrent accepts for the same item wait for each other; the second one fails with `P0001` → 409.
 - Warnings are decided in the same way (`accepted` = the coach applies the advice).
 
+**Undo** (0006). While the session is `closed`, the coach can undo a decision:
+
+```sql
+DELETE FROM recommendation_decision WHERE recommendation_id = :rid;
+-- trigger: P0001 (DQ41) unless the session is 'closed'; locks the session row FOR SHARE
+```
+
+The recommendation is undecided again; the coach decides once more with T4. A decision is never updated in place.
+
 #### T5 — Coach saves a plan (US2.1, US2.2)
 
 ```sql
@@ -236,17 +257,17 @@ COMMIT;   -- deferred UNIQUE (plan_id, phase, position) checked here
 ```
 
 - **Optimistic locking.** The client sends the `updated_at` value it loaded. If the plan was saved meanwhile (e.g. in another tab), the update matches 0 rows and the coach is asked to reload, so no change is silently overwritten.
-- **Locked plan.** A plan used by a session cannot be saved with any change (DQ31). The API checks `plan_is_locked()` first and offers "duplicate" (T9); the trigger is the final guarantee.
+- **Locked plan.** A plan whose check-in is closed in any session cannot be saved with any change (DQ31). The plan of an open session can be saved; it goes back to `draft`. The API checks `plan_is_locked()` first and offers "duplicate" (T9); the trigger is the final guarantee.
 - **Status.** Saving a changed plan moves it back to `draft`. When the coach finishes, the API sets `status = 'completed'`. The coach then runs the BR1–BR8 check on `v_plan_item`, reviews the warnings, and the API sets `status = 'reviewed'`. Each status change is a short transaction of its own.
 
 #### T6 — Coach marks the class as done (US3.5)
 
 ```sql
-UPDATE session SET status = 'done', participants_present = :n   -- :n optional correction
+UPDATE session SET status = 'done'
  WHERE id = :sid AND status = 'reviewed';
 ```
 
-This is a single statement and therefore atomic by itself. `participants_present` was already entered when the check-in was closed (T2); the coach may correct it here. The CHECK constraint keeps it not NULL from `closed` on (DQ05).
+This is a single statement and therefore atomic by itself. `participants_present` was entered when the check-in was closed (T2) and could be changed while the session was `closed` (T10); from `reviewed` on it is fixed (DQ39). The CHECK constraint keeps it not NULL from `closed` on (DQ05).
 
 #### T7 — Admin revokes a role or deactivates a user
 
@@ -290,6 +311,32 @@ COMMIT;
 - The copy is a `draft` without sessions, so it is not locked and the coach can edit it (T5).
 - The API checks that the caller owns `:pid` before calling the function (the function runs with the caller's rights, `kinetune_api`).
 
+#### T10 — Coach changes the number of participants present (0006)
+
+```sql
+BEGIN;
+  UPDATE session SET participants_present = :n
+   WHERE id = :sid AND status = 'closed'
+  RETURNING id;                    -- 0 rows -> not closed: 409 (DQ39 also rejects it)
+  DELETE FROM recommendation WHERE session_id = :sid;   -- decisions cascade (DQ41)
+  -- run rules BR9–BR11 again with the new base
+  INSERT INTO recommendation (...) VALUES (...), (...);
+COMMIT;
+```
+
+- One transaction: the coach never sees the new number with the old recommendations.
+- When decisions exist, the API asks the coach to confirm first; the database only allows it while the session is `closed`.
+
+#### T11 — Coach edits or deletes a session (0006)
+
+```sql
+UPDATE session SET plan_id = :pid, group_name = :g, starts_at = :t WHERE id = :sid;
+-- triggers: only while 'open' (DQ38); after the first check-in the date is fixed;
+--           a new plan must be 'reviewed' (DQ30)
+DELETE FROM session WHERE id = :sid;
+-- trigger: only while 'open' and without check-ins (DQ40)
+```
+
 ### 3.3 Order of operations inside T2
 
 DQ06 ("recommendations only after the check-in is closed") is not a trigger, because the guarantee comes from the order of steps inside T2. The status change is the first statement, and recommendations are inserted after it, in the same transaction. If inserting a recommendation fails, the status change is rolled back too, and the session stays `open`.
@@ -302,7 +349,10 @@ DQ06 ("recommendations only after the check-in is closed") is not a trigger, bec
 | The coach clicks "Close check-in" twice | Duplicate recommendations | `UPDATE … WHERE status = 'open'` changes the row only once (T2) |
 | Two decisions for one recommendation | Conflicting decisions; wrong K3 | Primary key on `recommendation_decision.recommendation_id` + `ON CONFLICT DO NOTHING` (T4) |
 | The plan is edited in two tabs | Lost update | Optimistic lock on `plan.updated_at` (T5) |
-| A plan item is edited while a session is being created from the same plan | The session would start from a plan that is no longer the reviewed one, or a locked plan would change | The item trigger locks the plan row `FOR UPDATE`; the session trigger locks it `FOR SHARE`. If the edit comes first, the plan becomes `draft` and the session is rejected (DQ30). If the session comes first, the edit waits and is then rejected as locked (DQ31). |
+| A plan item is edited while a session is being created from the same plan | The session would start from a plan that is no longer the reviewed one | The item trigger locks the plan row `FOR UPDATE`; the session trigger locks it `FOR SHARE`. If the edit comes first, the plan becomes `draft` and the session is rejected (DQ30). If the session comes first, the edit waits and then goes through: the new session is open, so the plan is not locked; it becomes `draft` again. |
+| A plan item is edited while the coach closes the check-in of a session with that plan | Recommendations from a plan that is changing; a locked plan that still changes | Closing locks the plan row `FOR SHARE` (DQ37), the item trigger `FOR UPDATE`. If the edit comes first, the plan becomes `draft` and closing is rejected (DQ37). If closing comes first, the edit waits and is then rejected as locked (DQ31). |
+| The coach undoes a decision while "Finish preparation" runs | A `reviewed` session with an undecided recommendation | The delete trigger locks the session row `FOR SHARE`; the status change needs a stronger lock. If the undo comes first, the review then counts the undecided recommendation and fails (DQ32). If the review comes first, the undo waits and is rejected (DQ41). |
+| The coach moves a session to another day while a participant checks in | A date change after the first check-in | The check-in trigger locks the session row `FOR SHARE`; the `UPDATE` needs a stronger lock, so the edit trigger sees the check-in (DQ38). The same holds for deleting the session (DQ40). |
 | Two replacements for the same item are accepted at the same moment | Two effective exercises for one item | The decision trigger locks the plan item row (`FOR NO KEY UPDATE`); the second accept waits, then sees the first and fails (DQ33) |
 | Two admins revoke each other's admin role | No admin left | `FOR UPDATE` on admin rows in `trg_last_admin_role` (T7) |
 | An LLM answer arrives after the coach has decided | The explanation changes under a decision | `NOT EXISTS` decision condition in T3 |
