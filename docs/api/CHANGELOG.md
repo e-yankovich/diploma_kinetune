@@ -2,6 +2,15 @@
 
 All notable changes to the Kinetune API. Versions follow semantic versioning.
 
+## 0.6.0 — 2026-12-15
+
+Added (sessions, US3.1, US3.4, US3.5):
+- `GET /api/v1/sessions` (`scope` upcoming / past, paginated), `GET /api/v1/sessions/{session_id}`, `GET /api/v1/sessions/groups` (group name suggestions).
+- `POST /api/v1/sessions`, `PATCH` and `DELETE /api/v1/sessions/{session_id}`: create, change and delete a session, with the life cycle rules of migration 0006.
+- `POST /api/v1/sessions/{session_id}/close`: close the check-in with the number of participants present.
+- `GET /api/v1/sessions/{session_id}/checkins/count` (live counter) and `GET /api/v1/sessions/{session_id}/checkins/summary` (aggregated answers only).
+- Errors `409 plan_not_ready`, `409 session_not_editable`, `409 session_date_fixed`, `409 session_has_checkins`, `409 checkin_closed`.
+
 ## 0.5.0 — 2026-12-15
 
 Added (plan check, US2.2):

@@ -136,6 +136,35 @@ Unknown fields are refused with `422` in all of them. Details and examples: [pla
 - **PlanCheck** (`GET /plans/{id}/check`): `plan_id`, `version` (of the checked plan), `warnings` (empty = no issues found).
 - **PlanFinishResult** (`POST /plans/{id}/finish`): `plan` ([PlanDetail](#plandetail)) and `warnings` (the check that was run).
 
+## SessionSummary
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | Session id |
+| `group_name` | string | Free text, 1–80 characters |
+| `starts_at`, `ends_at` | date-time | Start; planned end = start + calculated plan duration |
+| `status` | [SessionStatus](#sessionstatus) | Stored status |
+| `display_status` | [SessionDisplayStatus](#sessiondisplaystatus) | What the coach sees |
+| `checkin_count` | integer ≥ 0 | Number of check-ins received (only the count) |
+| `plan` | object | `id`, `title`, `status`, `display_status`, `duration_sec`, `item_count` of the session's plan |
+
+## SessionDetail
+
+All fields of SessionSummary, plus `checkin_token` (43 characters; the participant link is `/c/{checkin_token}`), `checkin_closed_at` (date-time \| null), `participants_present` (integer \| null) and `created_at`.
+
+## Session requests
+
+| Model | Used by | Fields |
+|---|---|---|
+| SessionCreate | `POST /sessions` | `plan_id`, `group_name` (1–80), `starts_at` (date-time with offset), all required |
+| SessionUpdate | `PATCH /sessions/{id}` | `plan_id`, `group_name`, `starts_at`, `participants_present` (1–200), all optional, no `null` |
+| SessionClose | `POST /sessions/{id}/close` | `participants_present` (1–200), required |
+
+## CheckinCount, CheckinSummary
+
+- **CheckinCount**: `count`, `status`.
+- **CheckinSummary**: `session_id`, `status`, `checkin_count`, `participants_present`, `base_count`, `checkins_exceed_present`, `low_energy_count`, `poor_sleep_count`, `discomfort` (`body_area_id`, `code`, `name`, `count` for every body part of the check-in form). Counts only, never a single answer.
+
 ## ErrorResponse
 
 See [errors](errors.md).
@@ -165,6 +194,15 @@ See [errors](errors.md).
 
 ### PlanSort
 `recently_used`, `last_edited`, `title`, `duration`
+
+### SessionStatus
+`open`, `closed`, `reviewed`, `done`
+
+### SessionDisplayStatus
+`scheduled`, `checkin_open`, `checkin_closed`, `ready`, `completed`, `not_completed`
+
+### SessionScope
+`upcoming`, `past`
 
 ### Phase
 `warm_up`, `main`, `cool_down`

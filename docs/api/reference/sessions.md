@@ -1,0 +1,235 @@
+# Reference: sessions
+
+A session is one class: a date and time, a group name and one ready plan (US3.1). Each session has a participant link for the anonymous check-in (US3.2). The coach watches the number of check-ins, closes the check-in with the number of participants present (US3.5) and sees only aggregated answers (US3.4). [Changelog](../CHANGELOG.md).
+
+Base path: `/api/v1` · Authentication: **coach** (the same as [plans](plans.md#authentication)) · All responses are JSON.
+
+- [GET /api/v1/sessions](#get-apiv1sessions) — upcoming or past sessions, paginated
+- [GET /api/v1/sessions/groups](#get-apiv1sessionsgroups) — group names of earlier sessions
+- [POST /api/v1/sessions](#post-apiv1sessions) — create a session
+- [GET /api/v1/sessions/{session_id}](#get-apiv1sessionssession_id) — one session
+- [PATCH /api/v1/sessions/{session_id}](#patch-apiv1sessionssession_id) — change plan, group, start or participants present
+- [DELETE /api/v1/sessions/{session_id}](#delete-apiv1sessionssession_id) — delete a session
+- [POST /api/v1/sessions/{session_id}/close](#post-apiv1sessionssession_idclose) — close the check-in
+- [GET /api/v1/sessions/{session_id}/checkins/count](#get-apiv1sessionssession_idcheckinscount) — live counter
+- [GET /api/v1/sessions/{session_id}/checkins/summary](#get-apiv1sessionssession_idcheckinssummary) — aggregated answers
+
+## Life cycle
+
+| `status` | Meaning | What can change |
+|---|---|---|
+| `open` | Created; the participant link `/c/{checkin_token}` works | Plan, group and start (after the first check-in the date is fixed: the time can move within the same day, studio time zone Europe/Vilnius); delete while nobody has checked in |
+| `closed` | The coach closed the check-in and entered the participants present; the plan is now locked | Only `participants_present` |
+| `reviewed` | Every recommendation has a decision ("Finish preparation"; plan step 7) | Nothing |
+| `done` | The class is over | Nothing |
+
+The check-in link works **from the creation of the session until the coach closes the check-in** (decided 15 Dec 2026; the thesis first planned a window from 60 to 10 minutes before the class). The database triggers check the same rules (migrations 0001, 0006); the service checks first, so the answer has a clear error code.
+
+`display_status` is what the coach sees, calculated when the session is read:
+
+| `display_status` | When |
+|---|---|
+| `scheduled` | `open`, on a later day |
+| `checkin_open` | `open`, today |
+| `checkin_closed` | `closed` |
+| `ready` | `reviewed` (ready to teach) |
+| `completed` | `done` |
+| `not_completed` | `open` or `closed` after the planned end: the coach still has to close the check-in or decide; the platform never decides for the coach |
+
+The **planned end** `ends_at` is the start plus the calculated duration of the plan (the same duration as in the plan check BR8).
+
+---
+
+## GET /api/v1/sessions
+
+### Query parameters
+
+| Name | Type | Required | Rules | Description |
+|---|---|---|---|---|
+| `scope` | enum | no | `upcoming` (default), `past` | `upcoming`: not `done` and the planned end still ahead, soonest first (the first one is the next session). `past`: `done` or the planned end has passed, latest first |
+| `limit`, `offset` | integer | no | 1–100, ≥ 0 | [Pagination](../strategy.md#pagination) |
+
+### Example
+
+```http
+GET /api/v1/sessions?limit=2
+```
+
+```json
+{
+  "items": [
+    {
+      "id": 2, "group_name": "Lunch break group",
+      "starts_at": "2026-12-15T19:10:21.399905Z", "ends_at": "2026-12-15T19:50:11.399905Z",
+      "status": "reviewed", "display_status": "ready", "checkin_count": 2,
+      "plan": {"id": 1, "title": "Hips and hamstrings", "status": "reviewed", "display_status": "locked",
+               "duration_sec": 2390, "item_count": 18}
+    },
+    {
+      "id": 3, "group_name": "Back care group",
+      "starts_at": "2026-12-15T19:25:21.399905Z", "ends_at": "2026-12-15T19:47:13.399905Z",
+      "status": "closed", "display_status": "checkin_closed", "checkin_count": 7,
+      "plan": {"id": 2, "title": "Back care", "status": "reviewed", "display_status": "locked",
+               "duration_sec": 1312, "item_count": 15}
+    }
+  ],
+  "total": 3, "limit": 2, "offset": 0
+}
+```
+
+| Status | When |
+|---|---|
+| 200 | A page of sessions (possibly empty) |
+| 401 | No current coach |
+| 422 | Unknown `scope`, invalid `limit` or `offset` |
+
+## GET /api/v1/sessions/groups
+
+Suggestions for the group field of the session form: the coach's group names, the most recently planned first, at most 10. The group stays free text (no group table in the MVP). Parameter `q` (1–80 characters) keeps only names that contain it.
+
+```json
+["Saturday open", "Back care group", "Lunch break group", "Tuesday evening"]
+```
+
+## POST /api/v1/sessions
+
+### Body
+
+| Field | Type | Required | Rules |
+|---|---|---|---|
+| `plan_id` | integer | yes | A plan of the coach with status `reviewed` (ready or locked) |
+| `group_name` | string | yes | 1–80 characters after trimming |
+| `starts_at` | date-time with offset | yes | Not on a past day (studio time zone), at most 366 days ahead; a time without offset is refused |
+
+The answer is the new session ([SessionDetail](data-models.md#sessiondetail)) with a random `checkin_token` (43 characters, not linked to any person) and the `Location` header.
+
+```http
+POST /api/v1/sessions
+Content-Type: application/json
+
+{"plan_id": 6, "group_name": "Evening flow", "starts_at": "2026-12-22T19:00:00+02:00"}
+```
+
+```json
+{
+  "id": 8, "group_name": "Evening flow",
+  "starts_at": "2026-12-22T17:00:00Z", "ends_at": "2026-12-22T17:08:00Z",
+  "status": "open", "display_status": "scheduled", "checkin_count": 0,
+  "plan": {"id": 6, "title": "Ankles and calves", "status": "reviewed", "display_status": "ready",
+           "duration_sec": 480, "item_count": 6},
+  "checkin_token": "YzW6HfzlJQIXblAEC3gQ6PF-_UJj0kJaIoICgH6jyqY",
+  "checkin_closed_at": null, "participants_present": null,
+  "created_at": "2026-12-15T18:40:33.948766Z"
+}
+```
+
+| Status | When |
+|---|---|
+| 201 | Created |
+| 409 `plan_not_ready` | The plan is a draft: `{"error": {"code": "plan_not_ready", "message": "Plan 4 is not ready; finish the plan first", ...}}` |
+| 422 | Invalid body; also an unknown plan (`body.plan_id`) and a past day: `{"location": "body.starts_at", "message": "The date must not be in the past"}` |
+
+## GET /api/v1/sessions/{session_id}
+
+One session ([SessionDetail](data-models.md#sessiondetail)): the summary fields plus `checkin_token`, `checkin_closed_at`, `participants_present` and `created_at`. A session of another coach answers `404`, like one that does not exist.
+
+## PATCH /api/v1/sessions/{session_id}
+
+Only the fields sent change; `null` is refused (every field of a session is required). Sending nothing changes nothing.
+
+| Field | When it can change |
+|---|---|
+| `plan_id` | While `open`; the new plan must be ready (`409 plan_not_ready`) |
+| `group_name` | While `open` |
+| `starts_at` | While `open`; not on a past day; after the first check-in only within the same day (`409 session_date_fixed`) |
+| `participants_present` | Only while `closed` (1–200). In plan step 7 a changed number recalculates the recommendations |
+
+```http
+PATCH /api/v1/sessions/4
+Content-Type: application/json
+
+{"starts_at": "2026-12-18T10:00:00+02:00"}
+```
+
+```json
+{"error": {"code": "session_date_fixed",
+           "message": "Session 4 already has check-ins: its date is fixed, only the time on the same day can change",
+           "request_id": "969b9b2241a247fb947354dcf7d17ee5"}}
+```
+
+| Status | When |
+|---|---|
+| 200 | The session after the change |
+| 404 | Unknown session or another coach's |
+| 409 | `session_not_editable` (the status does not allow the change), `session_date_fixed`, `plan_not_ready` |
+| 422 | Invalid value, `null`, unknown plan |
+
+## DELETE /api/v1/sessions/{session_id}
+
+Only while `open` and nobody has checked in. Later the session is class history (check-ins, recommendations, KPIs).
+
+| Status | When |
+|---|---|
+| 204 | Deleted (no body) |
+| 404 | Unknown session or another coach's |
+| 409 `session_has_checkins` | `Session 4 already has check-ins and cannot be deleted` |
+| 409 `session_not_editable` | `Session 8 cannot be deleted: its check-in is closed (class history)` |
+
+## POST /api/v1/sessions/{session_id}/close
+
+Closes the check-in: `open` → `closed`, with the number of participants present (US3.5). From now on new check-ins are refused and the plan of the session is locked.
+
+| Field | Type | Required | Rules |
+|---|---|---|---|
+| `participants_present` | integer | yes | 1–200. Fewer than the check-ins is allowed: the shares are then counted from the check-ins and the coach sees a warning ([summary](#get-apiv1sessionssession_idcheckinssummary)) |
+
+```http
+POST /api/v1/sessions/8/close
+Content-Type: application/json
+
+{"participants_present": 6}
+```
+
+The answer is the session with `status: "closed"`, `participants_present: 6` and `checkin_closed_at` set.
+
+| Status | When |
+|---|---|
+| 200 | Closed |
+| 404 | Unknown session or another coach's |
+| 409 `checkin_closed` | Already closed |
+| 409 `plan_not_ready` | The plan was edited after the session was created and is not ready again: finish the plan first (decided 15 Dec 2026, also `completed` is refused) |
+| 422 | Missing or out-of-range `participants_present` |
+
+## GET /api/v1/sessions/{session_id}/checkins/count
+
+The live counter of the session screen and the full-screen QR: only the number of check-ins and the status, never the answers.
+
+```json
+{"count": 2, "status": "open"}
+```
+
+**Polling, not SSE or WebSocket** (decided 10 Dec 2026). The coach's screen asks every 5 seconds while it is open and the browser tab is visible, and stops when the status is no longer `open`; on a network error it keeps the last number and asks again. A class has at most 30 check-ins, so a 5-second delay is enough; polling works through every proxy, needs no open connection per screen and no extra server code. The per-coach rate limit (with login, plan step 6) leaves room for 12 requests a minute.
+
+## GET /api/v1/sessions/{session_id}/checkins/summary
+
+Aggregated answers (US3.4): counts only, never a single check-in. Every body part of the check-in form is listed, also with 0.
+
+```json
+{
+  "session_id": 3, "status": "closed",
+  "checkin_count": 7, "participants_present": 5,
+  "base_count": 7, "checkins_exceed_present": true,
+  "low_energy_count": 0, "poor_sleep_count": 0,
+  "discomfort": [
+    {"body_area_id": 1, "code": "head_neck", "name": "Head and neck", "count": 0},
+    {"body_area_id": 2, "code": "shoulder_girdle", "name": "Shoulder girdle", "count": 0},
+    {"body_area_id": 4, "code": "wrists_hands", "name": "Wrists and hands", "count": 0},
+    {"body_area_id": 6, "code": "lower_back", "name": "Lower back", "count": 3},
+    {"body_area_id": 8, "code": "pelvis_hips", "name": "Pelvis and hips", "count": 0},
+    {"body_area_id": 9, "code": "knee", "name": "Knee", "count": 0},
+    {"body_area_id": 10, "code": "ankle_foot", "name": "Ankle and foot", "count": 0}
+  ]
+}
+```
+
+`base_count` is the number the recommendations count shares from (BR9, BR10): the participants present, or the number of check-ins when it is higher (as here: 7 check-ins, 5 present, so `checkins_exceed_present` is true and the coach sees a warning) or when the number present is not entered yet. The counts come from the database views `v_checkin_summary` and `v_checkin_discomfort` (migration 0005).

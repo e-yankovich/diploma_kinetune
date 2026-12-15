@@ -1,4 +1,4 @@
-"""ORM models of plans, their items and the session columns the plan pages need.
+"""ORM models of plans and their items.
 
 The tables are created and changed only by the migrations in db/; the plan
 rules (status order, lock, paired sides) are database triggers as well.
@@ -16,9 +16,6 @@ from app.models.base import SCHEMA, Base
 PLAN_STATUS = ENUM("draft", "completed", "reviewed", name="plan_status", schema=SCHEMA, create_type=False)
 PHASE = ENUM("warm_up", "main", "cool_down", name="phase", schema=SCHEMA, create_type=False)
 SIDE = ENUM("left", "right", "both", name="side", schema=SCHEMA, create_type=False)
-SESSION_STATUS = ENUM(
-    "open", "closed", "reviewed", "done", name="session_status", schema=SCHEMA, create_type=False
-)
 
 
 class AppUser(Base):
@@ -54,19 +51,6 @@ class PlanItem(Base):
     position: Mapped[int] = mapped_column(SmallInteger)
     side: Mapped[str] = mapped_column(SIDE)
     reps_count: Mapped[int] = mapped_column(SmallInteger)
-
-
-class TrainingSession(Base):
-    """A class (table "session"); named so to avoid confusion with the database session."""
-
-    __tablename__ = "session"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    coach_id: Mapped[int] = mapped_column(ForeignKey(f"{SCHEMA}.app_user.id"))
-    plan_id: Mapped[int] = mapped_column(ForeignKey(f"{SCHEMA}.plan.id"))
-    group_name: Mapped[str] = mapped_column(String(80))
-    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    status: Mapped[str] = mapped_column(SESSION_STATUS)
 
 
 # View v_plan_item (migration 0001): the plan items in class order with the

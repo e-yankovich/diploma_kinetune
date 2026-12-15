@@ -9,8 +9,10 @@ from app.db.session import get_session
 from app.repositories.account_repository import AccountRepository, SqlAlchemyAccountRepository
 from app.repositories.exercise_repository import SqlAlchemyExerciseRepository
 from app.repositories.plan_repository import SqlAlchemyPlanRepository
+from app.repositories.session_repository import SqlAlchemySessionRepository
 from app.services.exercise_service import ExerciseService
 from app.services.plan_service import PlanService
+from app.services.session_service import SessionService
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 
@@ -27,6 +29,13 @@ def get_plan_service(session: SessionDep) -> PlanService:
 
 
 PlanServiceDep = Annotated[PlanService, Depends(get_plan_service)]
+
+
+def get_session_service(session: SessionDep) -> SessionService:
+    return SessionService(SqlAlchemySessionRepository(session))
+
+
+SessionServiceDep = Annotated[SessionService, Depends(get_session_service)]
 
 
 def get_account_repository(session: SessionDep) -> AccountRepository:

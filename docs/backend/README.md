@@ -17,7 +17,7 @@ How to run it and its tests: [README → Quick start](../../README.md#quick-star
 | Global error handling | one JSON error body, correct status codes | `app/core/error_handlers.py`, [Errors](#global-error-handling) |
 | Structured logging | JSON to stdout, request id, central collector | `app/core/logging.py`, [Logging](#logging) |
 | Production deployment | Docker image, prod Compose file with secrets and hardening, automatic deployment by CD | [Deployment](#deployment) — **not yet reachable from the internet** |
-| Test coverage ≥ 70 % | 220 tests, **99 %** with the database, 91 % without | [`docs/testing.md`](../testing.md) |
+| Test coverage ≥ 70 % | 280 tests, **99 %** with the database, 90 % without | [`docs/testing.md`](../testing.md) |
 
 ## Stack
 
@@ -46,7 +46,7 @@ flowchart TB
     subgraph app[backend/app]
         mw[Middleware<br/>core/logging.py: request log + request id<br/>core/metrics.py: Prometheus metrics]
         subgraph api[Presentation: api/]
-            r[v1/exercises.py, v1/plans.py, health.py<br/>routes, query validation]
+            r[v1/exercises.py, v1/plans.py, v1/sessions.py, health.py<br/>routes, query validation]
             d[deps.py<br/>composition root]
             au[auth.py<br/>CurrentCoach]
         end
@@ -76,7 +76,7 @@ flowchart TB
 
 | Layer / module | Responsibility | Files |
 |---|---|---|
-| Presentation | HTTP routes, parameter validation, response models, status codes | `app/api/v1/exercises.py`, `app/api/v1/plans.py`, `app/api/health.py` |
+| Presentation | HTTP routes, parameter validation, response models, status codes | `app/api/v1/exercises.py`, `app/api/v1/plans.py`, `app/api/v1/sessions.py`, `app/api/health.py` |
 | Current coach | one dependency, `CurrentCoach`, for every coach endpoint; a development stub until login is built ([Configuration](#configuration-secrets-and-security)) | `app/api/auth.py` |
 | Composition root | builds service → repository → session for each request | `app/api/deps.py` |
 | Business logic | rules of the library read side (e.g. the level of a variation from the two graphs); the plan builder: positions without gaps, paired sides, lock and version checks, the display status, Finish; not-found handling (also for another coach's plan) | `app/services/exercise_service.py`, `app/services/plan_service.py` |
@@ -121,6 +121,15 @@ REST over JSON, versioned under `/api/v1`; resources are nouns.
 | POST | `/api/v1/plans/{id}/copies` | Copy a plan (also a locked one) | coach |
 | GET | `/api/v1/plans/{id}/check` | Plan check BR1–BR8 (read only) | coach |
 | POST | `/api/v1/plans/{id}/finish` | Finish the plan: check, then ready ("Finish anyway" with warnings) | coach |
+| GET | `/api/v1/sessions` | Upcoming (soonest first) or past sessions; paginated | coach |
+| GET | `/api/v1/sessions/groups` | Group names of earlier sessions (suggestions) | coach |
+| POST | `/api/v1/sessions` | Create a session with a ready plan; random check-in token | coach |
+| GET | `/api/v1/sessions/{id}` | One session with its check-in token | coach |
+| PATCH | `/api/v1/sessions/{id}` | Change plan, group, start (while open) or participants present (while closed) | coach |
+| DELETE | `/api/v1/sessions/{id}` | Delete a session (open, no check-ins) | coach |
+| POST | `/api/v1/sessions/{id}/close` | Close the check-in with the number of participants present | coach |
+| GET | `/api/v1/sessions/{id}/checkins/count` | Number of check-ins and status (live counter, polled every 5 s) | coach |
+| GET | `/api/v1/sessions/{id}/checkins/summary` | Aggregated answers: counts per factor and body part | coach |
 | GET | `/health` | Service and database status | public |
 | GET | `/metrics` | Prometheus metrics (operational, hidden from the public API) | internal |
 
@@ -142,6 +151,8 @@ All errors go through `app/core/error_handlers.py` and have one JSON body:
 | Unknown resource (service raises `NotFoundError`), a plan of another coach, or unknown URL | 404 | `not_found` |
 | Change of a locked plan (`PlanLockedError`) | 409 | `plan_locked` |
 | Finish without a target duration (`TargetDurationMissingError`) | 409 | `target_duration_missing` |
+| Session with a plan that is not ready (`PlanNotReadyError`) | 409 | `plan_not_ready` |
+| Session change the status does not allow (`SessionNotEditableError`), new day after check-ins (`SessionDateFixedError`), delete with check-ins (`SessionHasCheckinsError`), check-in already closed (`CheckinClosedError`) | 409 | `session_not_editable`, `session_date_fixed`, `session_has_checkins`, `checkin_closed` |
 | A database rule refused a write (trigger, SQLSTATE `P0001`), duplicate or missing reference (`23505`, `23503`) | 409 | `conflict` (the trigger's message, never SQL) |
 | `If-Match` does not match the plan version (`PreconditionFailedError`) | 412 | `plan_changed` |
 | Wrong method | 405 | `http_error` |
@@ -195,7 +206,7 @@ DB_PASSWORD=<API_PASSWORD from .env> DEV_COACH_ID=2 \
 
 ## Tests and code quality
 
-- 220 tests: unit (the plan check rule by rule with the edge cases decided by the author, services including the plan builder and Finish, plan display status, settings including the development coach, logging, errors), API integration with fake repositories (status codes including 401, 409, 412, validation of bodies, error body, database errors translated, metrics, the security scheme in OpenAPI), tests on the real database with the imported library and the test data (repositories, the plan builder and Finish with the triggers, the check of the test plans, the rule texts in the database, NFR2 timing; each test rolled back). Coverage **99 %** with the database, **91 %** without (threshold 70 %).
+- 280 tests: unit (the plan check rule by rule with the edge cases decided by the author, services including the plan builder, Finish and the session rules, plan display status, settings including the development coach, logging, errors), API integration with fake repositories (status codes including 401, 409, 412, validation of bodies, error body, database errors translated, metrics, the security scheme in OpenAPI), tests on the real database with the imported library and the test data (repositories, the plan builder and Finish with the triggers, sessions with the life cycle triggers, the check of the test plans, the rule texts in the database, NFR2 timing; each test rolled back). Coverage **99 %** with the database, **90 %** without (threshold 70 %).
 - All suites run in containers with one command: `scripts/test-in-docker.sh`. Strategy and numbers: [`docs/testing.md`](../testing.md).
 - Linters: `ruff check`, `ruff format --check` (no errors, no warnings in the test output).
 

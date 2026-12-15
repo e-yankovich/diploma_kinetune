@@ -1,0 +1,156 @@
+"""API tests of the session endpoints (fake repository, fixed clock: Tue 15 Dec 2026, 12:00)."""
+
+import pytest
+
+from app.core.config import get_settings
+from tests.conftest import make_settings
+
+PROTECTED = [
+    ("GET", "/api/v1/sessions"),
+    ("GET", "/api/v1/sessions/groups"),
+    ("POST", "/api/v1/sessions"),
+    ("GET", "/api/v1/sessions/1"),
+    ("PATCH", "/api/v1/sessions/1"),
+    ("DELETE", "/api/v1/sessions/1"),
+    ("POST", "/api/v1/sessions/1/close"),
+    ("GET", "/api/v1/sessions/1/checkins/count"),
+    ("GET", "/api/v1/sessions/1/checkins/summary"),
+]
+NEW = {"plan_id": 3, "group_name": "Evening flow", "starts_at": "2026-12-22T19:00:00+02:00"}
+
+
+@pytest.mark.parametrize("method, path", PROTECTED)
+def test_every_session_endpoint_needs_the_coach(app, client, method, path):
+    app.dependency_overrides[get_settings] = lambda: make_settings(dev_coach_id=None)
+    assert client.request(method, path).status_code == 401
+
+
+def test_openapi_marks_session_operations_protected(client):
+    spec = client.get("/openapi.json").json()
+    assert spec["info"]["version"] == "0.6.0"
+    for path, operations in spec["paths"].items():
+        if path.startswith("/api/v1/sessions"):
+            for method, op in operations.items():
+                assert op["security"] == [{"bearerAuth": []}], (path, method)
+
+
+class TestList:
+    def test_upcoming_by_default_with_display_status_and_plan(self, client, sessions):
+        body = client.get("/api/v1/sessions").json()
+        assert sessions.last_scope == "upcoming"
+        assert body["total"] == 2
+        today, later = body["items"]
+        assert today["display_status"] == "checkin_open"
+        assert later["display_status"] == "scheduled"
+        assert today["ends_at"] == "2026-12-15T17:45:00Z"
+        assert today["plan"] == {
+            "id": 1,
+            "title": "Hips and hamstrings",
+            "status": "reviewed",
+            "display_status": "ready",
+            "duration_sec": 2700,
+            "item_count": 16,
+        }
+        assert "checkin_token" not in today  # only in the detail
+
+    def test_past_scope_and_invalid_scope(self, client, sessions):
+        assert client.get("/api/v1/sessions?scope=past&limit=1").json()["limit"] == 1
+        assert sessions.last_scope == "past"
+        assert client.get("/api/v1/sessions?scope=later").status_code == 422
+
+    def test_group_suggestions_are_not_taken_for_a_session_id(self, client):
+        assert client.get("/api/v1/sessions/groups?q=even").json() == ["Tuesday evening"]
+        assert client.get("/api/v1/sessions/groups?q=").status_code == 422
+
+
+class TestCreate:
+    def test_created_with_location_and_token(self, client):
+        response = client.post("/api/v1/sessions", json=NEW)
+        assert response.status_code == 201
+        body = response.json()
+        assert response.headers["Location"] == f"/api/v1/sessions/{body['id']}"
+        assert len(body["checkin_token"]) == 43
+        assert body["status"] == "open" and body["participants_present"] is None
+
+    @pytest.mark.parametrize(
+        "change, location",
+        [
+            ({"starts_at": "2026-12-22T19:00:00"}, "body.starts_at"),  # no time zone
+            ({"group_name": "   "}, "body.group_name"),
+            ({"group_name": "x" * 81}, "body.group_name"),
+            ({"plan_id": 0}, "body.plan_id"),
+            ({"starts_at": "2026-12-14T19:00:00+02:00"}, "body.starts_at"),  # a past day
+            ({"plan_id": 404}, "body.plan_id"),  # unknown plan
+            ({"extra": 1}, "body.extra"),
+        ],
+    )
+    def test_invalid_input_is_422(self, client, change, location):
+        response = client.post("/api/v1/sessions", json={**NEW, **change})
+        assert response.status_code == 422
+        assert response.json()["error"]["details"][0]["location"] == location
+
+    def test_a_draft_plan_is_409(self, client):
+        response = client.post("/api/v1/sessions", json={**NEW, "plan_id": 5})
+        assert response.status_code == 409
+        assert response.json()["error"]["code"] == "plan_not_ready"
+
+
+class TestOneSession:
+    def test_get_and_404(self, client):
+        assert client.get("/api/v1/sessions/1").json()["checkin_count"] == 4
+        response = client.get("/api/v1/sessions/77")
+        assert response.status_code == 404 and response.json()["error"]["code"] == "not_found"
+        assert client.get("/api/v1/sessions/0").status_code == 422
+
+    def test_patch_and_its_conflicts(self, client):
+        assert (
+            client.patch("/api/v1/sessions/2", json={"group_name": "Weekend"}).json()["group_name"]
+            == "Weekend"
+        )
+        moved = client.patch("/api/v1/sessions/1", json={"starts_at": "2026-12-16T19:00:00+02:00"})
+        assert moved.status_code == 409 and moved.json()["error"]["code"] == "session_date_fixed"
+        early = client.patch("/api/v1/sessions/1", json={"participants_present": 5})
+        assert early.json()["error"]["code"] == "session_not_editable"
+
+    def test_delete(self, client):
+        refused = client.delete("/api/v1/sessions/1")
+        assert refused.status_code == 409 and refused.json()["error"]["code"] == "session_has_checkins"
+        response = client.delete("/api/v1/sessions/2")
+        assert response.status_code == 204 and response.content == b""
+        assert client.get("/api/v1/sessions/2").status_code == 404
+
+
+class TestCheckin:
+    def test_close_with_participants_present(self, client):
+        assert client.post("/api/v1/sessions/1/close", json={}).status_code == 422
+        assert client.post("/api/v1/sessions/1/close", json={"participants_present": 0}).status_code == 422
+        response = client.post("/api/v1/sessions/1/close", json={"participants_present": 8})
+        assert response.status_code == 200
+        assert (response.json()["status"], response.json()["participants_present"]) == ("closed", 8)
+        again = client.post("/api/v1/sessions/1/close", json={"participants_present": 8})
+        assert again.status_code == 409 and again.json()["error"]["code"] == "checkin_closed"
+        changed = client.patch("/api/v1/sessions/1", json={"participants_present": 9})
+        assert changed.json()["participants_present"] == 9
+
+    def test_count_is_only_a_number(self, client):
+        assert client.get("/api/v1/sessions/1/checkins/count").json() == {"count": 4, "status": "open"}
+
+    def test_summary_has_only_counts(self, client):
+        body = client.get("/api/v1/sessions/1/checkins/summary").json()
+        assert set(body) == {
+            "session_id",
+            "status",
+            "checkin_count",
+            "participants_present",
+            "base_count",
+            "checkins_exceed_present",
+            "low_energy_count",
+            "poor_sleep_count",
+            "discomfort",
+        }
+        assert body["discomfort"][0] == {
+            "body_area_id": 1,
+            "code": "lower_back",
+            "name": "Lower back",
+            "count": 2,
+        }

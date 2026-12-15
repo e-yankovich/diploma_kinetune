@@ -62,3 +62,40 @@ class InvalidValueError(AppError):
 
     def __init__(self, location: str, message: str) -> None:
         super().__init__("Invalid request", [{"location": location, "message": message}])
+
+
+class PlanNotReadyError(ConflictError):
+    """Sessions use only ready plans (status reviewed), so BR1–BR8 always ran first."""
+
+    code = "plan_not_ready"
+
+    def __init__(self, plan_id: int) -> None:
+        super().__init__(f"Plan {plan_id} is not ready; finish the plan first")
+
+
+class SessionNotEditableError(ConflictError):
+    code = "session_not_editable"
+
+
+class SessionDateFixedError(ConflictError):
+    code = "session_date_fixed"
+
+    def __init__(self, session_id: int) -> None:
+        super().__init__(
+            f"Session {session_id} already has check-ins: its date is fixed, "
+            "only the time on the same day can change"
+        )
+
+
+class SessionHasCheckinsError(ConflictError):
+    code = "session_has_checkins"
+
+    def __init__(self, session_id: int) -> None:
+        super().__init__(f"Session {session_id} already has check-ins and cannot be deleted")
+
+
+class CheckinClosedError(ConflictError):
+    code = "checkin_closed"
+
+    def __init__(self, session_id: int) -> None:
+        super().__init__(f"The check-in of session {session_id} is already closed")

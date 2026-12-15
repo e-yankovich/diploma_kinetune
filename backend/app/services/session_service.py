@@ -1,0 +1,256 @@
+"""Business logic of sessions (classes) and the coach's view of check-ins (US3.1–US3.5).
+
+Life cycle (decided 10 Dec 2026, revised 15 Dec 2026): open -> closed -> reviewed -> done.
+- A session uses a ready plan (status reviewed, locked plans too).
+- The check-in link works from the creation of the session until the coach
+  closes the check-in (decided 15 Dec 2026, replaces the 60–10 minute window).
+- Plan, group and time change only while the check-in is open; after the first
+  check-in the date is fixed (the time can move within the same studio day).
+- A session is deleted only while open and without check-ins.
+- Closing the check-in needs the number of participants present and a ready plan;
+  the number can change only while the session is closed.
+The database triggers check the same rules (migration 0006) and stay the final
+guarantee; the service checks first to answer with a clear error code.
+"""
+
+import secrets
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+
+from app.core.errors import (
+    CheckinClosedError,
+    InvalidValueError,
+    NotFoundError,
+    PlanNotReadyError,
+    SessionDateFixedError,
+    SessionHasCheckinsError,
+    SessionNotEditableError,
+)
+from app.core.studio import studio_date
+from app.repositories.session_repository import LockedSession, SessionRepository, SessionRow
+from app.schemas.pagination import Page, PageParams
+from app.schemas.plan import PlanStatus
+from app.schemas.plan import display_status as plan_display_status
+from app.schemas.session import (
+    CheckinCount,
+    CheckinSummary,
+    DiscomfortCount,
+    SessionCreate,
+    SessionDetail,
+    SessionDisplayStatus,
+    SessionPlan,
+    SessionScope,
+    SessionStatus,
+    SessionSummary,
+    SessionUpdate,
+)
+
+MAX_DAYS_AHEAD = 366
+TOKEN_BYTES = 32  # 43 URL-safe characters (the database checks the format)
+
+
+def new_checkin_token() -> str:
+    """A random, unguessable part of the participant link (not linked to any person)."""
+    return secrets.token_urlsafe(TOKEN_BYTES)
+
+
+def session_display_status(row: SessionRow, now: datetime) -> SessionDisplayStatus:
+    status = SessionStatus(row.status)
+    if status == SessionStatus.DONE:
+        return SessionDisplayStatus.COMPLETED
+    if status == SessionStatus.REVIEWED:
+        return SessionDisplayStatus.READY
+    if row.ends_at < now:
+        # still open or closed after the planned end: the platform never decides for the coach
+        return SessionDisplayStatus.NOT_COMPLETED
+    if status == SessionStatus.CLOSED:
+        return SessionDisplayStatus.CHECKIN_CLOSED
+    if studio_date(row.starts_at) == studio_date(now):
+        return SessionDisplayStatus.CHECKIN_OPEN
+    return SessionDisplayStatus.SCHEDULED
+
+
+def _summary_fields(row: SessionRow, now: datetime) -> dict:
+    return {
+        "id": row.id,
+        "group_name": row.group_name,
+        "starts_at": row.starts_at,
+        "ends_at": row.ends_at,
+        "status": row.status,
+        "display_status": session_display_status(row, now),
+        "checkin_count": row.checkin_count,
+        "plan": SessionPlan(
+            id=row.plan_id,
+            title=row.plan_title,
+            status=row.plan_status,
+            display_status=plan_display_status(row.plan_status, row.plan_is_locked),
+            duration_sec=row.plan_duration_sec,
+            item_count=row.plan_item_count,
+        ),
+    }
+
+
+class SessionService:
+    def __init__(
+        self, repository: SessionRepository, clock: Callable[[], datetime] = lambda: datetime.now(UTC)
+    ) -> None:
+        self._repo = repository
+        self._now = clock
+
+    # ---- reading ----
+
+    async def list_sessions(
+        self, coach_id: int, scope: SessionScope, page: PageParams
+    ) -> Page[SessionSummary]:
+        rows, total = await self._repo.list_sessions(coach_id, scope, page)
+        now = self._now()
+        return Page[SessionSummary](
+            items=[SessionSummary(**_summary_fields(r, now)) for r in rows],
+            total=total,
+            limit=page.limit,
+            offset=page.offset,
+        )
+
+    async def get_session(self, coach_id: int, session_id: int) -> SessionDetail:
+        row = await self._repo.get_session(coach_id, session_id)
+        if row is None:
+            # the same answer for a session of another coach: its existence is not revealed
+            raise NotFoundError(f"Session {session_id} does not exist")
+        return SessionDetail(
+            **_summary_fields(row, self._now()),
+            checkin_token=row.checkin_token,
+            checkin_closed_at=row.checkin_closed_at,
+            participants_present=row.participants_present,
+            created_at=row.created_at,
+        )
+
+    async def group_names(self, coach_id: int, q: str | None) -> list[str]:
+        return await self._repo.group_names(coach_id, q)
+
+    async def checkin_count(self, coach_id: int, session_id: int) -> CheckinCount:
+        found = await self._repo.checkin_count(coach_id, session_id)
+        if found is None:
+            raise NotFoundError(f"Session {session_id} does not exist")
+        count, status = found
+        return CheckinCount(count=count, status=status)
+
+    async def checkin_summary(self, coach_id: int, session_id: int) -> CheckinSummary:
+        if await self._repo.get_session(coach_id, session_id) is None:
+            raise NotFoundError(f"Session {session_id} does not exist")
+        summary, areas = await self._repo.checkin_summary(session_id)
+        return CheckinSummary(
+            session_id=session_id,
+            status=summary.status,
+            checkin_count=summary.checkin_count,
+            participants_present=summary.participants_present,
+            base_count=summary.base_count,
+            checkins_exceed_present=summary.checkins_exceed_present,
+            low_energy_count=summary.low_energy_count,
+            poor_sleep_count=summary.poor_sleep_count,
+            discomfort=[
+                DiscomfortCount(body_area_id=a.body_area_id, code=a.code, name=a.name, count=a.count)
+                for a in areas
+            ],
+        )
+
+    # ---- writes ----
+
+    async def create_session(self, coach_id: int, data: SessionCreate) -> SessionDetail:
+        await self._ready_plan(coach_id, data.plan_id)
+        self._check_start(data.starts_at)
+        session_id = await self._repo.create_session(
+            coach_id,
+            {
+                "plan_id": data.plan_id,
+                "group_name": data.group_name,
+                "starts_at": data.starts_at,
+                "checkin_token": new_checkin_token(),
+            },
+        )
+        await self._repo.commit()
+        return await self.get_session(coach_id, session_id)
+
+    async def update_session(self, coach_id: int, session_id: int, data: SessionUpdate) -> SessionDetail:
+        session = await self._locked(coach_id, session_id)
+        changes = data.model_dump(include=data.model_fields_set, exclude_none=True)
+        if set(data.model_fields_set) - set(changes):
+            # null is not a value here: every field of a session is required
+            field = next(iter(set(data.model_fields_set) - set(changes)))
+            raise InvalidValueError(f"body.{field}", "Must not be null")
+        status = SessionStatus(session.status)
+        details = {k: v for k, v in changes.items() if k != "participants_present"}
+        if details and status != SessionStatus.OPEN:
+            raise SessionNotEditableError(
+                f"Session {session_id} can be changed only while the check-in is open"
+            )
+        if "participants_present" in changes and status != SessionStatus.CLOSED:
+            raise SessionNotEditableError(
+                f"Participants present of session {session_id} can change only after the check-in "
+                "is closed and before the preparation is finished"
+            )
+        if "plan_id" in details and details["plan_id"] != session.plan_id:
+            await self._ready_plan(coach_id, details["plan_id"])
+        if "starts_at" in details:
+            self._check_new_start(session, details["starts_at"])
+        if changes:
+            # the recommendations follow a changed number of participants present (plan step 7)
+            await self._repo.update_session(session_id, changes)
+            await self._repo.commit()
+        return await self.get_session(coach_id, session_id)
+
+    async def delete_session(self, coach_id: int, session_id: int) -> None:
+        session = await self._locked(coach_id, session_id)
+        if session.status != SessionStatus.OPEN:
+            raise SessionNotEditableError(
+                f"Session {session_id} cannot be deleted: its check-in is closed (class history)"
+            )
+        if session.checkin_count > 0:
+            raise SessionHasCheckinsError(session_id)
+        await self._repo.delete_session(session_id)
+        await self._repo.commit()
+
+    async def close_checkin(self, coach_id: int, session_id: int, participants_present: int) -> SessionDetail:
+        """Close the check-in (open -> closed) with the number of participants present (US3.5).
+
+        Fewer participants than check-ins is allowed: the shares are then counted from the
+        check-ins and the coach sees a warning (US3.5 AC2; the summary says so).
+        """
+        session = await self._locked(coach_id, session_id)
+        if session.status != SessionStatus.OPEN:
+            raise CheckinClosedError(session_id)
+        await self._ready_plan(coach_id, session.plan_id)
+        await self._repo.update_session(
+            session_id, {"status": SessionStatus.CLOSED.value, "participants_present": participants_present}
+        )
+        await self._repo.commit()
+        return await self.get_session(coach_id, session_id)
+
+    # ---- helpers ----
+
+    async def _locked(self, coach_id: int, session_id: int) -> LockedSession:
+        session = await self._repo.lock_session(coach_id, session_id)
+        if session is None:
+            raise NotFoundError(f"Session {session_id} does not exist")
+        return session
+
+    async def _ready_plan(self, coach_id: int, plan_id: int) -> None:
+        plan = await self._repo.get_plan_state(coach_id, plan_id)
+        if plan is None:
+            raise InvalidValueError("body.plan_id", f"Plan {plan_id} does not exist")
+        if plan.status != PlanStatus.REVIEWED:
+            raise PlanNotReadyError(plan_id)
+
+    def _check_start(self, starts_at: datetime) -> None:
+        """A class on a past day cannot be created or moved there; at most a year ahead."""
+        now = self._now()
+        if studio_date(starts_at) < studio_date(now):
+            raise InvalidValueError("body.starts_at", "The date must not be in the past")
+        if starts_at > now + timedelta(days=MAX_DAYS_AHEAD):
+            raise InvalidValueError("body.starts_at", f"The date must be within {MAX_DAYS_AHEAD} days")
+
+    def _check_new_start(self, session: LockedSession, starts_at: datetime) -> None:
+        if starts_at == session.starts_at:
+            return
+        self._check_start(starts_at)
+        if session.checkin_count > 0 and studio_date(starts_at) != studio_date(session.starts_at):
+            raise SessionDateFixedError(session.id)

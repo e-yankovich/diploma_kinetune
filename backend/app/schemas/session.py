@@ -1,0 +1,138 @@
+"""API data models (Pydantic) of sessions and the check-in summary (US3.1–US3.5)."""
+
+from datetime import datetime
+from enum import StrEnum
+from typing import Annotated
+
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
+
+from app.schemas.plan import PlanDisplayStatus, PlanStatus
+
+GROUP_MAX = 80
+PRESENT_MAX = 200
+
+GroupName = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=GROUP_MAX),
+    Field(description="Free text label of the group, e.g. Tuesday evening"),
+]
+Present = Annotated[
+    int,
+    Field(ge=1, le=PRESENT_MAX, description="Number of participants at the class when the check-in closes"),
+]
+StartsAt = Annotated[
+    AwareDatetime,
+    Field(description="Start of the class with a time zone offset, e.g. 2026-12-22T19:00:00+02:00"),
+]
+
+
+class SessionStatus(StrEnum):
+    """Status stored in the database: open -> closed -> reviewed -> done."""
+
+    OPEN = "open"  # the check-in link works
+    CLOSED = "closed"  # check-in closed, participants present entered; the coach prepares the class
+    REVIEWED = "reviewed"  # every recommendation has a decision ("Finish preparation")
+    DONE = "done"  # the class is over
+
+
+class SessionDisplayStatus(StrEnum):
+    """Status shown to the coach, calculated from the status, the day and the planned end."""
+
+    SCHEDULED = "scheduled"  # open, a later day
+    CHECKIN_OPEN = "checkin_open"  # open, today
+    CHECKIN_CLOSED = "checkin_closed"  # closed
+    READY = "ready"  # reviewed: ready to teach
+    COMPLETED = "completed"  # done
+    NOT_COMPLETED = "not_completed"  # open or closed after the planned end: the coach has to act
+
+
+class SessionScope(StrEnum):
+    UPCOMING = "upcoming"  # not done and the planned end is still ahead; soonest first
+    PAST = "past"  # done, or the planned end has passed; latest first
+
+
+class SessionPlan(BaseModel):
+    id: int
+    title: str
+    status: PlanStatus
+    display_status: PlanDisplayStatus
+    duration_sec: int = Field(ge=0, description="Calculated from the plan items")
+    item_count: int = Field(ge=0)
+
+
+class SessionSummary(BaseModel):
+    id: int
+    group_name: str
+    starts_at: datetime
+    ends_at: datetime = Field(description="Planned end: start + calculated duration of the plan")
+    status: SessionStatus
+    display_status: SessionDisplayStatus
+    checkin_count: int = Field(ge=0, description="Number of check-ins received (only the count)")
+    plan: SessionPlan
+
+
+class SessionDetail(SessionSummary):
+    checkin_token: str = Field(
+        description="Part of the participant link /c/{checkin_token}; random, 43 characters"
+    )
+    checkin_closed_at: datetime | None
+    participants_present: int | None = Field(description="Entered when the check-in is closed")
+    created_at: datetime
+
+
+class CheckinCount(BaseModel):
+    """What the live counter polls: only the number, never the answers."""
+
+    count: int = Field(ge=0)
+    status: SessionStatus
+
+
+class DiscomfortCount(BaseModel):
+    body_area_id: int
+    code: str
+    name: str
+    count: int = Field(ge=0)
+
+
+class CheckinSummary(BaseModel):
+    """Aggregated answers of one session (US3.4): counts only, never an individual check-in."""
+
+    session_id: int
+    status: SessionStatus
+    checkin_count: int = Field(ge=0)
+    participants_present: int | None
+    base_count: int = Field(
+        ge=0,
+        description="The number shares are counted from: participants present, or the number of "
+        "check-ins when it is higher or the number present is not entered yet",
+    )
+    checkins_exceed_present: bool = Field(
+        description="More check-ins than participants present: the coach sees a warning"
+    )
+    low_energy_count: int = Field(ge=0)
+    poor_sleep_count: int = Field(ge=0)
+    discomfort: list[DiscomfortCount] = Field(description="Every body part of the check-in form")
+
+
+class _Request(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class SessionCreate(_Request):
+    plan_id: int = Field(gt=0, description="A ready plan of the coach (status reviewed, also locked)")
+    group_name: GroupName
+    starts_at: StartsAt
+
+
+class SessionUpdate(_Request):
+    """Only the fields sent change. Plan, group and time only while the check-in is open;
+    participants present only after the check-in is closed, before "Finish preparation"."""
+
+    plan_id: int | None = Field(default=None, gt=0)
+    group_name: GroupName | None = None
+    starts_at: StartsAt | None = None
+    participants_present: Present | None = None
+
+
+class SessionClose(_Request):
+    participants_present: Present

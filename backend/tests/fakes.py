@@ -14,7 +14,15 @@ from app.repositories.plan_repository import (
     PlanItemRow,
     PlanRow,
 )
+from app.repositories.session_repository import (
+    DiscomfortRow,
+    LockedSession,
+    PlanState,
+    SessionRow,
+    SummaryRow,
+)
 from app.schemas.pagination import PageParams
+from app.schemas.session import SessionScope
 from app.services.plan_check import CheckExercise, CheckItem
 
 
@@ -403,4 +411,127 @@ def demo_plans() -> FakePlanRepository:
             ],
         },
         exercises={e.id: e for e in (neck, half_split, cobra, retired)},
+    )
+
+
+# ---------------------------------------------------------------------
+# Sessions
+# ---------------------------------------------------------------------
+
+# a fixed "now" for the session tests: Tue, 15 Dec 2026, 12:00 in Vilnius
+NOW = datetime(2026, 12, 15, 10, 0, tzinfo=UTC)
+TOKEN = "t" * 43
+
+
+def make_session_row(id: int, starts_at: datetime, **fields) -> SessionRow:
+    duration = fields.pop("plan_duration_sec", 2700)
+    values = {
+        "group_name": "Tuesday evening",
+        "status": "open",
+        "checkin_token": TOKEN,
+        "checkin_closed_at": None,
+        "participants_present": None,
+        "created_at": T0,
+        "checkin_count": 0,
+        "plan_id": 1,
+        "plan_title": "Hips and hamstrings",
+        "plan_status": "reviewed",
+        "plan_is_locked": False,
+        "plan_item_count": 16,
+    }
+    values.update(fields)
+    return SessionRow(
+        id=id,
+        starts_at=starts_at,
+        ends_at=starts_at + timedelta(seconds=duration),
+        plan_duration_sec=duration,
+        **values,
+    )
+
+
+@dataclass
+class FakeSessionRepository:
+    """Sessions of the demo coach; plans by id with their status.
+
+    Scope, ordering and the views are covered by the database tests; the fake
+    keeps the rows the service reads and records what it writes.
+    """
+
+    sessions: dict[int, SessionRow] = field(default_factory=dict)
+    plan_status: dict[int, str] = field(default_factory=dict)
+    groups: list[str] = field(default_factory=list)
+    summary: SummaryRow | None = None
+    discomfort: list[DiscomfortRow] = field(default_factory=list)
+    created: list[dict] = field(default_factory=list)
+    updates: list[tuple[int, dict]] = field(default_factory=list)
+    deleted: list[int] = field(default_factory=list)
+    commits: int = 0
+    last_scope: SessionScope | None = None
+
+    def _own(self, coach_id: int, session_id: int) -> SessionRow | None:
+        return self.sessions.get(session_id) if coach_id == COACH.id else None
+
+    async def list_sessions(self, coach_id, scope, page):
+        self.last_scope = scope
+        rows = list(self.sessions.values()) if coach_id == COACH.id else []
+        return rows[page.offset : page.offset + page.limit], len(rows)
+
+    async def get_session(self, coach_id, session_id):
+        return self._own(coach_id, session_id)
+
+    async def lock_session(self, coach_id, session_id):
+        row = self._own(coach_id, session_id)
+        if row is None:
+            return None
+        return LockedSession(row.id, row.status, row.starts_at, row.plan_id, row.checkin_count)
+
+    async def get_plan_state(self, coach_id, plan_id):
+        if coach_id != COACH.id or plan_id not in self.plan_status:
+            return None
+        return PlanState(plan_id, self.plan_status[plan_id])
+
+    async def create_session(self, coach_id, values):
+        self.created.append(values)
+        new_id = max(self.sessions, default=0) + 1
+        self.sessions[new_id] = make_session_row(
+            new_id,
+            values["starts_at"],
+            group_name=values["group_name"],
+            plan_id=values["plan_id"],
+            checkin_token=values["checkin_token"],
+        )
+        return new_id
+
+    async def update_session(self, session_id, values):
+        self.updates.append((session_id, values))
+        self.sessions[session_id] = replace(self.sessions[session_id], **values)
+
+    async def delete_session(self, session_id):
+        self.deleted.append(session_id)
+        del self.sessions[session_id]
+
+    async def group_names(self, coach_id, q):
+        return [g for g in self.groups if not q or q.lower() in g.lower()]
+
+    async def checkin_count(self, coach_id, session_id):
+        row = self._own(coach_id, session_id)
+        return (row.checkin_count, row.status) if row else None
+
+    async def checkin_summary(self, session_id):
+        return self.summary, self.discomfort
+
+    async def commit(self):
+        self.commits += 1
+
+
+def demo_sessions() -> FakeSessionRepository:
+    """Session 1 today 19:00 with 4 check-ins; session 2 next week, none; plans 1 ready, 5 draft."""
+    today = make_session_row(1, datetime(2026, 12, 15, 17, 0, tzinfo=UTC), checkin_count=4)
+    later = make_session_row(2, datetime(2026, 12, 22, 17, 0, tzinfo=UTC), group_name="Morning group")
+    return FakeSessionRepository(
+        sessions={1: today, 2: later},
+        plan_status={1: "reviewed", 3: "reviewed", 5: "draft"},
+        groups=["Tuesday evening", "Morning group"],
+        summary=SummaryRow("closed", 3, 4, 4, True, 1, 2),
+        discomfort=[DiscomfortRow(1, "lower_back", "Lower back", 2), DiscomfortRow(5, "knee", "Knee", 0)],
     )

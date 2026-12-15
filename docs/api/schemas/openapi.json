@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Kinetune API",
-    "description": "Hybrid recommendation system for adapting group training plans. Prototype slice: the exercise library (read-only) and the coach's plans (plan builder and plan check). Guides and examples: docs/api/ in the repository.",
-    "version": "0.5.0"
+    "description": "Hybrid recommendation system for adapting group training plans. Prototype slice: the exercise library (read-only) and the coach's plans (plan builder and plan check) and sessions (create, check-in link, close the check-in, aggregated check-in counts). Guides and examples: docs/api/ in the repository.",
+    "version": "0.6.0"
   },
   "paths": {
     "/health": {
@@ -1495,6 +1495,772 @@
           }
         }
       }
+    },
+    "/api/v1/sessions": {
+      "get": {
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "List the coach's sessions (paginated)",
+        "description": "`upcoming` (default): sessions not done whose planned end is still ahead, soonest first; the first one is the next session. `past`: done sessions and sessions whose planned end has passed, latest first. `display_status` is calculated: scheduled, checkin_open (open, today), checkin_closed, ready, completed, not_completed (open or closed after the planned end).",
+        "operationId": "list_sessions_api_v1_sessions_get",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/SessionScope",
+              "default": "upcoming"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Page size, 1–100",
+              "default": 20,
+              "title": "Limit"
+            },
+            "description": "Page size, 1–100"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Number of items to skip",
+              "default": 0,
+              "title": "Offset"
+            },
+            "description": "Number of items to skip"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_SessionSummary_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid parameter or request body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "Create a session",
+        "description": "Needs a ready plan of the coach (409 `plan_not_ready` for a draft; locked plans can be used). The date must not be in the past (studio time zone Europe/Vilnius) and at most a year ahead. The check-in link works at once.",
+        "operationId": "create_session_api_v1_sessions_post",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid parameter or request body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The current state does not allow it (e.g. plan_locked)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sessions/groups": {
+      "get": {
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "Group names of earlier sessions",
+        "description": "Suggestions for the group field: the coach's group names, the most recently used first, at most 10. The group stays free text.",
+        "operationId": "group_names_api_v1_sessions_groups_get",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Part of the name",
+              "title": "Q"
+            },
+            "description": "Part of the name"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "title": "Response Group Names Api V1 Sessions Groups Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid parameter or request body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sessions/{session_id}": {
+      "get": {
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "Get one session",
+        "description": "With the plan facts, the number of check-ins and the check-in token. A session of another coach answers 404.",
+        "operationId": "get_session_api_v1_sessions__session_id__get",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid parameter or request body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "Change a session",
+        "description": "Only the fields sent change. Plan, group and start only while the check-in is open (409 `session_not_editable`); after the first check-in the date is fixed and the time can move within the same day (409 `session_date_fixed`). A new plan must be ready. `participants_present` only after the check-in is closed and before the preparation is finished.",
+        "operationId": "update_session_api_v1_sessions__session_id__patch",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Session Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid parameter or request body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The current state does not allow it (e.g. plan_locked)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "Delete a session",
+        "description": "Only while the check-in is open and nobody has checked in (409 `session_has_checkins` or `session_not_editable`): later the session is class history.",
+        "operationId": "delete_session_api_v1_sessions__session_id__delete",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid parameter or request body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The current state does not allow it (e.g. plan_locked)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sessions/{session_id}/close": {
+      "post": {
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "Close the check-in",
+        "description": "open -> closed with the number of participants present (1–200). Fewer than the check-ins is allowed: the shares are then counted from the check-ins (see the summary). The plan must be ready (409 `plan_not_ready`); a closed check-in answers 409 `checkin_closed`. From now on the plan is locked.",
+        "operationId": "close_checkin_api_v1_sessions__session_id__close_post",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Session Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionClose"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid parameter or request body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The current state does not allow it (e.g. plan_locked)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sessions/{session_id}/checkins/count": {
+      "get": {
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "Number of check-ins (live counter)",
+        "description": "Only the number and the session status. The coach's screen polls it every 5 s while the check-in is open (polling, not SSE: see the API docs).",
+        "operationId": "checkin_count_api_v1_sessions__session_id__checkins_count_get",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckinCount"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid parameter or request body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sessions/{session_id}/checkins/summary": {
+      "get": {
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "Aggregated check-in answers",
+        "description": "Counts per answer (low energy, poor sleep, discomfort per body part) and the base the shares are counted from. Never a single check-in (US3.4).",
+        "operationId": "checkin_summary_api_v1_sessions__session_id__checkins_summary_get",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckinSummary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid parameter or request body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1533,6 +2299,124 @@
           "joint_count"
         ],
         "title": "BodyAreaOut"
+      },
+      "CheckinCount": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Count"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SessionStatus"
+          }
+        },
+        "type": "object",
+        "required": [
+          "count",
+          "status"
+        ],
+        "title": "CheckinCount",
+        "description": "What the live counter polls: only the number, never the answers."
+      },
+      "CheckinSummary": {
+        "properties": {
+          "session_id": {
+            "type": "integer",
+            "title": "Session Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SessionStatus"
+          },
+          "checkin_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Checkin Count"
+          },
+          "participants_present": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Participants Present"
+          },
+          "base_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Base Count",
+            "description": "The number shares are counted from: participants present, or the number of check-ins when it is higher or the number present is not entered yet"
+          },
+          "checkins_exceed_present": {
+            "type": "boolean",
+            "title": "Checkins Exceed Present",
+            "description": "More check-ins than participants present: the coach sees a warning"
+          },
+          "low_energy_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Low Energy Count"
+          },
+          "poor_sleep_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Poor Sleep Count"
+          },
+          "discomfort": {
+            "items": {
+              "$ref": "#/components/schemas/DiscomfortCount"
+            },
+            "type": "array",
+            "title": "Discomfort",
+            "description": "Every body part of the check-in form"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id",
+          "status",
+          "checkin_count",
+          "participants_present",
+          "base_count",
+          "checkins_exceed_present",
+          "low_energy_count",
+          "poor_sleep_count",
+          "discomfort"
+        ],
+        "title": "CheckinSummary",
+        "description": "Aggregated answers of one session (US3.4): counts only, never an individual check-in."
+      },
+      "DiscomfortCount": {
+        "properties": {
+          "body_area_id": {
+            "type": "integer",
+            "title": "Body Area Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "body_area_id",
+          "code",
+          "name",
+          "count"
+        ],
+        "title": "DiscomfortCount"
       },
       "ErrorBody": {
         "properties": {
@@ -1995,6 +2879,44 @@
           "offset"
         ],
         "title": "Page[PlanSummary]"
+      },
+      "Page_SessionSummary_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SessionSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total",
+            "description": "Number of items that match the filters (all pages)"
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "description": "Page size that was used"
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Offset",
+            "description": "Number of items skipped before this page"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[SessionSummary]"
       },
       "Phase": {
         "type": "string",
@@ -2629,6 +3551,324 @@
         ],
         "title": "PlanWarning"
       },
+      "SessionClose": {
+        "properties": {
+          "participants_present": {
+            "type": "integer",
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Participants Present",
+            "description": "Number of participants at the class when the check-in closes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "participants_present"
+        ],
+        "title": "SessionClose"
+      },
+      "SessionCreate": {
+        "properties": {
+          "plan_id": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Plan Id",
+            "description": "A ready plan of the coach (status reviewed, also locked)"
+          },
+          "group_name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Group Name",
+            "description": "Free text label of the group, e.g. Tuesday evening"
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Starts At",
+            "description": "Start of the class with a time zone offset, e.g. 2026-12-22T19:00:00+02:00"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "plan_id",
+          "group_name",
+          "starts_at"
+        ],
+        "title": "SessionCreate"
+      },
+      "SessionDetail": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "group_name": {
+            "type": "string",
+            "title": "Group Name"
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Starts At"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ends At",
+            "description": "Planned end: start + calculated duration of the plan"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SessionStatus"
+          },
+          "display_status": {
+            "$ref": "#/components/schemas/SessionDisplayStatus"
+          },
+          "checkin_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Checkin Count",
+            "description": "Number of check-ins received (only the count)"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/SessionPlan"
+          },
+          "checkin_token": {
+            "type": "string",
+            "title": "Checkin Token",
+            "description": "Part of the participant link /c/{checkin_token}; random, 43 characters"
+          },
+          "checkin_closed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checkin Closed At"
+          },
+          "participants_present": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Participants Present",
+            "description": "Entered when the check-in is closed"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "group_name",
+          "starts_at",
+          "ends_at",
+          "status",
+          "display_status",
+          "checkin_count",
+          "plan",
+          "checkin_token",
+          "checkin_closed_at",
+          "participants_present",
+          "created_at"
+        ],
+        "title": "SessionDetail"
+      },
+      "SessionDisplayStatus": {
+        "type": "string",
+        "enum": [
+          "scheduled",
+          "checkin_open",
+          "checkin_closed",
+          "ready",
+          "completed",
+          "not_completed"
+        ],
+        "title": "SessionDisplayStatus",
+        "description": "Status shown to the coach, calculated from the status, the day and the planned end."
+      },
+      "SessionPlan": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PlanStatus"
+          },
+          "display_status": {
+            "$ref": "#/components/schemas/PlanDisplayStatus"
+          },
+          "duration_sec": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Duration Sec",
+            "description": "Calculated from the plan items"
+          },
+          "item_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Item Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "status",
+          "display_status",
+          "duration_sec",
+          "item_count"
+        ],
+        "title": "SessionPlan"
+      },
+      "SessionScope": {
+        "type": "string",
+        "enum": [
+          "upcoming",
+          "past"
+        ],
+        "title": "SessionScope"
+      },
+      "SessionStatus": {
+        "type": "string",
+        "enum": [
+          "open",
+          "closed",
+          "reviewed",
+          "done"
+        ],
+        "title": "SessionStatus",
+        "description": "Status stored in the database: open -> closed -> reviewed -> done."
+      },
+      "SessionSummary": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "group_name": {
+            "type": "string",
+            "title": "Group Name"
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Starts At"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ends At",
+            "description": "Planned end: start + calculated duration of the plan"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SessionStatus"
+          },
+          "display_status": {
+            "$ref": "#/components/schemas/SessionDisplayStatus"
+          },
+          "checkin_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Checkin Count",
+            "description": "Number of check-ins received (only the count)"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/SessionPlan"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "group_name",
+          "starts_at",
+          "ends_at",
+          "status",
+          "display_status",
+          "checkin_count",
+          "plan"
+        ],
+        "title": "SessionSummary"
+      },
+      "SessionUpdate": {
+        "properties": {
+          "plan_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Id"
+          },
+          "group_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80,
+                "minLength": 1,
+                "description": "Free text label of the group, e.g. Tuesday evening"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Name"
+          },
+          "starts_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "description": "Start of the class with a time zone offset, e.g. 2026-12-22T19:00:00+02:00"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starts At"
+          },
+          "participants_present": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 200.0,
+                "minimum": 1.0,
+                "description": "Number of participants at the class when the check-in closes"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Participants Present"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SessionUpdate",
+        "description": "Only the fields sent change. Plan, group and time only while the check-in is open;\nparticipants present only after the check-in is closed, before \"Finish preparation\"."
+      },
       "Side": {
         "type": "string",
         "enum": [
@@ -2707,6 +3947,10 @@
     {
       "name": "Plans",
       "description": "The coach's training plans (coach only)"
+    },
+    {
+      "name": "Sessions",
+      "description": "Classes and their check-in (coach only)"
     },
     {
       "name": "Health",

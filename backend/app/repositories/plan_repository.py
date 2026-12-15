@@ -20,7 +20,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models.library import Exercise, ExerciseJoint, ExerciseMuscle, Rule
-from app.models.plan import Plan, PlanItem, TrainingSession, v_plan_item
+from app.models.plan import Plan, PlanItem, v_plan_item
+from app.models.session import TrainingSession
 from app.schemas.pagination import PageParams
 from app.schemas.plan import PlanDisplayStatus, PlanSort, PlanStatus
 from app.services.plan_check import RELAXATION_FAMILY, CheckExercise, CheckItem
