@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs the end-to-end tests (Playwright, e2e/) against the whole stack:
-# database with the imported library, migrations, backend and frontend.
+# database with the imported library and the test data (db/seed), migrations,
+# backend and frontend.
 #
 # Usage: scripts/e2e.sh [--env-file FILE]
 #
@@ -32,6 +33,9 @@ echo "== start the stack (database, migrations, backend, frontend)"
 compose up -d --build --wait db backend frontend
 echo "== import the exercise library"
 compose --profile import run --rm import-library >/dev/null
+echo "== load the test data (coach accounts, plans in every status, sessions)"
+# the plan tests need the coach of DEV_COACH_ID (.env) and a locked plan
+compose --profile test run --rm --no-deps seed-test >/dev/null
 
 echo "== Playwright $PLAYWRIGHT_IMAGE"
 rm -rf e2e/reports

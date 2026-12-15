@@ -374,19 +374,50 @@ describe('PlanBuilderPage', () => {
     });
   });
 
-  it('shows a locked plan with "Duplicate to edit"', async () => {
-    const api = builderApi(
-      planDetail({ is_locked: true, display_status: 'locked', used_count: 2, status: 'reviewed' }),
-    );
+  it('shows a locked plan read only, by phase, with "Duplicate to edit"', async () => {
+    const locked = planDetail({
+      is_locked: true,
+      display_status: 'locked',
+      status: 'reviewed',
+      used_count: 2,
+      last_used_at: '2026-12-15T16:00:00Z',
+    });
+    locked.items[3] = {
+      ...locked.items[3],
+      exercise: { ...locked.items[3].exercise, is_active: false },
+    };
+    const api = builderApi(locked);
     renderAt('/plans/7', ROUTE, <PlanBuilderPage />);
+
     expect(
-      await screen.findByText(/used in 2 classes, so it can’t be changed/),
+      await screen.findByRole('heading', { name: 'Hips and hamstrings (copy)', level: 1 }),
     ).toBeInTheDocument();
+    expect(screen.getByText('Locked')).toBeInTheDocument();
+    expect(
+      screen.getByText(/^4 min · 4 exercises · used in 2 classes, last on \w{3}, 15 Dec/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/used in 2 classes, so it can’t be changed/)).toBeInTheDocument();
+    const main = screen.getByRole('region', { name: 'Main part' });
+    expect(within(main).getByText('2:00')).toBeInTheDocument(); // phase time
+    expect(
+      within(main)
+        .getAllByText(/^4 reps × 15 s · (Left|Right)$/)
+        .map((e) => e.textContent),
+    ).toEqual(['4 reps × 15 s · Left', '4 reps × 15 s · Right']);
+    const coolDown = screen.getByRole('region', { name: 'Cool-down' });
+    expect(within(coolDown).getByText('8 reps × 15 s · Symmetric')).toBeInTheDocument();
+    expect(within(coolDown).getByText('Not in the library any more')).toBeInTheDocument();
+    // nothing to edit
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Remove|^Move/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Finish plan' })).not.toBeInTheDocument();
+    expect(checkCalls(api)).toBe(0);
+
     await userEvent.click(screen.getByRole('button', { name: 'Duplicate to edit' }));
     await waitFor(() =>
       expect(api.writes()[0]).toMatchObject({ method: 'POST', url: '/api/v1/plans/7/copies' }),
     );
+    expect(await screen.findByText('Copy created: Copy')).toBeInTheDocument();
   });
 
   it('shows "Plan not found" for an unknown or invalid plan', async () => {

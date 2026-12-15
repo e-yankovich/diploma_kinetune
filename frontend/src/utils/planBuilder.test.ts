@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { planDetail } from '../test/fixtures';
-import { formatClock, itemsOf, moveLocally, targetState, validateReps } from './planBuilder';
+import {
+  dragAnnouncements,
+  dropPlaceText,
+  formatClock,
+  itemsOf,
+  moveLocally,
+  targetState,
+  validateReps,
+} from './planBuilder';
 
 const ids = (plan: ReturnType<typeof planDetail>, phase: Parameters<typeof itemsOf>[1]) =>
   itemsOf(plan, phase).map((i) => [i.id, i.position]);
@@ -44,5 +52,28 @@ describe('plan builder helpers', () => {
     expect(validateReps('201')).toBe('Use 1–200.');
     expect(validateReps('2.5')).toBe('Enter a whole number.');
     expect(validateReps('')).toBe('Enter a whole number.');
+  });
+});
+
+describe('drag-and-drop announcements', () => {
+  it('name the exercise and the place instead of ids', () => {
+    const plan = planDetail();
+    const a = dragAnnouncements(plan);
+    expect(a.onDragStart({ active: { id: 703 } })).toBe(
+      'Picked up Half Split Hamstring Stretch – Static.',
+    );
+    expect(a.onDragOver({ active: { id: 703 }, over: { id: 702 } })).toBe(
+      'Half Split Hamstring Stretch – Static is over position 1 of the main part.',
+    );
+    expect(a.onDragEnd({ active: { id: 701 }, over: { id: 'phase:cool_down' } })).toBe(
+      'Ankle Circles – Seated was dropped at the end of the cool-down.',
+    );
+    expect(a.onDragEnd({ active: { id: 701 }, over: null })).toBe(
+      'Ankle Circles – Seated was not moved.',
+    );
+    expect(a.onDragCancel({ active: { id: 704 } })).toBe(
+      "Moving Child's Pose – Static was cancelled.",
+    );
+    expect(dropPlaceText(plan, 999)).toBe('no place');
   });
 });

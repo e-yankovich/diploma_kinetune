@@ -1,6 +1,6 @@
 // Pure helpers of the plan builder (no React): phases, times, the local move
 // shown at once while the request runs, the target bar and the warning titles.
-import type { Phase, PlanDetail, PlanItem } from '../types/api';
+import { PHASES, type Phase, type PlanDetail, type PlanItem } from '../types/api';
 
 /** Reps of an exercise added from the library (author, 15 Dec 2026: 10 for every exercise). */
 export const DEFAULT_REPS = 10;
@@ -108,3 +108,36 @@ export function validateReps(text: string): string | null {
   if (n < REPS_MIN || n > REPS_MAX) return `Use ${REPS_MIN}–${REPS_MAX}.`;
   return null;
 }
+
+/** Where a dragged item is, for screen readers: "position 2 of the main part" / "the end of the cool-down". */
+export function dropPlaceText(plan: PlanDetail, overId: string | number): string {
+  const phase = PHASES.find((p) => phaseDropId(p) === overId);
+  if (phase) return `the end of the ${PHASE_LABEL[phase].toLowerCase()}`;
+  const item = plan.items.find((i) => i.id === overId);
+  return item
+    ? `position ${item.position} of the ${PHASE_LABEL[item.phase].toLowerCase()}`
+    : 'no place';
+}
+
+/** Screen reader texts of drag-and-drop (dnd-kit would read the internal ids). */
+export function dragAnnouncements(plan: PlanDetail | null) {
+  const name = (id: string | number) =>
+    plan?.items.find((i) => i.id === id)?.exercise.name ?? 'The exercise';
+  const place = (id: string | number) => (plan ? dropPlaceText(plan, id) : 'no place');
+  type Event = { active: { id: string | number }; over: { id: string | number } | null };
+  return {
+    onDragStart: ({ active }: Pick<Event, 'active'>) => `Picked up ${name(active.id)}.`,
+    onDragOver: ({ active, over }: Event) =>
+      over
+        ? `${name(active.id)} is over ${place(over.id)}.`
+        : `${name(active.id)} is not over a phase.`,
+    onDragEnd: ({ active, over }: Event) =>
+      over
+        ? `${name(active.id)} was dropped at ${place(over.id)}.`
+        : `${name(active.id)} was not moved.`,
+    onDragCancel: ({ active }: Pick<Event, 'active'>) => `Moving ${name(active.id)} was cancelled.`,
+  };
+}
+
+export const DRAG_INSTRUCTIONS =
+  'To move an exercise, press Space or Enter, use the arrow keys, then press Space or Enter to drop it. Press Escape to cancel.';

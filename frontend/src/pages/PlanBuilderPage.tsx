@@ -17,17 +17,14 @@ import {
 import { sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ApiError } from '../api/client';
-import { copyPlan } from '../api/plans';
 import { Button } from '../components/Button';
 import { buttonClass } from '../components/buttonClass';
-import { Card } from '../components/Card';
 import { Dialog } from '../components/Dialog';
+import { LockedPlanView } from '../components/LockedPlanView';
 import { ExercisePicker } from '../components/ExercisePicker';
 import { PlanCheckPanel } from '../components/PlanCheckPanel';
 import { PlanDurationCard } from '../components/PlanDurationCard';
 import { PlanPhase } from '../components/PlanPhase';
-import { PlanStatusChip } from '../components/PlanTable';
 import { SkeletonRows } from '../components/Skeleton';
 import { StateMessage } from '../components/StateMessage';
 import { useMediaQuery } from '../hooks/useMediaQuery';
@@ -35,7 +32,15 @@ import { usePlanBuilder, type SaveState } from '../hooks/usePlanBuilder';
 import { useAppState } from '../state/appState';
 import { PHASES, type Phase, type PlanDetail, type PlanWarning } from '../types/api';
 import { plural } from '../utils/format';
-import { itemsOf, phaseDropId, RULE_TITLE, TITLE_MAX, UNTITLED } from '../utils/planBuilder';
+import {
+  DRAG_INSTRUCTIONS,
+  dragAnnouncements,
+  itemsOf,
+  phaseDropId,
+  RULE_TITLE,
+  TITLE_MAX,
+  UNTITLED,
+} from '../utils/planBuilder';
 
 const WIDE = '(min-width: 75em)';
 const HIGHLIGHT_MS = 5000;
@@ -120,41 +125,6 @@ function PlanTitle({ plan, onRename }: { plan: PlanDetail | null; onRename: (t: 
   );
 }
 
-function LockedPlan({ plan }: { plan: PlanDetail }) {
-  const navigate = useNavigate();
-  const { notify } = useAppState();
-  const [busy, setBusy] = useState(false);
-  async function duplicate() {
-    setBusy(true);
-    try {
-      const copy = await copyPlan(plan.id);
-      notify(`Copy created: ${copy.title}`, 'info');
-      navigate(`/plans/${copy.id}`);
-    } catch (cause) {
-      notify(cause instanceof ApiError ? cause.userMessage : 'The plan could not be copied.');
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <>
-      <div className="builder__title-row">
-        <h1 className="builder__title">{plan.title}</h1>
-        <PlanStatusChip plan={plan} />
-      </div>
-      <Card>
-        <p>
-          This plan was used in {plural(plan.used_count, 'class', 'classes')}, so it can’t be
-          changed. Duplicate it to make a new version.
-        </p>
-        <Button variant="dark" disabled={busy} onClick={duplicate}>
-          Duplicate to edit
-        </Button>
-      </Card>
-    </>
-  );
-}
-
 export function PlanBuilderPage() {
   const { id } = useParams();
   const planId = id === 'new' ? null : Number(id);
@@ -211,7 +181,7 @@ function Builder({ planId }: { planId: number | null }) {
       />
     );
   }
-  if (plan?.is_locked) return <LockedPlan plan={plan} />;
+  if (plan?.is_locked) return <LockedPlanView plan={plan} />;
 
   function openPicker(phase: Phase) {
     setPickerPhase(phase);
@@ -316,7 +286,15 @@ function Builder({ planId }: { planId: number | null }) {
           onShowWarnings={() => setCheckOpen(true)}
         />
 
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragEnd={onDragEnd}
+          accessibility={{
+            announcements: dragAnnouncements(plan),
+            screenReaderInstructions: { draggable: DRAG_INSTRUCTIONS },
+          }}
+        >
           {PHASES.map((phase) => (
             <PlanPhase
               key={phase}

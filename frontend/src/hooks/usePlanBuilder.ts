@@ -92,7 +92,8 @@ export function usePlanBuilder(
     async (id: number) => {
       const loaded = await getPlan(id);
       setPlan(loaded);
-      void refreshCheck(id);
+      // a locked plan is shown read only: no plan check
+      if (!loaded.is_locked) void refreshCheck(id);
       return loaded;
     },
     [setPlan, refreshCheck],
@@ -108,7 +109,7 @@ export function usePlanBuilder(
       .then((loaded) => {
         if (cancelled) return;
         setPlan(loaded);
-        void refreshCheck(planId);
+        if (!loaded.is_locked) void refreshCheck(planId);
       })
       .catch((cause: unknown) => {
         if (cancelled) return;

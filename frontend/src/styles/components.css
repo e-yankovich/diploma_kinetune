@@ -1834,3 +1834,112 @@
   line-height: 1;
   background: var(--bg-muted);
 }
+
+/* ---- Locked plan (Figma "4b · Locked plan"): read only, one column ---- */
+.locked-plan {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 44rem;
+  margin: 0 auto;
+}
+
+.locked-plan__title {
+  justify-content: space-between;
+}
+
+@media (min-width: 48em) {
+  .locked-plan__title {
+    justify-content: flex-start;
+  }
+}
+
+.locked-plan__facts {
+  margin: var(--space-1) 0 0;
+  font-size: var(--font-size-small);
+}
+
+.locked-plan__banner {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-input);
+  background: var(--chip-locked);
+  font-size: var(--font-size-small);
+}
+
+.locked-plan__banner svg {
+  flex: none;
+  margin-top: 0.125rem;
+  color: #4b3fb3;
+}
+
+.locked-plan__banner p {
+  margin: 0;
+}
+
+.locked-plan__actions {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.locked-plan__phase {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.locked-plan__phase-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.locked-plan__phase-head h2 {
+  margin: 0;
+  font-size: var(--font-size-card-title);
+}
+
+.locked-plan__items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.locked-item {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-input);
+  background: var(--bg-surface);
+}
+
+.locked-item__number {
+  color: var(--text-secondary);
+}
+
+.locked-item__text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.125rem;
+  min-width: 0;
+  font-size: var(--font-size-small);
+}
+
+.locked-item__name {
+  font-size: 1rem;
+  font-weight: var(--font-weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.locked-item__time {
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
