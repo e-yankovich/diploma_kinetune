@@ -2,6 +2,40 @@
 
 Single Page Application for the coach. **Prototype slice (v0.1.0):** the coach UI shell (navigation, Settings, About) the exercise library (list with search, instant filters, sorting and "Show more"; exercise card; families) and the plans list (search, status filter, sort, "Show more", Duplicate). Sessions and the plan builder are placeholders until they are built; login comes later (plan step 6). Code: `frontend/`.
 
+How to run it and its tests: [README → Quick start](../../README.md#quick-start), [Commands](#commands) below, [testing](../testing.md).
+
+## Requirements overview
+
+Where each item of the frontend criterion (`front-requirements.md`, Minimum) is met.
+
+| Requirement | How it is met | Where |
+|---|---|---|
+| SPA with a modern framework | React 18 + TypeScript | `frontend/`, [Tech stack](#tech-stack) |
+| Documentation: architecture diagram, approach, API used, user flows, stack justification | this document | [Architecture diagram](#architecture-diagram), [Approach](#approach), [API used](#api-used), [User flows](#user-flows), [Tech stack](#tech-stack) |
+| Components / pages / hooks and services | reusable UI components, route containers, data hooks, API services | `src/components/`, `src/pages/`, `src/hooks/`, `src/api/` |
+| Routing (3–4+ routes) | 10 routes and the redirects of old addresses | `src/App.tsx`, [Navigation](#navigation) |
+| Local + global state | global: library filters, plans filters, toasts (Context + `useReducer`, why no Redux: see Approach); local: search text, open menu, loading and error | `src/state/`, [Approach](#approach) |
+| Project structure | folders for components, pages, hooks, api, state, types, utils, styles | [Project structure](#project-structure) |
+| Real API, typed data | the interfaces mirror the API models; no `any` (ESLint error) | `src/types/api.ts` |
+| Centralised requests | one fetch wrapper (`apiGet`, `apiPost`): base URL, JSON, `ApiError` with status, code and request id | `src/api/client.ts` |
+| Error handling and loading states | skeletons, error state with retry, empty states | `src/hooks/useAsync.ts`, `src/hooks/usePagedList.ts`, `src/components/Skeleton.tsx`, `StateMessage.tsx` |
+| Bundler | Vite 6 | `vite.config.ts` |
+| Reusable and layout components | `Layout`, `PageHeader`, `Card`, `Button`, `Chip`, `SearchBox`, `PillSelect`, `RowMenu`, `ExerciseTable`, `PlanTable`, skeletons, toasts | `src/components/` |
+| UI library or custom components | custom components on design tokens (no UI kit) | `src/components/`, `src/styles/tokens.css`, [Visual style](#visual-style) |
+| Forms and validation | controlled search and filter forms; search 2–100 characters with an inline error (the plan builder forms come in step 4.5) | `src/components/SearchBox.tsx`, `ExerciseFilterBar.tsx`, `src/utils/validation.ts` |
+| Data tables / lists | exercise table and plans table, cards on phones; "Show more" pagination | `ExerciseTable.tsx`, `PlanTable.tsx` |
+| Filtering, search, sorting | library: search, five filters, sort; plans: search, status filter, sort | `ExerciseFilterBar.tsx`, `src/pages/PlansPage.tsx` |
+| Responsive layout | phone / tablet / desktop, no horizontal scroll at 360 px, 44 px touch targets, WCAG AA contrast | `src/styles/`, [Responsive and accessible UI](#responsive-and-accessible-ui) |
+| ESLint + Prettier | `npm run lint`, `npm run format:check` | `eslint.config.js`, `.prettierrc.json` |
+| Basic logging | API and render errors logged to the console with context | `src/utils/logger.ts` |
+| Global error handler | error boundary with a fallback and "Reload" | `src/components/ErrorBoundary.tsx` |
+| Clear messages | toasts for server and network errors and for results (a copy created) | `src/components/Toasts.tsx`, `src/state/` |
+| 401 / 403 / 404 / 500 | status-specific messages; 404 shows "not found" | `src/api/client.ts`, [Error handling and loading](#error-handling-and-loading) |
+| Skeleton / loading for all async operations | list and card skeletons, "Loading…" on "Show more" | `src/components/Skeleton.tsx` |
+| Unit tests (≥ 3 components or services) | API client, reducer, validation, plan texts, filter bar, tables, error boundary, buttons, chips, shell | `src/**/*.test.ts(x)` |
+| Integration / e2e tests | pages with hooks, API client and state (`fetch` stubbed); Playwright flows in a real browser | `src/pages/*.test.tsx`, `src/App.test.tsx`, `e2e/tests/` |
+| Result | **69 tests, 96 % coverage**; 6 end-to-end runs (3 flows × desktop and phone) | [`docs/testing.md`](../testing.md) |
+
 ## Architecture diagram
 
 ```mermaid

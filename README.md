@@ -150,6 +150,10 @@ Requirements: Docker with Docker Compose v2. All commands run from the repositor
 **Run order:** database + migrations → library import → (optional) test data → checks.
 
 ```bash
+# 0. get the code
+git clone https://github.com/e-yankovich/diploma_kinetune.git
+cd diploma_kinetune
+
 # 1. secrets
 cp .env.example .env          # then set real passwords (see "Secrets" below)
 

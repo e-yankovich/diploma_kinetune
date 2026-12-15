@@ -103,7 +103,28 @@ Other code rules: no magic strings (enums `ExerciseMode`, `StartingPose`, `Exerc
 
 ## API
 
-- REST over JSON, versioned under `/api/v1`; resources are nouns: `GET /api/v1/exercises` (paginated: `limit`, `offset`, `total`), `GET /api/v1/exercises/{id}`, `GET /api/v1/families`, `GET /api/v1/body-areas`, coach endpoints for plans: `GET` / `POST /api/v1/plans` (list paginated), `GET` / `PATCH /api/v1/plans/{id}`, `POST /api/v1/plans/{id}/items`, `PATCH` / `DELETE /api/v1/plans/{id}/items/{item_id}`, `POST /api/v1/plans/{id}/copies`, `GET /api/v1/plans/{id}/check` (BR1–BR8), `POST /api/v1/plans/{id}/finish`. The builder saves one action per request and every write answers with the whole plan; optimistic locking with `ETag` / `If-Match`; plus `GET /health` (service and database status) and `GET /metrics` (operational, hidden from the public API).
+REST over JSON, versioned under `/api/v1`; resources are nouns.
+
+| Method | Path | What | Access |
+|---|---|---|---|
+| GET | `/api/v1/exercises` | Exercise list: search, filters, sorting; paginated (`limit`, `offset`, `total`) | public for now (closed in step 6) |
+| GET | `/api/v1/exercises/{id}` | One exercise: joints, muscles, compensations, variations, regressions, progressions | public for now |
+| GET | `/api/v1/families` | Exercise families with the number of exercises (not paginated, about 20) | public for now |
+| GET | `/api/v1/body-areas` | Body areas for the body-part filter | public for now |
+| GET | `/api/v1/plans` | The coach's plans: search, status filter, sorting; paginated | coach |
+| POST | `/api/v1/plans` | Create a plan (draft) | coach |
+| GET | `/api/v1/plans/{id}` | One plan with its items in class order | coach |
+| PATCH | `/api/v1/plans/{id}` | Change the title, notes or target duration | coach |
+| POST | `/api/v1/plans/{id}/items` | Add an exercise (one side of an asymmetric exercise adds the other side) | coach |
+| PATCH | `/api/v1/plans/{id}/items/{item_id}` | Change reps or side, move within or across phases | coach |
+| DELETE | `/api/v1/plans/{id}/items/{item_id}` | Remove an item | coach |
+| POST | `/api/v1/plans/{id}/copies` | Copy a plan (also a locked one) | coach |
+| GET | `/api/v1/plans/{id}/check` | Plan check BR1–BR8 (read only) | coach |
+| POST | `/api/v1/plans/{id}/finish` | Finish the plan: check, then ready ("Finish anyway" with warnings) | coach |
+| GET | `/health` | Service and database status | public |
+| GET | `/metrics` | Prometheus metrics (operational, hidden from the public API) | internal |
+
+- The builder saves one action per request and every write answers with the whole plan; optimistic locking with `ETag` / `If-Match`. Coach endpoints take the coach from the `CurrentCoach` dependency (a development stub until login, step 6).
 - The OpenAPI 3.1 document is generated from the code and linted (`docs/api/schemas/openapi.json`); Swagger UI at `http://localhost:8000/docs`.
 - Full documentation (guides, reference with examples, error taxonomy, strategy): [`docs/api/`](../api/README.md).
 
@@ -157,6 +178,20 @@ The application never answers 200 to an error and never crashes on an exception;
 - **Rules in two places:** the service checks the plan rules first (owner, lock, version, active exercise, symmetric side) and answers with a clear error; the database triggers stay the final guarantee (lock, status order, symmetric side). Write services lock the plan row `FOR UPDATE` first, so closing a check-in (which locks it `FOR SHARE`) cannot lock the plan in the middle of a change.
 - **No N+1 queries:** related data is loaded with `selectinload` / `joinedload` in a fixed number of queries per request (list: 2 queries; card: one query per relation).
 - The queries follow the indexes of the schema (e.g. `exercise_family_member(family_id)` for variations, the unique pair index of `exercise_relation` for progressions); see the [database report](../database/README.md).
+
+## Running without Docker (development)
+
+The backend can also run directly on the host, against the database of the running stack (`docker compose up -d db migrate`, library imported). From `backend/`:
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install --require-hashes -r requirements-dev.lock
+DB_HOST=localhost DB_PORT=5432 DB_NAME=kinetune DB_USER=kinetune_api \
+DB_PASSWORD=<API_PASSWORD from .env> DEV_COACH_ID=2 \
+  uvicorn app.main:app --reload            # http://localhost:8000/docs
+```
+
+`DB_PORT` is the `DB_PORT` of `.env` (default 5432). `DEV_COACH_ID` is needed only for the coach endpoints (plans). Alternative inside Docker with auto-reload and a debugger: `docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d` ([containers → environments](../containers/README.md#environments-dev--test--prod)).
 
 ## Tests and code quality
 
