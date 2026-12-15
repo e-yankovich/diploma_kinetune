@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest';
+import { planDetail } from '../test/fixtures';
+import { formatClock, itemsOf, moveLocally, targetState, validateReps } from './planBuilder';
+
+const ids = (plan: ReturnType<typeof planDetail>, phase: Parameters<typeof itemsOf>[1]) =>
+  itemsOf(plan, phase).map((i) => [i.id, i.position]);
+
+describe('plan builder helpers', () => {
+  it('formats item and phase times', () => {
+    expect(formatClock(304)).toBe('5:04');
+    expect(formatClock(40)).toBe('0:40');
+  });
+
+  it('moves an item within a phase and renumbers it without gaps', () => {
+    const moved = moveLocally(planDetail(), 703, 'main', 1);
+    expect(ids(moved, 'main')).toEqual([
+      [703, 1],
+      [702, 2],
+    ]);
+  });
+
+  it('moves an item to another phase and closes the gap it leaves', () => {
+    const moved = moveLocally(planDetail(), 702, 'cool_down', 1);
+    expect(ids(moved, 'main')).toEqual([[703, 1]]);
+    expect(ids(moved, 'cool_down')).toEqual([
+      [702, 1],
+      [704, 2],
+    ]);
+    expect(moved.items.map((i) => i.id)).toEqual([701, 703, 702, 704]); // class order
+    // a position after the end means the end
+    expect(ids(moveLocally(planDetail(), 701, 'main', 99), 'main').slice(-1)[0]).toEqual([701, 3]);
+  });
+
+  it('compares the duration with the target (±5 minutes)', () => {
+    expect(targetState(2400, null)).toEqual({ kind: 'none' });
+    expect(targetState(2400, 45)).toEqual({ kind: 'within' });
+    expect(targetState(2399, 45)).toEqual({ kind: 'under', minutes: 5 });
+    expect(targetState(3600, 45)).toEqual({ kind: 'over', minutes: 15 });
+  });
+
+  it('accepts whole reps from 1 to 200', () => {
+    expect(validateReps('10')).toBeNull();
+    expect(validateReps('0')).toBe('Use 1–200.');
+    expect(validateReps('201')).toBe('Use 1–200.');
+    expect(validateReps('2.5')).toBe('Enter a whole number.');
+    expect(validateReps('')).toBe('Enter a whole number.');
+  });
+});

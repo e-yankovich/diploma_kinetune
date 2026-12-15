@@ -5,6 +5,7 @@ import type {
   ExerciseSummary,
   Family,
   Page,
+  PlanDetail,
   PlanSummary,
 } from '../types/api';
 
@@ -119,3 +120,87 @@ export const plans: PlanSummary[] = [
     updated_at: '2026-12-01T09:00:00Z',
   },
 ];
+
+/** A draft plan as GET /plans/{id} returns it: warm-up 1, main part a left/right pair, cool-down 1. */
+export function planDetail(overrides: Partial<PlanDetail> = {}): PlanDetail {
+  const ankle = {
+    id: 2,
+    name: 'Ankle Circles – Seated',
+    mode: 'dynamic' as const,
+    difficulty: 1,
+    is_symmetric: true,
+    rep_duration_sec: 2,
+    is_active: true,
+  };
+  const split = {
+    id: 40,
+    name: 'Half Split Hamstring Stretch – Static',
+    mode: 'static' as const,
+    difficulty: 2,
+    is_symmetric: false,
+    rep_duration_sec: 15,
+    is_active: true,
+  };
+  const child = {
+    ...split,
+    id: 50,
+    name: "Child's Pose – Static",
+    difficulty: 1,
+    is_symmetric: true,
+  };
+  return {
+    id: 7,
+    title: 'Hips and hamstrings (copy)',
+    status: 'draft',
+    display_status: 'draft',
+    is_locked: false,
+    target_duration_min: 4,
+    duration_sec: 260,
+    item_count: 4,
+    used_count: 0,
+    last_used_at: null,
+    updated_at: '2026-12-15T10:00:00Z',
+    notes: null,
+    created_at: '2026-12-15T09:00:00Z',
+    version: '100',
+    items: [
+      {
+        id: 701,
+        phase: 'warm_up',
+        position: 1,
+        side: 'both',
+        reps_count: 10,
+        duration_sec: 20,
+        exercise: ankle,
+      },
+      {
+        id: 702,
+        phase: 'main',
+        position: 1,
+        side: 'left',
+        reps_count: 4,
+        duration_sec: 60,
+        exercise: split,
+      },
+      {
+        id: 703,
+        phase: 'main',
+        position: 2,
+        side: 'right',
+        reps_count: 4,
+        duration_sec: 60,
+        exercise: split,
+      },
+      {
+        id: 704,
+        phase: 'cool_down',
+        position: 1,
+        side: 'both',
+        reps_count: 8,
+        duration_sec: 120,
+        exercise: child,
+      },
+    ],
+    ...overrides,
+  };
+}

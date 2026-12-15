@@ -1,6 +1,6 @@
 # Frontend architecture
 
-Single Page Application for the coach. **Prototype slice (v0.1.0):** the coach UI shell (navigation, Settings, About) the exercise library (list with search, instant filters, sorting and "Show more"; exercise card; families) and the plans list (search, status filter, sort, "Show more", Duplicate). Sessions and the plan builder are placeholders until they are built; login comes later (plan step 6). Code: `frontend/`.
+Single Page Application for the coach. **Prototype slice (v0.1.0):** the coach UI shell (navigation, Settings, About) the exercise library (list with search, instant filters, sorting and "Show more"; exercise card; families) the plans list (search, status filter, sort, "Show more", Duplicate) and the plan builder (autosave, exercise picker, drag-and-drop, live plan check, Finish). Sessions are a placeholder until they are built, the locked plan view is a simple notice until step 4.6; login comes later (plan step 6). Code: `frontend/`.
 
 How to run it and its tests: [README → Quick start](../../README.md#quick-start), [Commands](#commands) below, [testing](../testing.md).
 
@@ -22,7 +22,7 @@ Where each item of the frontend criterion (`front-requirements.md`, Minimum) is 
 | Bundler | Vite 6 | `vite.config.ts` |
 | Reusable and layout components | `Layout`, `PageHeader`, `Card`, `Button`, `Chip`, `SearchBox`, `PillSelect`, `RowMenu`, `ExerciseTable`, `PlanTable`, skeletons, toasts | `src/components/` |
 | UI library or custom components | custom components on design tokens (no UI kit) | `src/components/`, `src/styles/tokens.css`, [Visual style](#visual-style) |
-| Forms and validation | controlled search and filter forms; search 2–100 characters with an inline error (the plan builder forms come in step 4.5) | `src/components/SearchBox.tsx`, `ExerciseFilterBar.tsx`, `src/utils/validation.ts` |
+| Forms and validation | controlled search and filter forms; search 2–100 characters with an inline error; plan builder: plan name 1–120 characters, reps 1–200 (whole number), target duration from a list, each with an inline error and no request for invalid input | `src/components/SearchBox.tsx`, `ExerciseFilterBar.tsx`, `PlanItemRow.tsx`, `src/pages/PlanBuilderPage.tsx`, `src/utils/validation.ts`, `src/utils/planBuilder.ts` |
 | Data tables / lists | exercise table and plans table, cards on phones; "Show more" pagination | `ExerciseTable.tsx`, `PlanTable.tsx` |
 | Filtering, search, sorting | library: search, five filters, sort; plans: search, status filter, sort | `ExerciseFilterBar.tsx`, `src/pages/PlansPage.tsx` |
 | Responsive layout | phone / tablet / desktop, no horizontal scroll at 360 px, 44 px touch targets, WCAG AA contrast | `src/styles/`, [Responsive and accessible UI](#responsive-and-accessible-ui) |
@@ -53,7 +53,7 @@ flowchart TB
     end
     subgraph Inner[inner screens: Layout inner, Back button]
         R2["/library/exercises/:id<br/>ExerciseDetailPage"]
-        R10["/plans/new, /plans/:id<br/>PlanPage (placeholder)"]
+        R10["/plans/new, /plans/:id<br/>PlanBuilderPage"]
         R8["/settings<br/>SettingsPage"]
         R4["/about<br/>AboutPage"]
         R5["*<br/>NotFoundPage"]
@@ -98,6 +98,8 @@ flowchart TB
 - **Local state** for the search text while the coach types (`SearchBox`, shared by the library and the plans list), an open row menu (`RowMenu`), the plan being copied, per-request loading/error (`useAsync`) and the loaded pages of a list (`usePagedList`).
 - **Instant filters.** Each filter pill applies at once (no Apply button): the global filters change, `usePagedList` loads the first page again. The search waits 300 ms after the last key press and is sent only when valid (empty or 2–100 characters); one character shows "Enter at least 2 characters." The filter pills are native `select` elements made transparent over a text label, so the pill is as wide as its text and still works with the keyboard, screen readers and the phone's own picker. The Body part pill offers only areas with joints (the filter works through joints; Abdomen has none).
 - **Pagination: "Show more".** Lists load 20 items (`limit=20&offset=…`, [API pagination](../api/strategy.md#pagination)); "Show more · N left" appends the next page, so the coach keeps the place in the list. No infinite scroll (the end of the list and the tab bar stay reachable) and no page numbers (the coach looks for an exercise, not a page). A response for old filters is dropped; if a further page fails, the shown items stay and a toast explains the error. When the coach comes back from an exercise, the filters are kept and the first page is loaded again.
+- **Plan builder: autosave, one request per action.** Every action (rename, target, add, reps, side, move, remove) is one request (`hooks/usePlanBuilder.ts`); there is no "Save" request. Writes go through one queue, so they reach the server in the order the coach made them, and each carries the plan version it is based on (`If-Match`); the answer is the whole plan with its new version. Moves and removals are shown at once (optimistic) and the server answer replaces them. On any error (412 "changed meanwhile", 409 locked, network) a toast explains it and the plan is loaded again, so the screen always shows what is saved. After each saved change the plan check (`GET /plans/{id}/check`) runs again; an answer for an older version is dropped. A new plan (`/plans/new`) is created on the coach's first action (a name or the first exercise, "Untitled plan" without a name); opening the page and leaving creates nothing. Then the address becomes `/plans/{id}` without a new history entry.
+- **Drag-and-drop with dnd-kit.** Items are reordered within a phase and moved to another phase (also into an empty one) with the handle; the same works with the keyboard (focus the handle, Space, arrow keys, Space) and is announced to screen readers by dnd-kit. One drop = one move request.
 - **Types:** `types/api.ts` mirrors the API data models ([docs/api/reference/data-models.md](../api/reference/data-models.md)); no `any` (ESLint rule `no-explicit-any` is an error).
 
 ## Project structure
@@ -106,11 +108,11 @@ flowchart TB
 |---|---|
 | `src/pages/` | Route containers |
 | `src/components/` | Reusable UI: layout, buttons, chips, cards, page header, form, table, lists, skeletons, state messages, toasts, error boundary |
-| `src/hooks/` | `useAsync` and the library data hooks |
-| `src/api/` | HTTP client and the exercise service |
+| `src/hooks/` | `useAsync`, `usePagedList`, the library and plans data hooks, `usePlanBuilder` (plan state, write queue, plan check), `useMediaQuery` |
+| `src/api/` | HTTP client (GET, POST, PATCH, DELETE, `If-Match`) and the exercise and plan services |
 | `src/state/` | Global state (context, reducer, provider) |
 | `src/types/` | API data interfaces and enumerations |
-| `src/utils/` | Labels, validation rules, logger |
+| `src/utils/` | Labels, validation rules, date and plan texts, plan builder helpers (phase times, local move, target state, reps check, rule titles), logger |
 | `src/styles/` | `tokens.css` (palette, type, spacing) → `base.css` → `layout.css` → `components.css` |
 
 ## API used
@@ -122,6 +124,8 @@ The client uses the endpoints documented in [docs/api](../api/README.md):
 | Exercise library | `GET /api/v1/exercises` (filters `q`, `mode`, `difficulty`, `family_id`, `sort`), `GET /api/v1/families` (filter options) |
 | Exercise card | `GET /api/v1/exercises/{id}` |
 | Families | `GET /api/v1/families` |
+| Plans list | `GET /api/v1/plans` (`q`, `status`, `sort`, `limit`, `offset`), `POST /api/v1/plans/{id}/copies` |
+| Plan builder | `GET /api/v1/plans/{id}`, `POST /api/v1/plans`, `PATCH /api/v1/plans/{id}`, `POST /api/v1/plans/{id}/items`, `PATCH` and `DELETE /api/v1/plans/{id}/items/{item_id}`, `GET /api/v1/plans/{id}/check`, `POST /api/v1/plans/{id}/finish`; exercise picker: `GET /api/v1/exercises` (active only), `GET /api/v1/families` |
 
 In development Vite proxies `/api` to the backend (`API_PROXY_TARGET`, default `http://localhost:8000`); in the container nginx serves the build and proxies `/api` to the backend service, so the browser talks to one origin (no CORS).
 
@@ -136,7 +140,9 @@ The shell (`components/Layout.tsx`) is the same on every screen; the main sectio
 
 Back returns to the previous page of the app; when the screen was opened directly, it goes to the parent screen (exercise card → library, a plan → plans list, About → Settings, others → Sessions). The active section is marked with `aria-current="page"`; a "Skip to content" link is the first focusable element. The Library section has two tabs, Exercises and Families, which are routes (`/library/exercises`, `/library/families`); the old addresses `/exercises`, `/exercises/:id` and `/families` redirect to them. About is not in the main navigation: it is linked from Settings (and later from the login page). It is one text card: what the platform does, how a class works, families and easier/harder versions, privacy of check-ins. It shows no version number and no build status (the Sessions and plan builder placeholders say what is not built yet).
 
-The **plans list** (`/plans`, Figma "3 · Plans list") shows the coach's plans 20 at a time with "Show more": search by name (the same `SearchBox` as the library: 300 ms pause, 2–100 characters), status filter All / Draft / Ready / Locked (a segmented control, buttons with `aria-pressed`), sort Recently used (default) / Last edited / Name / Duration, and the count next to the title. Status, duration, "used in N classes" and "last used" come from the API (`display_status`, `duration_sec`, `used_count`, `last_used_at`; decided 10 Dec 2026); dates are shown in the studio time zone (Europe/Vilnius) as "Tue, 15 Dec", edits as "edited today / yesterday / N days ago". Desktop: a table; the name opens the plan, a draft has "Continue", the "…" menu has Duplicate (the copy is a new draft; a toast names it and the list reloads). Mobile (from 360 px): one card per plan with the status chip and one line "45 min · 16 exercises · last used Tue, 15 Dec"; the card opens the plan; no row buttons, as in the design. "Schedule" for ready and locked plans comes with the sessions (step 5). `/plans/new` and `/plans/:id` are placeholders until the plan builder (step 4.5) and the locked plan view (step 4.6) are built.
+The **plans list** (`/plans`, Figma "3 · Plans list") shows the coach's plans 20 at a time with "Show more": search by name (the same `SearchBox` as the library: 300 ms pause, 2–100 characters), status filter All / Draft / Ready / Locked (a segmented control, buttons with `aria-pressed`), sort Recently used (default) / Last edited / Name / Duration, and the count next to the title. Status, duration, "used in N classes" and "last used" come from the API (`display_status`, `duration_sec`, `used_count`, `last_used_at`; decided 10 Dec 2026); dates are shown in the studio time zone (Europe/Vilnius) as "Tue, 15 Dec", edits as "edited today / yesterday / N days ago". Desktop: a table; the name opens the plan, a draft has "Continue", the "…" menu has Duplicate (the copy is a new draft; a toast names it and the list reloads). Mobile (from 360 px): one card per plan with the status chip and one line "45 min · 16 exercises · last used Tue, 15 Dec"; the card opens the plan; no row buttons, as in the design. "Schedule" for ready and locked plans comes with the sessions (step 5).
+
+The **plan builder** (`/plans/new`, `/plans/:id`, Figma "4 · Plan builder") shows the plan in three phases (Warm-up, Main part, Cool-down). Above them: the name with a pencil to rename it, the status (Draft / Ready), the save state ("Saving…", "All changes saved", "Not saved") and a duration card (calculated minutes, the target as a choice of 10–125 minutes, "Within ±5 min" or "N min over/under the target", a bar with the target mark, the time of each phase). Each item shows its number, name, mode, difficulty and seconds per repetition, the reps (1–200, saved on Enter or when the field is left, Escape restores), the side (Both sides / Left / Right; "Symmetric" for symmetric exercises; Left adds the Right item right after it, decided 10 Dec 2026), the time and a remove button. A new exercise gets 10 reps (decided 15 Dec 2026; the coach changes them in the row). Exercises taken out of the library show "Not in the library any more". Wide screens (≥ 75em): three columns — the library panel (phase "Add to", search, Mode / Difficulty / Family, a + button per exercise), the plan, the plan check. Narrower screens: the plan alone; "Add" of a phase opens the library full screen with that phase chosen; a "N warnings · Show" bar opens the plan check as a bottom sheet. The plan check shows a card per warning: a short title by the meaning of the rule (`RULE_TITLE` in `utils/planBuilder.ts`, no BR codes), the API message and "Show in plan" (highlights the items for 5 seconds and scrolls to them), then "Passed · N rules". "Save as draft" only goes back to the list (everything is saved). "Finish plan" needs a target ("Set the target duration first."); without warnings the plan becomes Ready and the list opens with a toast; with warnings a dialog "Finish with N warnings?" lists the rules and offers "Finish anyway" / "Back to plan". A locked plan shows a notice with "Duplicate to edit" (the full locked view comes in step 4.6).
 
 ## User flows
 
@@ -145,8 +151,10 @@ flowchart LR
     start((Open app)) --> sessions["/sessions<br/>(placeholder)"]
     sessions -- tab Plans --> plans["/plans<br/>plans list"]
     plans -- search / status / sort /<br/>Show more / Duplicate --> plans
-    plans -- a plan, Continue,<br/>New plan --> plan["/plans/:id, /plans/new<br/>(placeholder)"]
-    plan -- Back<br/>(filters kept) --> plans
+    plans -- a plan, Continue,<br/>New plan --> plan["/plans/:id, /plans/new<br/>plan builder"]
+    plan -- add / reps / side / drag /<br/>remove / target (autosave) --> plan
+    plan -- Finish plan: no warnings,<br/>or Finish anyway --> plans
+    plan -- Back, Save as draft<br/>(filters kept) --> plans
     sessions -- tab Library --> list["/library/exercises<br/>list + filters"]
     sessions -- gear --> settings["/settings"] -- About Kinetune --> about["/about"]
     list -- filter / search / sort /<br/>Show more --> list
@@ -200,7 +208,8 @@ Shared components: `Button` (`primary`, `dark`, `secondary`; size `large` = 56 p
 | React 18 + TypeScript | Component model fits the screens; TypeScript catches API contract mistakes at build time; large ecosystem for tests (Testing Library) |
 | Vite 6 + Vitest 4 | Fast dev server with an API proxy, simple production build; tests in the same tool chain. Versions chosen so that `npm audit` reports no known vulnerability |
 | React Router 7 | Standard client-side routing with nested layout routes; version 7 (7.18.6) because the fixes of known vulnerabilities in 6.x (open redirect in `<Link>`, ReDoS in route matching) exist only there. The app used the v7 behaviour flags before the upgrade, so no route code changed |
-| Context + useReducer | Enough for two global slices; no extra dependency (see Approach) |
+| dnd-kit (`@dnd-kit/core`, `@dnd-kit/sortable`, MIT) | Drag-and-drop for the plan items: pointer, touch and keyboard, screen reader announcements, small and maintained; native HTML drag-and-drop has no touch or keyboard support |
+| Context + useReducer | Enough for three global slices; no extra dependency (see Approach) |
 | Custom components + CSS tokens | A small UI; a UI kit would add weight. Tokens keep one palette and type scale |
 | ESLint (typescript-eslint, react-hooks) + Prettier | Code quality and one formatting style (`npm run lint`, `npm run format:check`) |
 

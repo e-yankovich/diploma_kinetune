@@ -8,7 +8,7 @@ import { ExerciseDetailPage } from './pages/ExerciseDetailPage';
 import { ExerciseListPage } from './pages/ExerciseListPage';
 import { FamiliesPage } from './pages/FamiliesPage';
 import { NotFoundPage } from './pages/NotFoundPage';
-import { PlanPage } from './pages/PlanPage';
+import { PlanBuilderPage } from './pages/PlanBuilderPage';
 import { PlansPage } from './pages/PlansPage';
 import { SessionsPage } from './pages/SessionsPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -35,8 +35,8 @@ export function App() {
       </Route>
       <Route element={<Layout inner />}>
         <Route path="/library/exercises/:id" element={<ExerciseDetailPage />} />
-        <Route path="/plans/new" element={<PlanPage />} />
-        <Route path="/plans/:id" element={<PlanPage />} />
+        {/* one route for /plans/new and /plans/:id: creating the plan keeps the same page */}
+        <Route path="/plans/:id" element={<PlanBuilderPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/about" element={<AboutPage />} />
         <Route path="*" element={<NotFoundPage />} />

@@ -28,13 +28,17 @@ export function jsonResponse(body: unknown, status = 200, headers: Record<string
   });
 }
 
-/** Stubs fetch: each URL pattern returns a response; unknown URLs fail the test. */
-export function mockFetch(routes: [RegExp, () => Response][]) {
-  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+/**
+ * Stubs fetch: the first route whose pattern matches "METHOD url" (or the url)
+ * answers; unknown requests fail the test. The handler gets the request init.
+ */
+export function mockFetch(routes: [RegExp, (init?: RequestInit) => Response][]) {
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
-    const match = routes.find(([pattern]) => pattern.test(url));
-    if (!match) throw new Error(`Unexpected request: ${url}`);
-    return match[1]();
+    const request = `${init?.method ?? 'GET'} ${url}`;
+    const match = routes.find(([pattern]) => pattern.test(request));
+    if (!match) throw new Error(`Unexpected request: ${request}`);
+    return match[1](init);
   });
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;

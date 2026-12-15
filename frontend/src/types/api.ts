@@ -134,6 +134,61 @@ export interface PlanSummary {
   updated_at: string;
 }
 
+export type Phase = 'warm_up' | 'main' | 'cool_down';
+export type Side = 'both' | 'left' | 'right';
+export const PHASES: readonly Phase[] = ['warm_up', 'main', 'cool_down'];
+
+/** The exercise of a plan item (also an exercise deactivated after it was added). */
+export interface PlanExercise {
+  id: number;
+  name: string;
+  mode: ExerciseMode;
+  difficulty: number;
+  is_symmetric: boolean;
+  rep_duration_sec: number;
+  is_active: boolean;
+}
+
+export interface PlanItem {
+  id: number;
+  phase: Phase;
+  /** order within the phase, from 1 */
+  position: number;
+  side: Side;
+  /** per side for an asymmetric exercise, total for a symmetric one */
+  reps_count: number;
+  duration_sec: number;
+  exercise: PlanExercise;
+}
+
+export interface PlanDetail extends PlanSummary {
+  notes: string | null;
+  created_at: string;
+  /** changes with every change; sent back in If-Match */
+  version: string;
+  /** in class order: warm-up, main part, cool-down, then position */
+  items: PlanItem[];
+}
+
+/** One warning of the plan check BR1–BR8 (the UI shows no rule codes). */
+export interface PlanWarning {
+  rule_id: number;
+  message: string;
+  /** items the warning is about; empty = the whole plan */
+  item_ids: number[];
+}
+
+export interface PlanCheck {
+  plan_id: number;
+  version: string;
+  warnings: PlanWarning[];
+}
+
+export interface PlanFinishResult {
+  plan: PlanDetail;
+  warnings: PlanWarning[];
+}
+
 /** Filters of the plans list; '' = all statuses. */
 export interface PlanFilters {
   q: string;

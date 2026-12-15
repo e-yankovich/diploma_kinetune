@@ -1,6 +1,7 @@
 // Centralised HTTP client: every request goes through request(), which turns
 // non-2xx responses into ApiError with the API's error code and message.
-// apiGet() reads, apiPost() writes (JSON body).
+// apiGet() reads; apiPost(), apiPatch(), apiDelete() write (JSON body, optional
+// If-Match with the version the coach saw).
 import type { ApiErrorBody } from '../types/api';
 import { logger } from '../utils/logger';
 
@@ -11,6 +12,7 @@ const STATUS_MESSAGE: Record<number, string> = {
   403: 'You do not have access to this resource.',
   404: 'The requested item was not found.',
   409: 'The change is not possible in the current state.',
+  412: 'The plan was changed meanwhile. The latest version is shown.',
   422: 'The request is not valid.',
   500: 'Something went wrong on the server. Please try again.',
   503: 'The service is temporarily unavailable. Please try again in a moment.',
@@ -53,15 +55,33 @@ export function apiGet<T>(path: string, params: QueryParams = {}): Promise<T> {
   });
 }
 
-/** POST with an optional JSON body (no body = an empty request, as the API allows). */
-export function apiPost<T>(path: string, body?: unknown): Promise<T> {
+export interface WriteOptions {
+  /** version of the resource the change is based on; a changed resource answers 412 */
+  ifMatch?: string;
+}
+
+function write<T>(method: string, path: string, body: unknown, options: WriteOptions): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (options.ifMatch) headers['If-Match'] = `"${options.ifMatch}"`;
   return request<T>(`${API_BASE}${path}`, {
-    method: 'POST',
+    method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+}
+
+/** POST with an optional JSON body (no body = an empty request, as the API allows). */
+export function apiPost<T>(path: string, body?: unknown, options: WriteOptions = {}): Promise<T> {
+  return write<T>('POST', path, body, options);
+}
+
+export function apiPatch<T>(path: string, body: unknown, options: WriteOptions = {}): Promise<T> {
+  return write<T>('PATCH', path, body, options);
+}
+
+export function apiDelete<T>(path: string, options: WriteOptions = {}): Promise<T> {
+  return write<T>('DELETE', path, undefined, options);
 }
 
 async function request<T>(url: string, init: RequestInit): Promise<T> {
