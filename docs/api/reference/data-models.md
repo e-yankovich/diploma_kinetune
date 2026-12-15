@@ -128,6 +128,13 @@ Unknown fields are refused with `422` in all of them. Details and examples: [pla
 | PlanItemCreate | `POST /plans/{id}/items` | `exercise_id`, `phase`, `reps_count` (1–200) required; `position` (≥ 1), `side` (default `both`) |
 | PlanItemUpdate | `PATCH /plans/{id}/items/{item_id}` | `phase`, `position`, `side`, `reps_count`, all optional, at least one, no `null` |
 | PlanCopyCreate | `POST /plans/{id}/copies` (optional body) | `title` (1–120) |
+| PlanFinish | `POST /plans/{id}/finish` (optional body) | `confirm_warnings` (boolean, default false) |
+
+## PlanWarning, PlanCheck, PlanFinishResult
+
+- **PlanWarning**: `rule_id` (1–8), `message` (text for the coach, no rule code), `item_ids` (items the warning is about; empty = the whole plan).
+- **PlanCheck** (`GET /plans/{id}/check`): `plan_id`, `version` (of the checked plan), `warnings` (empty = no issues found).
+- **PlanFinishResult** (`POST /plans/{id}/finish`): `plan` ([PlanDetail](#plandetail)) and `warnings` (the check that was run).
 
 ## ErrorResponse
 

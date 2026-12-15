@@ -10,6 +10,7 @@ IMMEDIATE after each operation.
 
 import asyncio
 import os
+import time
 
 import pytest
 from sqlalchemy import select, text
@@ -17,11 +18,12 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.error_handlers import sqlstate
-from app.core.errors import PlanLockedError
+from app.core.errors import PlanLockedError, TargetDurationMissingError
 from app.models.library import Exercise
 from app.repositories.plan_repository import SqlAlchemyPlanRepository
 from app.schemas.plan import PlanCreate, PlanItemCreate, PlanItemUpdate, PlanUpdate
 from app.services.plan_service import PlanService
+from tests.fakes import RULE_TEMPLATES
 
 COACH_ID = 2
 
@@ -168,5 +170,72 @@ def test_a_locked_plan_is_refused_by_the_service_and_by_the_trigger():
             await repo.update_plan(1, {"title": "x"})
         assert sqlstate(error.value) == "P0001"
         assert "is locked" in error.value.orig.__cause__.message
+
+    rolled_back(test)
+
+
+def test_the_database_holds_the_same_rule_templates_as_the_tests():
+    async def test(session):
+        templates = await SqlAlchemyPlanRepository(session).rule_templates()
+        assert templates == RULE_TEMPLATES
+
+    rolled_back(test)
+
+
+def test_check_of_the_test_plans():
+    """Expected results of the test data (docs/database/test_data.md §2.2)."""
+
+    async def test(session):
+        service = PlanService(SqlAlchemyPlanRepository(session))
+
+        async def warnings(plan_id):
+            return {
+                (w.rule_id, tuple(w.item_ids)): w.message
+                for w in (await service.check_plan(COACH_ID, plan_id)).warnings
+            }
+
+        back_care = await warnings(2)
+        # compensation missing for Supine Spinal Twist – Static (item 214): none of its options follows
+        assert "none follows" in back_care[(6, (214,))]
+        assert '"Knees to Chest – Static"' in back_care[(6, (214,))]
+        splits = await warnings(5)
+        assert splits[(8, ())] == "The plan lasts 5 min; the target is 45 min (allowed difference: 5 min)."
+        assert (5, (503, 504)) in splits  # the left/right pair: one static exercise of two
+        shoulders = await warnings(4)
+        assert shoulders[(1, ())].endswith("the cool-down is missing.")
+        ankles = await warnings(6)
+        assert ankles == {}  # Constructive Rest – Static is a relaxation exercise: BR4 is not checked
+
+    rolled_back(test)
+
+
+def test_finish_steps_through_the_statuses_allowed_by_the_trigger():
+    async def test(session):
+        service = PlanService(SqlAlchemyPlanRepository(session))
+        copy = await service.copy_plan(COACH_ID, 1, None)  # a draft with BR6 warnings
+        result = await service.finish_plan(COACH_ID, copy.id, False, None)
+        assert result.plan.status == "completed" and result.warnings
+        result = await service.finish_plan(COACH_ID, copy.id, True, None)
+        assert result.plan.status == "reviewed"  # "Finish anyway"
+        draft = await service.create_plan(COACH_ID, PlanCreate(title="No target"))
+        with pytest.raises(TargetDurationMissingError):
+            await service.finish_plan(COACH_ID, draft.id, True, None)
+
+    rolled_back(test)
+
+
+def test_nfr2_check_of_twenty_exercises_within_one_second():
+    async def test(session):
+        service = PlanService(SqlAlchemyPlanRepository(session))
+        copy = await service.copy_plan(COACH_ID, 1, None)  # 18 items
+        neck = await exercise_id(session, "Neck Circles – Dynamic")
+        for _ in range(2):
+            await service.add_item(
+                COACH_ID, copy.id, PlanItemCreate(exercise_id=neck, phase="main", reps_count=10), None
+            )
+        assert (await service.get_plan(COACH_ID, copy.id)).item_count == 20
+        start = time.perf_counter()
+        await service.check_plan(COACH_ID, copy.id)
+        assert time.perf_counter() - start < 1.0
 
     rolled_back(test)

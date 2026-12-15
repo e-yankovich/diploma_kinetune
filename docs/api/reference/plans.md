@@ -1,6 +1,6 @@
 # Reference: plans
 
-The coach's training plans and the plan builder (US2.1). The plan check (BR1–BR8) and finishing a plan come next ([changelog](../CHANGELOG.md)).
+The coach's training plans, the plan builder (US2.1) and the plan check BR1–BR8 with finishing a plan (US2.2) ([changelog](../CHANGELOG.md)).
 
 Base path: `/api/v1` · Authentication: **coach** (see [below](#authentication)) · All responses are JSON.
 
@@ -12,6 +12,8 @@ Base path: `/api/v1` · Authentication: **coach** (see [below](#authentication))
 - [PATCH /api/v1/plans/{plan_id}/items/{item_id}](#patch-apiv1plansplan_iditemsitem_id) — change reps or side, move an item
 - [DELETE /api/v1/plans/{plan_id}/items/{item_id}](#delete-apiv1plansplan_iditemsitem_id) — remove an item
 - [POST /api/v1/plans/{plan_id}/copies](#post-apiv1plansplan_idcopies) — copy a plan
+- [GET /api/v1/plans/{plan_id}/check](#get-apiv1plansplan_idcheck) — the plan check BR1–BR8 (read only)
+- [POST /api/v1/plans/{plan_id}/finish](#post-apiv1plansplan_idfinish) — finish the plan: check, then Ready
 
 ## Authentication
 
@@ -313,6 +315,83 @@ Answer: `201 Created`, the new plan, header `Location: /api/v1/plans/{new_id}`.
 
 ---
 
+## GET /api/v1/plans/{plan_id}/check
+
+Checks the plan against the training rules BR1–BR8 and returns the warnings. Read only: the plan does not change, and a locked plan can be checked too. The builder calls it after every change and shows the warnings live (decided 15 Dec 2026). All results are **warnings**: the coach decides, nothing is blocked.
+
+```bash
+curl -s http://localhost:8000/api/v1/plans/5/check
+```
+
+### Example response — 200 OK (plan 5 of the test data, shortened)
+
+```json
+{
+  "plan_id": 5,
+  "version": "1797344110200620",
+  "warnings": [
+    {
+      "rule_id": 5,
+      "message": "Static exercises make up 50% of the main part (limit 40%).",
+      "item_ids": [503, 504]
+    },
+    {
+      "rule_id": 8,
+      "message": "The plan lasts 5 min; the target is 45 min (allowed difference: 5 min).",
+      "item_ids": []
+    }
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `rule_id` | BR1–BR8. For the API and the logs; the UI does not show rule codes, the message names the rule by its meaning |
+| `message` | The text for the coach: the rule's template (`rule.explanation` in the database) with the exercise names filled in |
+| `item_ids` | The plan items the warning is about, for highlighting; empty when it is about the whole plan (BR1, BR8). A left/right pair gives one warning with both items |
+| `warnings: []` | "No issues found" (US2.2 AC3) |
+
+### What each rule checks
+
+The rules are those of the `rule` table; the details the rule texts leave open were decided by the author on 15 Dec 2026.
+
+| Rule | Warning when | Details |
+|---|---|---|
+| BR1 | A phase is empty | An empty plan gets only this warning; otherwise the missing phases are named and the other rules run on the rest. The order of the phases is given by the `phase` of each item |
+| BR2 | A static or stato-dynamic exercise is in the warm-up | One warning per exercise |
+| BR3 | A difficulty-3 exercise is in the warm-up or the cool-down | |
+| BR4 | No earlier dynamic exercise for the body part of a static exercise | The body parts of the static exercise's **main** joints and muscles; at least one earlier dynamic exercise (earlier phase, or earlier in the same phase) must involve one of them with any of its joints or muscles. Stato-dynamic does not count as dynamic. Exercises of the family "relaxation" are not checked (also when they belong to other families): a resting pose needs no warming up |
+| BR5 | Static exercises are more than 40 % of the main part | A left/right pair counts as one exercise; stato-dynamic is not static |
+| BR6 | No compensating exercise follows, or the nearest one comes more than 5 items later | Any one of the exercise's compensating exercises satisfies the rule; the distance is counted in plan items from the second item of a left/right pair. The message lists the options |
+| BR7 | An asymmetric exercise is only on the left (or only on the right) side in a phase | `both` satisfies the rule by itself; reps and the number of items are not compared |
+| BR8 | The calculated duration differs from the target by more than 5 minutes | Skipped while the target is empty |
+
+Performance (NFR2, ≤ 1 s for 20 exercises): the check reads the plan in a fixed number of queries; about 5–10 ms on the test data, tested.
+
+---
+
+## POST /api/v1/plans/{plan_id}/finish
+
+"Finish plan" in the builder. Runs the check, then moves the plan forward: `draft` → `completed` → `reviewed`.
+
+| Request | Result |
+|---|---|
+| No warnings | `reviewed` (Ready) at once |
+| Warnings, `confirm_warnings` false or no body | `completed` (shown as Draft); the answer lists the warnings |
+| Warnings, `confirm_warnings: true` ("Finish anyway") | `reviewed` (Ready) |
+
+Body (optional): `{"confirm_warnings": true}`. Send `If-Match` with the version the coach saw the warnings for: if the plan changed meanwhile, the answer is `412` and the coach sees the new warnings first. The plan needs a target duration: without it the answer is `409 target_duration_missing`. A locked plan answers `409 plan_locked`. Any later change moves the plan back to `draft`.
+
+```bash
+curl -s -X POST http://localhost:8000/api/v1/plans/5/finish \
+  -H 'Content-Type: application/json' -H 'If-Match: "1797344110200620"' \
+  -d '{"confirm_warnings": true}'
+```
+
+Answer: `200`, `{"plan": { ...the whole plan... }, "warnings": [ ... ]}` and the `ETag` of the plan.
+
+---
+
 ## Status codes of the write operations
 
 | Code | `code` | When |
@@ -321,6 +400,7 @@ Answer: `201 Created`, the new plan, header `Location: /api/v1/plans/{new_id}`.
 | 401 | `unauthorized` | No current coach |
 | 404 | `not_found` | No such plan or item, or a plan of another coach |
 | 409 | `plan_locked` | The plan is locked (a session that uses it has its check-in closed); copy it |
+| 409 | `target_duration_missing` | Finish without a target duration |
 | 409 | `conflict` | A rule of the database refused the change (should not happen: the API checks first) |
 | 412 | `plan_changed` | `If-Match` does not match the current version; reload the plan |
 | 422 | `validation_error` | Invalid body: a value out of range, an unknown field, an inactive or missing exercise (`body.exercise_id`), one side for a symmetric exercise (`body.side`), a position after the end (`body.position`) |

@@ -186,3 +186,32 @@ class PlanItemUpdate(_Request):
 
 class PlanCopyCreate(_Request):
     title: Title | None = Field(default=None, description='Empty = the title plus " (copy)"')
+
+
+# ---------------------------------------------------------------------
+# Plan check BR1–BR8 (US2.2) and finishing a plan
+# ---------------------------------------------------------------------
+
+
+class PlanWarning(BaseModel):
+    rule_id: int = Field(ge=1, le=8, description="BR1–BR8; not shown in the UI (the message names the rule)")
+    message: str = Field(description="What is wrong, in words, with the exercise names")
+    item_ids: list[int] = Field(description="Plan items the warning is about (empty for the whole plan)")
+
+
+class PlanCheck(BaseModel):
+    plan_id: int
+    version: str = Field(description="Version of the plan that was checked")
+    warnings: list[PlanWarning] = Field(description='Empty = "No issues found" (US2.2 AC3)')
+
+
+class PlanFinish(_Request):
+    confirm_warnings: bool = Field(
+        default=False,
+        description='"Finish anyway": the coach has seen the warnings and the plan becomes ready',
+    )
+
+
+class PlanFinishResult(BaseModel):
+    plan: PlanDetail
+    warnings: list[PlanWarning] = Field(description="The result of the check that was run")

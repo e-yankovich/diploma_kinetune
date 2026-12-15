@@ -260,7 +260,7 @@ COMMIT;   -- deferred UNIQUE (plan_id, phase, position) checked here
 - **One action, one transaction.** Add, change, move or delete an item, or change a field of the plan. The service works out the new positions (1..n in each phase, no gaps) and writes only the rows that change; a request that changes nothing writes nothing, so a ready plan stays ready. The answer is the whole plan with the recalculated durations.
 - **Optimistic locking.** `plan.updated_at` changes with every change of the plan or its items (triggers). The API sends it as the plan `version` (`ETag`); the client sends it back in `If-Match`. If the plan was changed meanwhile (e.g. in another tab), the request is refused with `412` and the coach reloads, so no change is silently overwritten.
 - **Locked plan.** A plan whose check-in is closed in any session cannot change (DQ31). The API checks `plan_is_locked()` after locking the plan row and offers a copy (T9); the trigger is the final guarantee. The plan of an open session can change; it goes back to `draft`.
-- **Status.** A change moves the plan back to `draft`. Finishing the plan (BR1–BR8 check, `completed`, `reviewed`) is a short transaction of its own.
+- **Status.** A change moves the plan back to `draft`. Finishing the plan is a short transaction of its own (`POST /plans/{id}/finish`): lock the plan row, run the BR1–BR8 check, then `draft` → `completed` and, without warnings or after "Finish anyway", → `reviewed`, one step per `UPDATE` as the trigger requires. A target duration is required (DQ29).
 
 #### T6 — Coach marks the class as done (US3.5)
 

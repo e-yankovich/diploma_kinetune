@@ -5,7 +5,13 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from app.core.errors import InvalidValueError, NotFoundError, PlanLockedError, PreconditionFailedError
+from app.core.errors import (
+    InvalidValueError,
+    NotFoundError,
+    PlanLockedError,
+    PreconditionFailedError,
+    TargetDurationMissingError,
+)
 from app.repositories.plan_repository import PlanFilter
 from app.schemas.pagination import PageParams
 from app.schemas.plan import (
@@ -301,3 +307,65 @@ class TestPlanBuilder:
         assert layout(copy) == layout(source) and copy.id != source.id
         named = run(self.service.copy_plan(COACH.id, 1, "Hips v2"))
         assert named.title == "Hips v2"
+
+
+class TestCheckAndFinish:
+    """Fake plan 6: neck circles (warm-up), cobra static twice (main), target 8 min, lasts 2 min."""
+
+    def setup_method(self):
+        self.repo = demo_plans()
+        self.service = PlanService(self.repo)
+
+    def build_clean_plan(self):
+        plan = run(self.service.create_plan(COACH.id, PlanCreate(title="Clean", target_duration_min=3)))
+        for phase in ("warm_up", "main", "cool_down"):
+            plan = run(
+                self.service.add_item(
+                    COACH.id, plan.id, PlanItemCreate(exercise_id=3, phase=phase, reps_count=15), None
+                )
+            )
+        return plan
+
+    def test_check_reads_the_warnings_without_changing_the_plan(self):
+        check = run(self.service.check_plan(COACH.id, 6))
+        assert [w.rule_id for w in check.warnings] == [1, 5, 8]
+        assert check.version == run(self.service.get_plan(COACH.id, 6)).version
+        assert self.repo.writes == 0 and self.repo.commits == 0
+
+    def test_check_works_on_a_locked_plan(self):
+        assert run(self.service.check_plan(COACH.id, 1)).plan_id == 1
+
+    def test_us2_2_ac3_no_issues(self):
+        plan = self.build_clean_plan()
+        assert run(self.service.check_plan(COACH.id, plan.id)).warnings == []
+
+    def test_finish_without_warnings_makes_the_plan_ready_in_one_step(self):
+        plan = self.build_clean_plan()
+        result = run(self.service.finish_plan(COACH.id, plan.id, False, plan.version))
+        assert (result.plan.status, result.plan.display_status, result.warnings) == ("reviewed", "ready", [])
+
+    def test_finish_with_warnings_waits_for_confirmation(self):
+        run(self.service.update_plan(COACH.id, 6, PlanUpdate(notes="edited"), None))  # ready -> draft
+        result = run(self.service.finish_plan(COACH.id, 6, False, None))
+        assert (result.plan.status, result.plan.display_status) == ("completed", "draft")
+        assert [w.rule_id for w in result.warnings] == [1, 5, 8]
+        confirmed = run(self.service.finish_plan(COACH.id, 6, True, result.plan.version))
+        assert confirmed.plan.status == "reviewed" and len(confirmed.warnings) == 3
+
+    def test_finish_again_on_a_ready_plan_changes_nothing(self):
+        result = run(self.service.finish_plan(COACH.id, 6, False, None))
+        assert result.plan.status == "reviewed" and self.repo.writes == 0
+
+    def test_finish_needs_a_target_duration(self):
+        with pytest.raises(TargetDurationMissingError, match="Set the target duration of plan 4 first"):
+            run(self.service.finish_plan(COACH.id, 4, True, None))
+
+    def test_finish_refuses_a_locked_plan_and_a_stale_version(self):
+        with pytest.raises(PlanLockedError):
+            run(self.service.finish_plan(COACH.id, 1, True, None))
+        with pytest.raises(PreconditionFailedError):
+            run(self.service.finish_plan(COACH.id, 6, True, "1"))
+
+    def test_another_coach_plan_is_not_found(self):
+        with pytest.raises(NotFoundError):
+            run(self.service.check_plan(COACH.id, 8))

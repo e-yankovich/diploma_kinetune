@@ -34,6 +34,7 @@ The API never returns `200` for an error, and never returns stack traces or SQL 
 | 404 | `not_found` | The resource does not exist, belongs to another coach, or the URL is unknown | Check the id or path; reload lists |
 | 405 | `http_error` | Method not allowed (e.g. `POST /api/v1/exercises`) | Use the documented method |
 | 409 | `plan_locked` | A change of a locked plan (a session that uses it has its check-in closed) | Copy the plan (`POST /plans/{id}/copies`) and change the copy |
+| 409 | `target_duration_missing` | Finish of a plan without a target duration | Set `target_duration_min` (`PATCH /plans/{id}`), then finish again |
 | 409 | `conflict` | A rule of the database refused the change (message from the database rule), or a value is already used | Reload; the message says what is not allowed |
 | 412 | `plan_changed` | `If-Match` does not match the current plan version: another request changed the plan | Reload the plan and repeat the change |
 | 422 | `validation_error` | A parameter or body field is missing, of the wrong type, out of range or unknown; or a value a rule does not allow (inactive exercise, one side of a symmetric exercise, position after the end) | Fix the field named in `details[].location` |

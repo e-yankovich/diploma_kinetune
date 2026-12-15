@@ -69,6 +69,17 @@ class Muscle(Base):
 
     id: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
     name: Mapped[str] = mapped_column(String(64))
+    body_area_id: Mapped[int] = mapped_column(ForeignKey(f"{SCHEMA}.body_area.id"))
+
+
+class Rule(Base):
+    """BR1–BR11 (migration 0002): `explanation` is the template of the text shown to the coach."""
+
+    __tablename__ = "rule"
+
+    id: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    description: Mapped[str] = mapped_column(Text)
+    explanation: Mapped[str] = mapped_column(Text)
 
 
 class ExerciseFamily(Base):

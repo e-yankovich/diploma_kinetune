@@ -103,3 +103,18 @@ Content-Type: application/json
 If-Match: "1"
 
 {"notes": "x"}
+
+### Plan check BR1–BR8 (read only): plan 5 has BR5, BR6 and BR8 warnings
+GET {{base}}/api/v1/plans/5/check
+
+### Finish a plan: warnings -> completed, the answer lists them
+POST {{base}}/api/v1/plans/5/finish
+
+### Finish anyway: the coach confirms the warnings -> ready
+POST {{base}}/api/v1/plans/5/finish
+Content-Type: application/json
+
+{"confirm_warnings": true}
+
+### Error: finish without a target duration (409 target_duration_missing)
+POST {{base}}/api/v1/plans/4/finish

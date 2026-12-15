@@ -17,11 +17,15 @@ from typing import Protocol
 
 from sqlalchemy import ColumnElement, Select, and_, delete, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
-from app.models.library import Exercise
+from app.models.library import Exercise, ExerciseJoint, ExerciseMuscle, Rule
 from app.models.plan import Plan, PlanItem, TrainingSession, v_plan_item
 from app.schemas.pagination import PageParams
 from app.schemas.plan import PlanDisplayStatus, PlanSort, PlanStatus
+from app.services.plan_check import RELAXATION_FAMILY, CheckExercise, CheckItem
+
+PLAN_CHECK_RULES = range(1, 9)  # BR1–BR8
 
 
 @dataclass(frozen=True)
@@ -105,6 +109,8 @@ class PlanRepository(Protocol):
     async def get_exercise_flags(self, exercise_id: int) -> ExerciseFlags | None: ...
     async def duplicate_plan(self, plan_id: int, title: str | None) -> int: ...
     async def commit(self) -> None: ...
+    async def list_check_items(self, plan_id: int) -> list[CheckItem]: ...
+    async def rule_templates(self) -> dict[int, str]: ...
 
 
 def _plans_query(coach_id: int) -> tuple[Select, dict[str, ColumnElement]]:
@@ -307,3 +313,65 @@ class SqlAlchemyPlanRepository:
 
     async def commit(self) -> None:
         await self._session.commit()
+
+    # ---- plan check (BR1–BR8) ----
+
+    async def list_check_items(self, plan_id: int) -> list[CheckItem]:
+        """Items in class order with what the rules need: mode, difficulty, body areas, compensations.
+
+        Fixed number of queries whatever the plan size (NFR2: ≤ 1 s for 20 exercises).
+        """
+        stmt = (
+            select(v_plan_item, Exercise)
+            .join(Exercise, Exercise.id == v_plan_item.c.exercise_id)
+            .where(v_plan_item.c.plan_id == plan_id)
+            .order_by(v_plan_item.c.seq)
+            .options(
+                selectinload(Exercise.joints).joinedload(ExerciseJoint.joint),
+                selectinload(Exercise.muscles).joinedload(ExerciseMuscle.muscle),
+                selectinload(Exercise.compensations),
+                selectinload(Exercise.families),
+            )
+        )
+        result = await self._session.execute(stmt)
+        exercises: dict[int, CheckExercise] = {}
+        items = []
+        for row in result:
+            ex = row.Exercise
+            if ex.id not in exercises:
+                exercises[ex.id] = _check_exercise(ex)
+            items.append(
+                CheckItem(
+                    id=row.plan_item_id,
+                    seq=row.seq,
+                    phase=row.phase,
+                    side=row.side,
+                    duration_sec=row.duration_sec,
+                    exercise=exercises[ex.id],
+                )
+            )
+        return items
+
+    async def rule_templates(self) -> dict[int, str]:
+        result = await self._session.execute(
+            select(Rule.id, Rule.explanation).where(Rule.id.in_(PLAN_CHECK_RULES))
+        )
+        return {rule_id: text for rule_id, text in result}
+
+
+def _check_exercise(ex: Exercise) -> CheckExercise:
+    main_areas = {j.joint.body_area_id for j in ex.joints if j.is_primary} | {
+        m.muscle.body_area_id for m in ex.muscles if m.is_primary
+    }
+    all_areas = {j.joint.body_area_id for j in ex.joints} | {m.muscle.body_area_id for m in ex.muscles}
+    return CheckExercise(
+        id=ex.id,
+        name=ex.name,
+        mode=ex.mode,
+        difficulty=ex.difficulty,
+        is_symmetric=ex.is_symmetric,
+        main_areas=frozenset(main_areas),
+        all_areas=frozenset(all_areas),
+        compensations=tuple((c.id, c.name) for c in ex.compensations),
+        is_relaxation=any(f.name.lower() == RELAXATION_FAMILY for f in ex.families),
+    )

@@ -98,6 +98,18 @@ All test accounts share the password `Test-Only-2026!` (argon2id hashes).
 | 7 | Hips and hamstrings (copy) | draft | 40 | 39.8 | no | **Duplicate** of plan 1 made with `duplicate_plan(1)` (items 701–718) |
 | 8 | Evening relaxation | reviewed | 9 | 9.3 | yes (S7) | Plan of the deactivated coach |
 
+**Plan check results** (BR1–BR8, `GET /api/v1/plans/{id}/check`, API 0.5.0). The reviewed plans keep warnings on purpose: the rules only warn, and a coach can finish a plan anyway. Checked by `backend/tests/integration/test_plan_builder_db.py`.
+
+| Plan | Warnings |
+|---|---|
+| 1 | BR6 ×2: the nearest compensation of the two quadriceps stretches (items 110, 111), Child's Pose, comes 7 and 6 items later (more than 5) |
+| 2 | BR6 ×3: Supine Spinal Twist – Static (214) — **none follows**; Cobra Stretch – Static (206) and Thread the Needle – Dynamic (207) — the nearest one is more than 5 items later |
+| 3 | BR6: Quadriceps Stretch – Half-Kneeling – Dynamic (309), nearest compensation 6 items later |
+| 4 | BR1: the cool-down is missing; BR6 ×2: no compensation follows items 401, 402 |
+| 5 | BR5: static 50 % of the main part (the left/right pair 503/504 counts as one exercise); BR6 ×2: none follows 502 and the pair 503/504; BR8: 5 min vs target 45 min |
+| 6 | none: Constructive Rest – Static (606) has no dynamic spine exercise before it, but it is in the family "relaxation", so BR4 is not checked |
+| 7 | as plan 1 (a copy) |
+
 ### 2.3 Sessions
 
 | id | Plan | Status | Present | Check-ins | What it shows |

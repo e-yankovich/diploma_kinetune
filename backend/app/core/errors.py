@@ -40,6 +40,13 @@ class PlanLockedError(ConflictError):
         )
 
 
+class TargetDurationMissingError(ConflictError):
+    code = "target_duration_missing"
+
+    def __init__(self, plan_id: int) -> None:
+        super().__init__(f"Set the target duration of plan {plan_id} first")
+
+
 class PreconditionFailedError(AppError):
     """If-Match does not match: the resource was changed by another request (optimistic lock)."""
 

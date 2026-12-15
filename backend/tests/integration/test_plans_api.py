@@ -17,6 +17,8 @@ PROTECTED = [
     ("PATCH", "/api/v1/plans/1/items/101"),
     ("DELETE", "/api/v1/plans/1/items/101"),
     ("POST", "/api/v1/plans/1/copies"),
+    ("GET", "/api/v1/plans/1/check"),
+    ("POST", "/api/v1/plans/1/finish"),
 ]
 
 
@@ -231,7 +233,7 @@ class TestPlanBuilderApi:
             if path.startswith("/api/v1/plans")
             for method, op in item.items()
         ]
-        assert len(operations) == 8
+        assert len(operations) == 10
         for path, method, op in operations:
             assert op["security"] == [{"bearerAuth": []}], (path, method)
             assert "401" in op["responses"]
@@ -276,3 +278,34 @@ def test_database_errors_get_their_http_status(app, client, plans, state, status
     assert "UPDATE plan" not in error["message"]  # never SQL to the client
     if state == "P0001":
         assert error["message"] == "Plan 6 is locked: ..."
+
+
+class TestCheckAndFinishApi:
+    def test_check_lists_the_warnings_with_their_items(self, client):
+        response = client.get("/api/v1/plans/6/check")
+        assert response.status_code == 200
+        body = response.json()
+        assert [w["rule_id"] for w in body["warnings"]] == [1, 5, 8]
+        assert body["warnings"][1]["item_ids"] == [602, 603]
+        assert body["warnings"][1]["message"] == "Static exercises make up 100% of the main part (limit 40%)."
+
+    def test_finish_without_a_body_and_then_finish_anyway(self, client):
+        client.patch("/api/v1/plans/6", json={"notes": "edited"})
+        first = client.post("/api/v1/plans/6/finish")
+        assert first.status_code == 200
+        assert first.json()["plan"]["status"] == "completed" and len(first.json()["warnings"]) == 3
+        anyway = client.post(
+            "/api/v1/plans/6/finish",
+            json={"confirm_warnings": True},
+            headers={"If-Match": first.headers["ETag"]},
+        )
+        assert anyway.status_code == 200 and anyway.json()["plan"]["display_status"] == "ready"
+        assert anyway.headers["ETag"] == f'"{anyway.json()["plan"]["version"]}"'
+
+    def test_finish_without_target_gives_409(self, client):
+        response = client.post("/api/v1/plans/4/finish")
+        assert response.status_code == 409
+        assert response.json()["error"]["code"] == "target_duration_missing"
+
+    def test_finish_with_an_unknown_field_gives_422(self, client):
+        assert client.post("/api/v1/plans/6/finish", json={"confirm": True}).status_code == 422

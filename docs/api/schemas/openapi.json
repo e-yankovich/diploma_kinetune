@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Kinetune API",
-    "description": "Hybrid recommendation system for adapting group training plans. Prototype slice: the exercise library (read-only) and the coach's plans (plan builder). Guides and examples: docs/api/ in the repository.",
-    "version": "0.4.0"
+    "description": "Hybrid recommendation system for adapting group training plans. Prototype slice: the exercise library (read-only) and the coach's plans (plan builder and plan check). Guides and examples: docs/api/ in the repository.",
+    "version": "0.5.0"
   },
   "paths": {
     "/health": {
@@ -1282,6 +1282,219 @@
           }
         }
       }
+    },
+    "/api/v1/plans/{plan_id}/check": {
+      "get": {
+        "tags": [
+          "Plans"
+        ],
+        "summary": "Check the plan against the training rules (BR1–BR8)",
+        "description": "Read only: the plan does not change. Every warning names the problem in words and the items it is about; an empty list means no issues found. The builder calls it after every change. Also works on a locked plan.",
+        "operationId": "check_plan_api_v1_plans__plan_id__check_get",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "plan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Plan Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanCheck"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid parameter or request body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plans/{plan_id}/finish": {
+      "post": {
+        "tags": [
+          "Plans"
+        ],
+        "summary": "Finish the plan",
+        "description": "Runs the check. No warnings: the plan becomes ready (status reviewed). Warnings: the plan becomes completed (shown as draft) and the answer lists them; the same request with `confirm_warnings: true` (\"Finish anyway\") makes it ready. Needs a target duration (409 `target_duration_missing` otherwise). Send If-Match with the version the coach saw the warnings for.",
+        "operationId": "finish_plan_api_v1_plans__plan_id__finish_post",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "plan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Plan Id"
+            }
+          },
+          {
+            "name": "if-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The plan `version` (ETag) the change is based on; with another version the request fails with 412. Empty = no check",
+              "title": "If-Match"
+            },
+            "description": "The plan `version` (ETag) the change is based on; with another version the request fails with 412. Empty = no check"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/PlanFinish"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Data"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanFinishResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid parameter or request body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The current state does not allow it (e.g. plan_locked)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "If-Match does not match: changed by another request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1792,6 +2005,34 @@
         ],
         "title": "Phase"
       },
+      "PlanCheck": {
+        "properties": {
+          "plan_id": {
+            "type": "integer",
+            "title": "Plan Id"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version",
+            "description": "Version of the plan that was checked"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/PlanWarning"
+            },
+            "type": "array",
+            "title": "Warnings",
+            "description": "Empty = \"No issues found\" (US2.2 AC3)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan_id",
+          "version",
+          "warnings"
+        ],
+        "title": "PlanCheck"
+      },
       "PlanCopyCreate": {
         "properties": {
           "title": {
@@ -2025,6 +2266,40 @@
           "is_active"
         ],
         "title": "PlanExercise"
+      },
+      "PlanFinish": {
+        "properties": {
+          "confirm_warnings": {
+            "type": "boolean",
+            "title": "Confirm Warnings",
+            "description": "\"Finish anyway\": the coach has seen the warnings and the plan becomes ready",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PlanFinish"
+      },
+      "PlanFinishResult": {
+        "properties": {
+          "plan": {
+            "$ref": "#/components/schemas/PlanDetail"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/PlanWarning"
+            },
+            "type": "array",
+            "title": "Warnings",
+            "description": "The result of the check that was run"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan",
+          "warnings"
+        ],
+        "title": "PlanFinishResult"
       },
       "PlanItemCreate": {
         "properties": {
@@ -2322,6 +2597,37 @@
         "type": "object",
         "title": "PlanUpdate",
         "description": "Only the fields sent are changed; `null` clears notes or the target duration."
+      },
+      "PlanWarning": {
+        "properties": {
+          "rule_id": {
+            "type": "integer",
+            "maximum": 8.0,
+            "minimum": 1.0,
+            "title": "Rule Id",
+            "description": "BR1–BR8; not shown in the UI (the message names the rule)"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "description": "What is wrong, in words, with the exercise names"
+          },
+          "item_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Item Ids",
+            "description": "Plan items the warning is about (empty for the whole plan)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rule_id",
+          "message",
+          "item_ids"
+        ],
+        "title": "PlanWarning"
       },
       "Side": {
         "type": "string",

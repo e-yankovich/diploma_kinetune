@@ -2,6 +2,13 @@
 
 All notable changes to the Kinetune API. Versions follow semantic versioning.
 
+## 0.5.0 — 2026-12-15
+
+Added (plan check, US2.2):
+- `GET /api/v1/plans/{plan_id}/check`: the warnings of the training rules BR1–BR8, each with `rule_id`, a message for the coach and the items it is about. Read only.
+- `POST /api/v1/plans/{plan_id}/finish`: runs the check; no warnings → ready (`reviewed`); warnings → `completed` until `confirm_warnings: true` ("Finish anyway").
+- Error `409 target_duration_missing`.
+
 ## 0.4.0 — 2026-12-15
 
 Added (plan builder, US2.1):

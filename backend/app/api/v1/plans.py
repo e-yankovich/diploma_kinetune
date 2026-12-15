@@ -25,10 +25,13 @@ from app.schemas.errors import (
 )
 from app.schemas.pagination import Page
 from app.schemas.plan import (
+    PlanCheck,
     PlanCopyCreate,
     PlanCreate,
     PlanDetail,
     PlanDisplayStatus,
+    PlanFinish,
+    PlanFinishResult,
     PlanItemCreate,
     PlanItemUpdate,
     PlanSort,
@@ -216,3 +219,42 @@ async def copy_plan(
     plan = await service.copy_plan(coach.id, plan_id, data.title if data else None)
     response.headers["Location"] = f"/api/v1/plans/{plan.id}"
     return _with_etag(response, plan)
+
+
+@router.get(
+    "/plans/{plan_id}/check",
+    response_model=PlanCheck,
+    summary="Check the plan against the training rules (BR1–BR8)",
+    description="Read only: the plan does not change. Every warning names the problem in words "
+    "and the items it is about; an empty list means no issues found. The builder calls it after "
+    "every change. Also works on a locked plan.",
+    responses=NOT_FOUND,
+)
+async def check_plan(coach: CurrentCoach, service: PlanServiceDep, plan_id: PlanId) -> PlanCheck:
+    return await service.check_plan(coach.id, plan_id)
+
+
+@router.post(
+    "/plans/{plan_id}/finish",
+    response_model=PlanFinishResult,
+    summary="Finish the plan",
+    description="Runs the check. No warnings: the plan becomes ready (status reviewed). Warnings: "
+    "the plan becomes completed (shown as draft) and the answer lists them; the same request with "
+    '`confirm_warnings: true` ("Finish anyway") makes it ready. Needs a target duration (409 '
+    "`target_duration_missing` otherwise). Send If-Match with the version the coach saw the "
+    "warnings for.",
+    responses=WRITE_RESPONSES,
+)
+async def finish_plan(
+    coach: CurrentCoach,
+    service: PlanServiceDep,
+    plan_id: PlanId,
+    response: Response,
+    data: PlanFinish | None = None,
+    if_match: IfMatch = None,
+) -> PlanFinishResult:
+    result = await service.finish_plan(
+        coach.id, plan_id, bool(data and data.confirm_warnings), _version(if_match)
+    )
+    response.headers["ETag"] = f'"{result.plan.version}"'
+    return result

@@ -12,6 +12,7 @@ from app.core.errors import (
     NotFoundError,
     PlanLockedError,
     PreconditionFailedError,
+    TargetDurationMissingError,
 )
 from app.repositories.plan_repository import (
     ItemRef,
@@ -24,17 +25,22 @@ from app.repositories.plan_repository import (
 from app.schemas.pagination import Page, PageParams
 from app.schemas.plan import (
     Phase,
+    PlanCheck,
     PlanCreate,
     PlanDetail,
     PlanExercise,
+    PlanFinishResult,
     PlanItemCreate,
     PlanItemOut,
     PlanItemUpdate,
+    PlanStatus,
     PlanSummary,
     PlanUpdate,
+    PlanWarning,
     Side,
     display_status,
 )
+from app.services.plan_check import check_plan
 
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 OPPOSITE = {Side.LEFT: Side.RIGHT, Side.RIGHT: Side.LEFT}
@@ -237,6 +243,49 @@ class PlanService:
         copy_id = await self._repo.duplicate_plan(plan_id, title)
         await self._repo.commit()
         return await self.get_plan(coach_id, copy_id)
+
+    # ---- plan check (BR1–BR8) and finishing ----
+
+    async def _warnings(self, plan_id: int, target_duration_min: int | None) -> list[PlanWarning]:
+        items = await self._repo.list_check_items(plan_id)
+        templates = await self._repo.rule_templates()
+        return [
+            PlanWarning(rule_id=w.rule_id, message=w.message, item_ids=w.item_ids)
+            for w in check_plan(items, target_duration_min, templates)
+        ]
+
+    async def check_plan(self, coach_id: int, plan_id: int) -> PlanCheck:
+        """Read only: the warnings of the current plan; the builder shows them after every change."""
+        row = await self._repo.get_plan(coach_id, plan_id)
+        if row is None:
+            raise NotFoundError(f"Plan {plan_id} does not exist")
+        return PlanCheck(
+            plan_id=plan_id,
+            version=plan_version(row.updated_at),
+            warnings=await self._warnings(plan_id, row.target_duration_min),
+        )
+
+    async def finish_plan(
+        self, coach_id: int, plan_id: int, confirm_warnings: bool, version: str | None
+    ) -> PlanFinishResult:
+        """Finish: draft -> completed -> reviewed (Ready).
+
+        No warnings: reviewed at once. Warnings: the plan stays completed (UI Draft)
+        until the coach confirms them ("Finish anyway"). A plan only moves forward here;
+        any later change moves it back to draft (database trigger).
+        """
+        await self._writable(coach_id, plan_id, version)
+        row = await self._repo.get_plan(coach_id, plan_id)
+        if row.target_duration_min is None:
+            raise TargetDurationMissingError(plan_id)
+        warnings = await self._warnings(plan_id, row.target_duration_min)
+        target = PlanStatus.REVIEWED if not warnings or confirm_warnings else PlanStatus.COMPLETED
+        order = [PlanStatus.DRAFT, PlanStatus.COMPLETED, PlanStatus.REVIEWED]
+        # the trigger allows only one step at a time: draft -> completed -> reviewed
+        for step in order[order.index(PlanStatus(row.status)) + 1 : order.index(target) + 1]:
+            await self._repo.update_plan(plan_id, {"status": step.value})
+        await self._repo.commit()
+        return PlanFinishResult(plan=await self.get_plan(coach_id, plan_id), warnings=warnings)
 
     # ---- helpers ----
 

@@ -1,6 +1,6 @@
 # Backend
 
-Report on the backend criteria (`back-requirements.md`). The backend is the FastAPI application in `backend/`. In the current prototype slice it serves the **exercise library** (US1.2) end to end and the coach's **plans** with the plan builder (US2.1); the plan check, sessions, check-in and recommendations are built on the same structure next.
+Report on the backend criteria (`back-requirements.md`). The backend is the FastAPI application in `backend/`. In the current prototype slice it serves the **exercise library** (US1.2) end to end and the coach's **plans** with the plan builder (US2.1) and the plan check BR1–BR8 (US2.2); sessions, check-in and recommendations are built on the same structure next.
 
 How to run it and its tests: [README → Quick start](../../README.md#quick-start), [README → Running the tests](../../README.md#running-the-tests). Related reports: [API](../api/README.md), [database](../database/README.md), [containers](../containers/README.md), [testing](../testing.md).
 
@@ -17,7 +17,7 @@ How to run it and its tests: [README → Quick start](../../README.md#quick-star
 | Global error handling | one JSON error body, correct status codes | `app/core/error_handlers.py`, [Errors](#global-error-handling) |
 | Structured logging | JSON to stdout, request id, central collector | `app/core/logging.py`, [Logging](#logging) |
 | Production deployment | Docker image, prod Compose file with secrets and hardening, automatic deployment by CD | [Deployment](#deployment) — **not yet reachable from the internet** |
-| Test coverage ≥ 70 % | 169 tests, **99 %** with the database, 90 % without | [`docs/testing.md`](../testing.md) |
+| Test coverage ≥ 70 % | 220 tests, **99 %** with the database, 91 % without | [`docs/testing.md`](../testing.md) |
 
 ## Stack
 
@@ -52,6 +52,7 @@ flowchart TB
         end
         subgraph svc[Business logic: services/]
             s[exercise_service.py, plan_service.py<br/>ExerciseService, PlanService]
+            chk[plan_check.py<br/>BR1–BR8, pure functions]
         end
         subgraph data[Data access: repositories/, models/, db/]
             p[ExerciseRepository, PlanRepository,<br/>AccountRepository: Protocols]
@@ -65,6 +66,7 @@ flowchart TB
     mw --> r
     r --> d --> s
     r --> au --> d
+    s --> chk
     s --> p
     impl -. implements .-> p
     impl --> m
@@ -77,7 +79,8 @@ flowchart TB
 | Presentation | HTTP routes, parameter validation, response models, status codes | `app/api/v1/exercises.py`, `app/api/v1/plans.py`, `app/api/health.py` |
 | Current coach | one dependency, `CurrentCoach`, for every coach endpoint; a development stub until login is built ([Configuration](#configuration-secrets-and-security)) | `app/api/auth.py` |
 | Composition root | builds service → repository → session for each request | `app/api/deps.py` |
-| Business logic | rules of the library read side (e.g. the level of a variation from the two graphs); the plan builder: positions without gaps, paired sides, lock and version checks, the display status; not-found handling (also for another coach's plan) | `app/services/exercise_service.py`, `app/services/plan_service.py` |
+| Business logic | rules of the library read side (e.g. the level of a variation from the two graphs); the plan builder: positions without gaps, paired sides, lock and version checks, the display status, Finish; not-found handling (also for another coach's plan) | `app/services/exercise_service.py`, `app/services/plan_service.py` |
+| Training rules | the plan check BR1–BR8 as pure functions over a list of items (no database, no framework), so the same code can later check the concrete plan of a session and the recommendation candidates; message texts from the `rule` table | `app/services/plan_check.py` |
 | Data access | queries through the ORM, behind a protocol; plan queries always limited to one coach, calculated columns (duration, lock, last use) in one query | `app/repositories/` |
 | Models | ORM mapping of the existing tables and views (the schema is owned by the migrations in `db/`) | `app/models/` |
 | Session | async engine, one session (unit of work) per request | `app/db/session.py` |
@@ -100,7 +103,7 @@ Other code rules: no magic strings (enums `ExerciseMode`, `StartingPose`, `Exerc
 
 ## API
 
-- REST over JSON, versioned under `/api/v1`; resources are nouns: `GET /api/v1/exercises` (paginated: `limit`, `offset`, `total`), `GET /api/v1/exercises/{id}`, `GET /api/v1/families`, `GET /api/v1/body-areas`, coach endpoints for plans: `GET` / `POST /api/v1/plans` (list paginated), `GET` / `PATCH /api/v1/plans/{id}`, `POST /api/v1/plans/{id}/items`, `PATCH` / `DELETE /api/v1/plans/{id}/items/{item_id}`, `POST /api/v1/plans/{id}/copies`. The builder saves one action per request and every write answers with the whole plan; optimistic locking with `ETag` / `If-Match`; plus `GET /health` (service and database status) and `GET /metrics` (operational, hidden from the public API).
+- REST over JSON, versioned under `/api/v1`; resources are nouns: `GET /api/v1/exercises` (paginated: `limit`, `offset`, `total`), `GET /api/v1/exercises/{id}`, `GET /api/v1/families`, `GET /api/v1/body-areas`, coach endpoints for plans: `GET` / `POST /api/v1/plans` (list paginated), `GET` / `PATCH /api/v1/plans/{id}`, `POST /api/v1/plans/{id}/items`, `PATCH` / `DELETE /api/v1/plans/{id}/items/{item_id}`, `POST /api/v1/plans/{id}/copies`, `GET /api/v1/plans/{id}/check` (BR1–BR8), `POST /api/v1/plans/{id}/finish`. The builder saves one action per request and every write answers with the whole plan; optimistic locking with `ETag` / `If-Match`; plus `GET /health` (service and database status) and `GET /metrics` (operational, hidden from the public API).
 - The OpenAPI 3.1 document is generated from the code and linted (`docs/api/schemas/openapi.json`); Swagger UI at `http://localhost:8000/docs`.
 - Full documentation (guides, reference with examples, error taxonomy, strategy): [`docs/api/`](../api/README.md).
 
@@ -117,6 +120,7 @@ All errors go through `app/core/error_handlers.py` and have one JSON body:
 | Coach endpoint without a current coach (`UnauthorizedError`) | 401 | `unauthorized` |
 | Unknown resource (service raises `NotFoundError`), a plan of another coach, or unknown URL | 404 | `not_found` |
 | Change of a locked plan (`PlanLockedError`) | 409 | `plan_locked` |
+| Finish without a target duration (`TargetDurationMissingError`) | 409 | `target_duration_missing` |
 | A database rule refused a write (trigger, SQLSTATE `P0001`), duplicate or missing reference (`23505`, `23503`) | 409 | `conflict` (the trigger's message, never SQL) |
 | `If-Match` does not match the plan version (`PreconditionFailedError`) | 412 | `plan_changed` |
 | Wrong method | 405 | `http_error` |
@@ -156,7 +160,7 @@ The application never answers 200 to an error and never crashes on an exception;
 
 ## Tests and code quality
 
-- 169 tests: unit (services including the plan builder, plan display status, settings including the development coach, logging, errors), API integration with fake repositories (status codes including 401, 409, 412, validation of bodies, error body, database errors translated, metrics, the security scheme in OpenAPI), tests on the real database with the imported library and the test data (repositories, and the plan builder with the triggers, each test rolled back). Coverage **99 %** with the database, **90 %** without (threshold 70 %).
+- 220 tests: unit (the plan check rule by rule with the edge cases decided by the author, services including the plan builder and Finish, plan display status, settings including the development coach, logging, errors), API integration with fake repositories (status codes including 401, 409, 412, validation of bodies, error body, database errors translated, metrics, the security scheme in OpenAPI), tests on the real database with the imported library and the test data (repositories, the plan builder and Finish with the triggers, the check of the test plans, the rule texts in the database, NFR2 timing; each test rolled back). Coverage **99 %** with the database, **91 %** without (threshold 70 %).
 - All suites run in containers with one command: `scripts/test-in-docker.sh`. Strategy and numbers: [`docs/testing.md`](../testing.md).
 - Linters: `ruff check`, `ruff format --check` (no errors, no warnings in the test output).
 

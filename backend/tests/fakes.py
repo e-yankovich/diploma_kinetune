@@ -15,6 +15,7 @@ from app.repositories.plan_repository import (
     PlanRow,
 )
 from app.schemas.pagination import PageParams
+from app.services.plan_check import CheckExercise, CheckItem
 
 
 def make_exercise(
@@ -138,6 +139,20 @@ def ankle_library() -> FakeExerciseRepository:
 # Plans and the current coach
 # ---------------------------------------------------------------------
 
+# the explanation templates BR1–BR8 of the rule table (db/03_reference_data.sql);
+# test_plan_builder_db.py checks that the database holds the same texts
+RULE_TEMPLATES = {
+    1: "The plan needs a warm-up, a main part and a cool-down, in this order: {problem}.",
+    2: '"{exercise}" is {mode} and is placed in the warm-up; the warm-up contains only dynamic exercises.',
+    3: '"{exercise}" is a high-difficulty exercise placed in the {phase}.',
+    4: "No dynamic exercise for the same joint, muscle or body part comes before the static exercise "
+    '"{exercise}".',
+    5: "Static exercises make up {share}% of the main part (limit 40%).",
+    6: '"{exercise}" needs a compensating exercise later in the class: {problem}. Options: {options}.',
+    7: '"{exercise}" is planned only for the {side} side in the {phase}.',
+    8: "The plan lasts {plan_minutes} min; the target is {target_minutes} min (allowed difference: 5 min).",
+}
+
 COACH = Coach(id=2, display_name="Laura (demo coach)")
 T0 = datetime(2026, 12, 1, 18, 0, tzinfo=UTC)
 
@@ -228,7 +243,19 @@ class FakePlanRepository:
         return plan_id
 
     async def update_plan(self, plan_id: int, values: dict) -> None:
-        self._touch(plan_id, **values)
+        if set(values) != {"status"}:
+            self._touch(plan_id, **values)
+            return
+        # a status change alone: one step forward only, like the trigger fn_plan_status
+        row = await self.get_plan(self._owner(plan_id), plan_id)
+        steps = {("draft", "completed"), ("completed", "reviewed")}
+        assert (row.status, values["status"]) in steps, f"{row.status} -> {values['status']}"
+        rows = self.plans[self._owner(plan_id)]
+        i = next(n for n, p in enumerate(rows) if p.id == plan_id)
+        rows[i] = replace(
+            rows[i], status=values["status"], updated_at=rows[i].updated_at + timedelta(seconds=1)
+        )
+        self.writes += 1
 
     async def list_item_refs(self, plan_id: int) -> list[ItemRef]:
         return [
@@ -291,6 +318,32 @@ class FakePlanRepository:
                 copy_id, item.exercise.id, item.phase, item.position, item.side, item.reps_count
             )
         return copy_id
+
+    async def list_check_items(self, plan_id: int) -> list[CheckItem]:
+        """Every fake exercise belongs to body area 1 (main), so BR4 only looks at the mode."""
+        return [
+            CheckItem(
+                id=item.id,
+                seq=seq,
+                phase=item.phase,
+                side=item.side,
+                duration_sec=item.duration_sec,
+                exercise=CheckExercise(
+                    id=item.exercise.id,
+                    name=item.exercise.name,
+                    mode=item.exercise.mode,
+                    difficulty=item.exercise.difficulty,
+                    is_symmetric=item.exercise.is_symmetric,
+                    main_areas=frozenset({1}),
+                    all_areas=frozenset({1}),
+                    compensations=tuple((c.id, c.name) for c in item.exercise.compensations),
+                ),
+            )
+            for seq, item in enumerate(await self.list_items(plan_id), start=1)
+        ]
+
+    async def rule_templates(self) -> dict[int, str]:
+        return dict(RULE_TEMPLATES)
 
     async def commit(self) -> None:
         for own in self.items.values():
