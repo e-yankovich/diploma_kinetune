@@ -6,8 +6,11 @@ from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_session
+from app.repositories.account_repository import AccountRepository, SqlAlchemyAccountRepository
 from app.repositories.exercise_repository import SqlAlchemyExerciseRepository
+from app.repositories.plan_repository import SqlAlchemyPlanRepository
 from app.services.exercise_service import ExerciseService
+from app.services.plan_service import PlanService
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 
@@ -17,3 +20,17 @@ def get_exercise_service(session: SessionDep) -> ExerciseService:
 
 
 ExerciseServiceDep = Annotated[ExerciseService, Depends(get_exercise_service)]
+
+
+def get_plan_service(session: SessionDep) -> PlanService:
+    return PlanService(SqlAlchemyPlanRepository(session))
+
+
+PlanServiceDep = Annotated[PlanService, Depends(get_plan_service)]
+
+
+def get_account_repository(session: SessionDep) -> AccountRepository:
+    return SqlAlchemyAccountRepository(session)
+
+
+AccountRepositoryDep = Annotated[AccountRepository, Depends(get_account_repository)]

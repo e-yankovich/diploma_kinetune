@@ -5,7 +5,7 @@ import os
 from fastapi import FastAPI
 
 from app.api import health
-from app.api.v1 import exercises
+from app.api.v1 import exercises, plans
 from app.core.error_handlers import register_error_handlers
 from app.core.logging import RequestLogMiddleware, configure_logging
 from app.core.metrics import APP_INFO, METRICS_PATH, MetricsMiddleware, metrics_endpoint
@@ -17,14 +17,15 @@ def create_app() -> FastAPI:
     configure_logging(os.environ.get("LOG_LEVEL", "INFO"))
     app = FastAPI(
         title="Kinetune API",
-        version="0.2.0",
+        version="0.3.0",
         description=(
             "Hybrid recommendation system for adapting group training plans. "
-            "Prototype slice: the exercise library (read-only). "
+            "Prototype slice: the exercise library (read-only) and reading the coach's plans. "
             "Guides and examples: docs/api/ in the repository."
         ),
         openapi_tags=[
             {"name": "Exercise library", "description": "Exercises, families and the two exercise graphs"},
+            {"name": "Plans", "description": "The coach's training plans (coach only)"},
             {"name": "Health", "description": "Service and database status"},
         ],
     )
@@ -33,6 +34,7 @@ def create_app() -> FastAPI:
     register_error_handlers(app)
     app.include_router(health.router)
     app.include_router(exercises.router, prefix=API_PREFIX)
+    app.include_router(plans.router, prefix=API_PREFIX)
     # Prometheus metrics: operational endpoint, not part of the public API
     app.add_route(METRICS_PATH, metrics_endpoint, methods=["GET"], include_in_schema=False)
     APP_INFO.labels(app.version).set(1)

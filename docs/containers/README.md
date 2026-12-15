@@ -396,7 +396,7 @@ Design decisions:
 |---|---|---|---|---|---|---|---|---|
 | `db` | PostgreSQL 18 database, schema `kinetune` | `127.0.0.1:${DB_PORT}` → 5432 | `pgdata` → `/var/lib/postgresql`; `./db/init` (ro); `./db/guard` (ro) | `POSTGRES_*`, `*_PASSWORD` (prod: `*_PASSWORD_FILE`), `TZ` | `pg_isready` over TCP, every 5 s (every 1 s during the first 60 s), 10 retries | 1.0 / 512 MB (reserved 128 MB) | `unless-stopped` | SIGTERM (smart shutdown), grace 30 s |
 | `migrate` | One-shot: `alembic upgrade head` as `kinetune_migrator` | — | — | `DB_HOST`, `DB_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | none: judged by exit code (`service_completed_successfully`) | 0.5 / 256 MB | `no` | exits by itself |
-| `backend` | REST API (FastAPI, uvicorn) as `kinetune_api` | `127.0.0.1:${API_PORT}` → 8000 | — | `DB_*` (prod: `DB_PASSWORD_FILE`), `LOG_LEVEL`, `UVICORN_PORT` (image) | `GET /health` (includes a database query), every 10 s (every 1 s during the first 30 s), 5 retries | 1.0 / 512 MB (reserved 128 MB) | `unless-stopped` | SIGTERM, uvicorn finishes open requests (≤ 10 s), grace 15 s |
+| `backend` | REST API (FastAPI, uvicorn) as `kinetune_api` | `127.0.0.1:${API_PORT}` → 8000 | — | `DB_*` (prod: `DB_PASSWORD_FILE`), `LOG_LEVEL`, `DEV_COACH_ID` (not in prod; prod: `APP_ENV=production`), `UVICORN_PORT` (image) | `GET /health` (includes a database query), every 10 s (every 1 s during the first 30 s), 5 retries | 1.0 / 512 MB (reserved 128 MB) | `unless-stopped` | SIGTERM, uvicorn finishes open requests (≤ 10 s), grace 15 s |
 | `frontend` | nginx: built SPA + `/api` proxy to the backend | `127.0.0.1:${WEB_PORT}` → 8080 | — | `BACKEND_URL`, `NGINX_ENTRYPOINT_QUIET_LOGS` (image) | HTTP `GET /`, every 10 s (every 1 s during the first 30 s), 5 retries | 0.5 / 128 MB (reserved 32 MB) | `unless-stopped` | SIGQUIT (graceful), grace 10 s |
 | `import-library` | One-shot, profile `import`: library import as `kinetune_admin` | — | `./db/library` → `/data` (ro) | `PG*` (libpq) | none (exit code) | 0.5 / 512 MB | `no` | exits by itself |
 | `seed-test` | One-shot, profile `test`: test data as `kinetune_migrator` | — | `./db/seed` → `/seed` (ro) | `PG*` (libpq) | none (exit code) | 0.5 / 256 MB | `no` | exits by itself |
@@ -481,6 +481,7 @@ All values are read from `.env` (template: `.env.example`). `.env` is git-ignore
 | `API_PORT` | backend | Host port of the API (default 8000, bound to 127.0.0.1) |
 | `WEB_PORT` | frontend | Host port of the frontend (default 8080, bound to 127.0.0.1) |
 | `LOG_LEVEL` | backend | `DEBUG`, `INFO` (default), `WARNING`, `ERROR` (dev: always `DEBUG`, prod: always `INFO`) |
+| `DEV_COACH_ID` | backend (local and dev only) | Until coach login is built: id of the coach account every coach endpoint acts as (`2` = demo coach of the test data); empty = coach endpoints answer 401. Not passed in prod |
 | `POSTGRES_PASSWORD_FILE`, `MIGRATOR_PASSWORD_FILE`, `API_PASSWORD_FILE`, `READER_PASSWORD_FILE`, `ADMIN_PASSWORD_FILE` | db (prod) | Paths of the Docker secrets instead of the password variables (set in `docker-compose.prod.yml`) |
 | `DB_PASSWORD_FILE`, `PGPASSWORD_FILE` | backend, migrate (`POSTGRES_PASSWORD_FILE`), import-library (prod) | Path of the service's own secret |
 | `DEBUG_PORT` | backend (dev only) | Host port of the debugger (default 5678, bound to 127.0.0.1) |
@@ -491,7 +492,7 @@ All values are read from `.env` (template: `.env.example`). `.env` is git-ignore
 
 Variables of `scripts/docker-build.sh` (optional, in the shell): `APP_VERSION` (overrides `.env`), `COLD_DB_PORT`, `COLD_API_PORT`, `COLD_WEB_PORT` (host ports of the cold-start project, default 55432/58000/58080), `LOAD_REQUESTS`, `LOAD_PARALLEL` (load sample, default 1000/10).
 
-Variables set inside `docker-compose.yml` (not in `.env`): backend `DB_HOST=db`, `DB_PORT=5432`, `DB_NAME`, `DB_USER=kinetune_api`, `DB_PASSWORD`; frontend `BACKEND_URL=http://backend:8000`. Set in the backend image: `UVICORN_PORT=8000` (port uvicorn listens on inside the container).
+Variables set inside `docker-compose.yml` (not in `.env`): backend `DB_HOST=db`, `DB_PORT=5432`, `DB_NAME`, `DB_USER=kinetune_api`, `DB_PASSWORD`; in `docker-compose.prod.yml` backend `APP_ENV=production` (the settings then refuse `DEV_COACH_ID`); frontend `BACKEND_URL=http://backend:8000`. Set in the backend image: `UVICORN_PORT=8000` (port uvicorn listens on inside the container).
 
 ## Volumes and persistent data
 

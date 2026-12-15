@@ -91,9 +91,10 @@ Read `error.code` in your client, not the message text. All codes: [errors](../r
 
 ## Security note
 
-- The prototype slice has **no authentication**: the exercise library is reference data with no personal data. The specification marks these operations as public (`security: []`).
+- The exercise library has **no authentication yet**: it is reference data with no personal data. The specification marks these operations as public (`security: []`); they will need a coach login too.
+- **Coach endpoints** (plans) are marked with the `bearerAuth` scheme. Until login is built, a development stub acts as the coach account named by `DEV_COACH_ID` in `.env` (`2` = the demo coach of the test data) and does not check the token; with the variable empty they answer `401`. Production refuses the variable ([plans → authentication](../reference/plans.md#authentication)).
 - **Do not expose the prototype on a public network.** The Compose stack binds the ports to `127.0.0.1` only.
-- Planned: coach endpoints will require a bearer token (`Authorization: Bearer <JWT>`), obtained by logging in; passwords are stored only as argon2id hashes. Participant check-ins stay anonymous: no account, no IP address stored or logged.
+- Planned: coach endpoints will check a bearer token (`Authorization: Bearer <JWT>`), obtained by logging in; passwords are stored only as argon2id hashes. Participant check-ins stay anonymous: no account, no IP address stored or logged.
 - Never put tokens or passwords into URLs, logs or the repository.
 
 ## Next steps

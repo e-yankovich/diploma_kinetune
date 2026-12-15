@@ -2,6 +2,13 @@
 
 All notable changes to the Kinetune API. Versions follow semantic versioning.
 
+## 0.3.0 — 2026-12-15
+
+Added:
+- `GET /api/v1/plans`: the current coach's plans, paginated, with search (`q`), filter `display_status` (`draft`, `ready`, `locked`), sorting (`recently_used`, `last_edited`, `title`, `duration`) and calculated fields (`duration_sec`, `item_count`, `used_count`, `last_used_at`, `is_locked`).
+- `GET /api/v1/plans/{plan_id}`: one plan with its items in class order; a plan of another coach answers `404`.
+- Security scheme `bearerAuth` on every coach operation, and the error `401 unauthorized`. Until login is built, a development stub acts as the coach named by `DEV_COACH_ID` ([plans → authentication](reference/plans.md#authentication)).
+
 ## 0.2.0 — 2026-12-14
 
 **Breaking** (allowed before 1.0.0, see [versioning](strategy.md#versioning)):

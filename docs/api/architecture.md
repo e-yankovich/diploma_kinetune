@@ -43,7 +43,7 @@ sequenceDiagram
 
 | Module | Responsibility |
 |---|---|
-| `app/api/` | HTTP layer: routers, parameter validation, dependency wiring (`deps.py`) |
+| `app/api/` | HTTP layer: routers, parameter validation, dependency wiring (`deps.py`), the current coach of a request (`auth.py`, one dependency for every coach endpoint) |
 | `app/services/` | Business logic (e.g. variation levels from the two graphs) |
 | `app/repositories/` | Data access; the service depends on a protocol, so tests use an in-memory fake |
 | `app/models/` | SQLAlchemy ORM models over the existing schema (created by Alembic migrations in `db/`) |
@@ -55,6 +55,7 @@ sequenceDiagram
 | Resource | Endpoints | Notes |
 |---|---|---|
 | Exercise | `/api/v1/exercises`, `/api/v1/exercises/{id}` | Read-only |
+| Plan | `/api/v1/plans`, `/api/v1/plans/{id}` | Read-only for now; coach only |
 | Family | `/api/v1/families` | Read-only; families are the hubs of the variation graph |
 | Body area | `/api/v1/body-areas` | Read-only reference data for the body-area filter |
 | Health | `/health` | Outside the versioned API |

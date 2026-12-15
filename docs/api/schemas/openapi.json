@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Kinetune API",
-    "description": "Hybrid recommendation system for adapting group training plans. Prototype slice: the exercise library (read-only). Guides and examples: docs/api/ in the repository.",
-    "version": "0.2.0"
+    "description": "Hybrid recommendation system for adapting group training plans. Prototype slice: the exercise library (read-only) and reading the coach's plans. Guides and examples: docs/api/ in the repository.",
+    "version": "0.3.0"
   },
   "paths": {
     "/health": {
@@ -394,6 +394,218 @@
           }
         },
         "security": []
+      }
+    },
+    "/api/v1/plans": {
+      "get": {
+        "tags": [
+          "Plans"
+        ],
+        "summary": "List the coach's plans (paginated)",
+        "description": "Only the plans of the current coach. `display_status`: draft (also a completed plan with unconfirmed warnings), ready (reviewed, not locked) or locked. Default sort `recently_used`: the plan used last first, never-used plans after them by last edit.",
+        "operationId": "list_plans_api_v1_plans_get",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Part of the title",
+              "title": "Q"
+            },
+            "description": "Part of the title"
+          },
+          {
+            "name": "display_status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/PlanDisplayStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only plans with this display status; empty = all",
+              "title": "Display Status"
+            },
+            "description": "Only plans with this display status; empty = all"
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/PlanSort",
+              "default": "recently_used"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Page size, 1–100",
+              "default": 20,
+              "title": "Limit"
+            },
+            "description": "Page size, 1–100"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Number of items to skip",
+              "default": 0,
+              "title": "Offset"
+            },
+            "description": "Number of items to skip"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_PlanSummary_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid path or query parameter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plans/{plan_id}": {
+      "get": {
+        "tags": [
+          "Plans"
+        ],
+        "summary": "Get one plan with its items",
+        "description": "Items in class order with the calculated duration. A plan of another coach answers 404, like a plan that does not exist.",
+        "operationId": "get_plan_api_v1_plans__plan_id__get",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "plan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Plan Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid path or query parameter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
       }
     }
   },
@@ -858,6 +1070,378 @@
         ],
         "title": "Page[ExerciseSummary]"
       },
+      "Page_PlanSummary_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PlanSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total",
+            "description": "Number of items that match the filters (all pages)"
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "description": "Page size that was used"
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Offset",
+            "description": "Number of items skipped before this page"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[PlanSummary]"
+      },
+      "Phase": {
+        "type": "string",
+        "enum": [
+          "warm_up",
+          "main",
+          "cool_down"
+        ],
+        "title": "Phase"
+      },
+      "PlanDetail": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PlanStatus"
+          },
+          "display_status": {
+            "$ref": "#/components/schemas/PlanDisplayStatus"
+          },
+          "is_locked": {
+            "type": "boolean",
+            "title": "Is Locked",
+            "description": "True once the check-in of a session that uses the plan is closed; a locked plan never changes (duplicate it instead)"
+          },
+          "target_duration_min": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Duration Min",
+            "description": "Planned class length; empty only in a draft"
+          },
+          "duration_sec": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Duration Sec",
+            "description": "Calculated from the items, as in the BR8 check"
+          },
+          "item_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Item Count",
+            "description": "Number of items (a left/right pair counts as two)"
+          },
+          "used_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Used Count",
+            "description": "Sessions of the plan with the check-in closed"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At",
+            "description": "Start of the latest session in the past"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PlanItemOut"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "In class order: warm-up, main, cool-down, then position"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "status",
+          "display_status",
+          "is_locked",
+          "target_duration_min",
+          "duration_sec",
+          "item_count",
+          "used_count",
+          "last_used_at",
+          "updated_at",
+          "notes",
+          "created_at",
+          "items"
+        ],
+        "title": "PlanDetail"
+      },
+      "PlanDisplayStatus": {
+        "type": "string",
+        "enum": [
+          "draft",
+          "ready",
+          "locked"
+        ],
+        "title": "PlanDisplayStatus",
+        "description": "Status shown to the coach: draft and completed are both Draft; locked is calculated."
+      },
+      "PlanExercise": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/ExerciseMode"
+          },
+          "difficulty": {
+            "type": "integer",
+            "title": "Difficulty"
+          },
+          "is_symmetric": {
+            "type": "boolean",
+            "title": "Is Symmetric"
+          },
+          "rep_duration_sec": {
+            "type": "integer",
+            "title": "Rep Duration Sec"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "mode",
+          "difficulty",
+          "is_symmetric",
+          "rep_duration_sec",
+          "is_active"
+        ],
+        "title": "PlanExercise"
+      },
+      "PlanItemOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "phase": {
+            "$ref": "#/components/schemas/Phase"
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Position",
+            "description": "Order within the phase, from 1"
+          },
+          "side": {
+            "$ref": "#/components/schemas/Side"
+          },
+          "reps_count": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Reps Count",
+            "description": "Per side for an asymmetric exercise, total for a symmetric one"
+          },
+          "duration_sec": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Duration Sec"
+          },
+          "exercise": {
+            "$ref": "#/components/schemas/PlanExercise"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "phase",
+          "position",
+          "side",
+          "reps_count",
+          "duration_sec",
+          "exercise"
+        ],
+        "title": "PlanItemOut"
+      },
+      "PlanSort": {
+        "type": "string",
+        "enum": [
+          "recently_used",
+          "last_edited",
+          "title",
+          "duration"
+        ],
+        "title": "PlanSort"
+      },
+      "PlanStatus": {
+        "type": "string",
+        "enum": [
+          "draft",
+          "completed",
+          "reviewed"
+        ],
+        "title": "PlanStatus",
+        "description": "Status stored in the database."
+      },
+      "PlanSummary": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PlanStatus"
+          },
+          "display_status": {
+            "$ref": "#/components/schemas/PlanDisplayStatus"
+          },
+          "is_locked": {
+            "type": "boolean",
+            "title": "Is Locked",
+            "description": "True once the check-in of a session that uses the plan is closed; a locked plan never changes (duplicate it instead)"
+          },
+          "target_duration_min": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Duration Min",
+            "description": "Planned class length; empty only in a draft"
+          },
+          "duration_sec": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Duration Sec",
+            "description": "Calculated from the items, as in the BR8 check"
+          },
+          "item_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Item Count",
+            "description": "Number of items (a left/right pair counts as two)"
+          },
+          "used_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Used Count",
+            "description": "Sessions of the plan with the check-in closed"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At",
+            "description": "Start of the latest session in the past"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "status",
+          "display_status",
+          "is_locked",
+          "target_duration_min",
+          "duration_sec",
+          "item_count",
+          "used_count",
+          "last_used_at",
+          "updated_at"
+        ],
+        "title": "PlanSummary"
+      },
+      "Side": {
+        "type": "string",
+        "enum": [
+          "left",
+          "right",
+          "both"
+        ],
+        "title": "Side"
+      },
       "StartingPose": {
         "type": "string",
         "enum": [
@@ -910,12 +1494,23 @@
         "title": "VariationLevel",
         "description": "Level of a variation compared with the exercise (business rules v2, two graphs)."
       }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "description": "Coach access token (login comes in a later version; the prototype uses a fixed coach)",
+        "scheme": "bearer"
+      }
     }
   },
   "tags": [
     {
       "name": "Exercise library",
       "description": "Exercises, families and the two exercise graphs"
+    },
+    {
+      "name": "Plans",
+      "description": "The coach's training plans (coach only)"
     },
     {
       "name": "Health",

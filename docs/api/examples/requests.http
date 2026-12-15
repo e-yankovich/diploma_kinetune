@@ -39,3 +39,21 @@ GET {{base}}/api/v1/exercises?difficulty=7
 ### Error: correlate with your own request id
 GET {{base}}/api/v1/exercises?mode=yoga
 X-Request-ID: my-test-request-1
+
+### Plans of the current coach (development: DEV_COACH_ID in .env), recently used first
+GET {{base}}/api/v1/plans
+
+### Plans: only ready ones, by title
+GET {{base}}/api/v1/plans?display_status=ready&sort=title
+
+### Plans: search by title
+GET {{base}}/api/v1/plans?q=hips
+
+### One plan with its items in class order
+GET {{base}}/api/v1/plans/6
+
+### Error: plan of another coach (404 not_found, the same as a missing plan)
+GET {{base}}/api/v1/plans/8
+
+### Error: a stored status is not a display status (422 validation_error)
+GET {{base}}/api/v1/plans?display_status=completed

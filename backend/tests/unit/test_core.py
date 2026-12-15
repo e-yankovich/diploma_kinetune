@@ -56,6 +56,24 @@ class TestSettings:
         with pytest.raises(ValidationError, match="not both"):
             Settings()
 
+    def test_empty_dev_coach_means_no_coach(self, monkeypatch):
+        self.set_connection(monkeypatch)
+        monkeypatch.setenv("DB_PASSWORD", "x")
+        monkeypatch.setenv("DEV_COACH_ID", "")
+        assert Settings().dev_coach_id is None
+        monkeypatch.setenv("DEV_COACH_ID", "2")
+        assert Settings().dev_coach_id == 2
+
+    def test_dev_coach_is_refused_in_production(self, monkeypatch):
+        self.set_connection(monkeypatch)
+        monkeypatch.setenv("DB_PASSWORD", "x")
+        monkeypatch.setenv("APP_ENV", "production")
+        monkeypatch.delenv("DEV_COACH_ID", raising=False)
+        assert Settings().dev_coach_id is None
+        monkeypatch.setenv("DEV_COACH_ID", "2")
+        with pytest.raises(ValidationError, match="must not be set in production"):
+            Settings()
+
 
 class TestJsonFormatter:
     def make_record(self, **extra) -> logging.LogRecord:

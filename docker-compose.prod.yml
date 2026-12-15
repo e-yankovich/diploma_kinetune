@@ -88,6 +88,8 @@ services:
       DB_USER: kinetune_api
       DB_PASSWORD_FILE: /run/secrets/api_password
       LOG_LEVEL: INFO
+      # refuses DEV_COACH_ID: without login every coach endpoint answers 401
+      APP_ENV: production
     secrets: [api_password]
     ports: !reset []
     <<: *hardened

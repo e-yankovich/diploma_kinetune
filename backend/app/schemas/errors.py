@@ -24,8 +24,9 @@ class ErrorResponse(BaseModel):
 # reusable "responses" blocks for the OpenAPI description of the routers
 NOT_FOUND = {404: {"model": ErrorResponse, "description": "The resource does not exist"}}
 VALIDATION = {422: {"model": ErrorResponse, "description": "Invalid path or query parameter"}}
+UNAUTHORIZED = {401: {"model": ErrorResponse, "description": "No valid coach authentication"}}
 UNAVAILABLE = {503: {"model": ErrorResponse, "description": "The database is not available"}}
 
-# Prototype slice: no authentication yet. Operations are marked public
-# explicitly in the specification; coach endpoints will require a bearer token.
+# Public operations are marked so explicitly in the specification. Coach
+# operations get the bearer scheme from their CurrentCoach dependency (app.api.auth).
 PUBLIC = {"security": []}

@@ -1,14 +1,14 @@
 # Testing strategy
 
-Automated tests of the prototype slice (exercise library): backend, frontend and database. All tests are fast, independent and repeatable (FIRST): no test depends on another, the unit and API tests need no database or network, and the data comes from fixtures taken from the real library.
+Automated tests of the prototype slice (exercise library, reading plans): backend, frontend and database. All tests are fast, independent and repeatable (FIRST): no test depends on another, the unit and API tests need no database or network, and the data comes from fixtures taken from the real library.
 
 ## Test types
 
 | Layer | Type | What is checked | Tool | Location |
 |---|---|---|---|---|
-| Backend | Unit | Service logic (variation levels from the two graphs, not-found, sorting of joints/muscles, filters and page passed on, page with total/limit/offset, empty page after the end, families with their first exercises, body areas), settings from the environment, JSON log format, error classes | pytest | `backend/tests/unit/` |
-| Backend | Integration (API) | HTTP layer with the service and the global error handlers: status codes (200, 404, 405, 422, 500, 503), error body, query validation (including `limit`, `offset`, `body_area_id`), page format, request id, OpenAPI error model; Prometheus metrics (route-template labels, `unmatched` for unknown paths, `/metrics` hidden from OpenAPI, no client address). The repository is replaced by an in-memory fake through FastAPI dependency overrides. | pytest + FastAPI TestClient | `backend/tests/integration/test_api.py` |
-| Backend | Integration (database) | SQLAlchemy repository on PostgreSQL with the imported library: filters, sorting, pages that cover the library once in a stable order, body-area filter through main and secondary joints (US1.2 AC1: knee + static; abdomen finds nothing), family counts and first exercises, variations and regressions of a real exercise | pytest | `backend/tests/integration/test_repository_db.py` (runs only with `TEST_DATABASE=1`) |
+| Backend | Unit | Service logic (variation levels from the two graphs, not-found, sorting of joints/muscles, filters and page passed on, page with total/limit/offset, empty page after the end, families with their first exercises, body areas; plan display status, plan page, plan items in class order, another coach's plan not found), settings from the environment (also the development coach: empty value, refused in production), JSON log format, error classes | pytest | `backend/tests/unit/` |
+| Backend | Integration (API) | HTTP layer with the service and the global error handlers: status codes (200, 401, 404, 405, 422, 500, 503), error body, query validation (including `limit`, `offset`, `body_area_id`, `display_status`, plan `sort`), page format, request id, OpenAPI error model; the current-coach stub (401 on every plan endpoint without a development coach or for an inactive one, the token not checked yet, plan operations marked `bearerAuth` and library operations public in OpenAPI), another coach's plan → 404; Prometheus metrics (route-template labels, `unmatched` for unknown paths, `/metrics` hidden from OpenAPI, no client address). The repositories are replaced by in-memory fakes through FastAPI dependency overrides. | pytest + FastAPI TestClient | `backend/tests/integration/test_api.py`, `test_plans_api.py`, `test_metrics.py` |
+| Backend | Integration (database) | SQLAlchemy repository on PostgreSQL with the imported library: filters, sorting, pages that cover the library once in a stable order, body-area filter through main and secondary joints (US1.2 AC1: knee + static; abdomen finds nothing), family counts and first exercises, variations and regressions of a real exercise; plans on the test data: only the coach's own plans, display-status filters that split the plans into three groups, search, the four sorts and pages, calculated columns (duration, items, used count, last use only in the past, lock), items in class order with a left/right pair and a doubled `both` duration; the current coach is an active account with the coach role (not the deactivated coach, not the admin) | pytest | `backend/tests/integration/test_repository_db.py`, `test_plan_repository_db.py` (run only with `TEST_DATABASE=1`) |
 | Frontend | Unit | API client (query building, error mapping, network errors, status messages), global state reducer, form validation rules | Vitest | `frontend/src/**/*.test.ts` |
 | Frontend | Component | Filter bar (filters apply at once, body parts without joints hidden, chosen filter marked, search applied after a 300 ms pause, one-character search refused with an error), sortable table, error boundary, buttons and chips, the shell (sections in the top navigation and the tab bar, active section, no tab bar and a Back button on inner screens, Back target) | Vitest + Testing Library | `frontend/src/components/*.test.tsx` |
 | Frontend | Integration | Pages with hooks, API client and global state, `fetch` stubbed: loading skeleton → data, request with `limit`/`offset`, "Show more" appends the next page, a failed next page keeps the list, a filter loads the first page again, "Reset filters", sorting request, empty state, 503 → error state + toast, exercise card (main facts, muscles by role, joint load in words, easier and same-level versions as links, a variation listed once, family chip opens the list, card without description or links, inactive notice), families (size, first exercises, "+ N more", search by name, a card opens the list), 404 → "not found", routing and navigation (`/` → Sessions, placeholders, gear → Settings → About (text without a version number), library tabs, old library addresses redirect) | Vitest + Testing Library | `frontend/src/pages/*.test.tsx`, `frontend/src/App.test.tsx` |
@@ -17,12 +17,12 @@ Automated tests of the prototype slice (exercise library): backend, frontend and
 
 Naming: backend `test_*.py` in `tests/unit` and `tests/integration`, test functions named after the behaviour (`test_unknown_id_gives_404_error_body`); frontend `*.test.ts(x)` next to the tested file, `describe` = unit under test, `it` = behaviour.
 
-## Coverage (14 Dec 2026)
+## Coverage (15 Dec 2026)
 
 | Suite | Tests | Coverage (lines) |
 |---|---|---|
-| Backend without database | 61 passed, 5 skipped | **91 %** |
-| Backend with database (`TEST_DATABASE=1`) | 66 passed | **99 %** |
+| Backend without database | 89 passed, 10 skipped | **89 %** |
+| Backend with database (`TEST_DATABASE=1`) | 99 passed | **99 %** |
 | Frontend | 57 passed | **94 %** statements, 97 % lines, 90 % branches |
 
 The frontend coverage run fails below 70 % (thresholds in `frontend/vite.config.ts`). The backend report is printed by `pytest-cov` (`--cov=app --cov-report=term-missing`).

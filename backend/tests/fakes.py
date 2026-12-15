@@ -1,9 +1,12 @@
 """Test doubles: in-memory objects shaped like the ORM models and a fake repository."""
 
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
+from app.repositories.account_repository import Coach
 from app.repositories.exercise_repository import BodyAreaRow, ExerciseFilter, FamilyCount
+from app.repositories.plan_repository import PlanFilter, PlanItemRow, PlanRow
 from app.schemas.pagination import PageParams
 
 
@@ -121,4 +124,89 @@ def ankle_library() -> FakeExerciseRepository:
             ),
         ],
         body_areas=[BodyAreaRow(7, "abdomen", "Abdomen", 0), BodyAreaRow(9, "knee", "Knee", 1)],
+    )
+
+
+# ---------------------------------------------------------------------
+# Plans and the current coach
+# ---------------------------------------------------------------------
+
+COACH = Coach(id=2, display_name="Laura (demo coach)")
+T0 = datetime(2026, 12, 1, 18, 0, tzinfo=UTC)
+
+
+def make_plan_row(id: int, title: str, **fields) -> PlanRow:
+    values = {
+        "notes": None,
+        "status": "draft",
+        "target_duration_min": None,
+        "created_at": T0,
+        "updated_at": T0,
+        "is_locked": False,
+        "duration_sec": 0,
+        "item_count": 0,
+        "used_count": 0,
+        "last_used_at": None,
+    }
+    values.update(fields)
+    return PlanRow(id=id, title=title, **values)
+
+
+@dataclass
+class FakePlanRepository:
+    """Plans by coach id; filtering and sorting are covered by the database tests."""
+
+    plans: dict[int, list[PlanRow]] = field(default_factory=dict)
+    items: dict[int, list[PlanItemRow]] = field(default_factory=dict)
+    last_filter: PlanFilter | None = None
+    last_page: PageParams | None = None
+
+    async def list_plans(self, coach_id: int, flt: PlanFilter, page: PageParams) -> tuple[list, int]:
+        self.last_filter, self.last_page = flt, page
+        own = self.plans.get(coach_id, [])
+        return own[page.offset : page.offset + page.limit], len(own)
+
+    async def get_plan(self, coach_id: int, plan_id: int) -> PlanRow | None:
+        return next((p for p in self.plans.get(coach_id, []) if p.id == plan_id), None)
+
+    async def list_items(self, plan_id: int) -> list[PlanItemRow]:
+        return self.items.get(plan_id, [])
+
+
+@dataclass
+class FakeAccountRepository:
+    coaches: dict[int, Coach] = field(default_factory=lambda: {COACH.id: COACH})
+
+    async def get_active_coach(self, user_id: int) -> Coach | None:
+        return self.coaches.get(user_id)
+
+
+def demo_plans() -> FakePlanRepository:
+    """Two plans of the demo coach (a locked one with items, a draft) and one of another coach."""
+    half_split = make_exercise(7, "Half Split Hamstring Stretch – Static", mode="static", difficulty=2)
+    half_split.is_symmetric = False
+    neck = make_exercise(3, "Neck Circles – Dynamic")
+    locked = make_plan_row(
+        1,
+        "Hips and hamstrings",
+        status="reviewed",
+        target_duration_min=40,
+        is_locked=True,
+        duration_sec=108,
+        item_count=3,
+        used_count=2,
+        last_used_at=T0,
+    )
+    return FakePlanRepository(
+        plans={
+            COACH.id: [locked, make_plan_row(4, "Shoulders (work in progress)")],
+            3: [make_plan_row(8, "Evening relaxation", status="reviewed", target_duration_min=20)],
+        },
+        items={
+            1: [
+                PlanItemRow(101, "warm_up", 1, "both", 20, 60, neck),
+                PlanItemRow(107, "main", 1, "left", 6, 24, half_split),
+                PlanItemRow(108, "main", 2, "right", 6, 24, half_split),
+            ]
+        },
     )

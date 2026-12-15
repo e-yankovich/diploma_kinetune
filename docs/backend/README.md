@@ -1,6 +1,6 @@
 # Backend
 
-Report on the backend criteria (`back-requirements.md`). The backend is the FastAPI application in `backend/`. In the current prototype slice it serves one feature end to end, the **exercise library** (US1.2); the coach and participant features (plans, sessions, check-in, recommendations) are built on the same structure next.
+Report on the backend criteria (`back-requirements.md`). The backend is the FastAPI application in `backend/`. In the current prototype slice it serves the **exercise library** (US1.2) end to end and the read side of the coach's **plans** (US2.1, first part); plan editing, sessions, check-in and recommendations are built on the same structure next.
 
 How to run it and its tests: [README → Quick start](../../README.md#quick-start), [README → Running the tests](../../README.md#running-the-tests). Related reports: [API](../api/README.md), [database](../database/README.md), [containers](../containers/README.md), [testing](../testing.md).
 
@@ -17,7 +17,7 @@ How to run it and its tests: [README → Quick start](../../README.md#quick-star
 | Global error handling | one JSON error body, correct status codes | `app/core/error_handlers.py`, [Errors](#global-error-handling) |
 | Structured logging | JSON to stdout, request id, central collector | `app/core/logging.py`, [Logging](#logging) |
 | Production deployment | Docker image, prod Compose file with secrets and hardening, automatic deployment by CD | [Deployment](#deployment) — **not yet reachable from the internet** |
-| Test coverage ≥ 70 % | 54 tests, **99 %** with the database, 92 % without | [`docs/testing.md`](../testing.md) |
+| Test coverage ≥ 70 % | 99 tests, **99 %** with the database, 89 % without | [`docs/testing.md`](../testing.md) |
 
 ## Stack
 
@@ -46,16 +46,17 @@ flowchart TB
     subgraph app[backend/app]
         mw[Middleware<br/>core/logging.py: request log + request id<br/>core/metrics.py: Prometheus metrics]
         subgraph api[Presentation: api/]
-            r[v1/exercises.py, health.py<br/>routes, query validation]
+            r[v1/exercises.py, v1/plans.py, health.py<br/>routes, query validation]
             d[deps.py<br/>composition root]
+            au[auth.py<br/>CurrentCoach]
         end
         subgraph svc[Business logic: services/]
-            s[exercise_service.py<br/>ExerciseService, classify_variations]
+            s[exercise_service.py, plan_service.py<br/>ExerciseService, PlanService]
         end
         subgraph data[Data access: repositories/, models/, db/]
-            p[ExerciseRepository<br/>Protocol]
-            impl[SqlAlchemyExerciseRepository]
-            m[models/library.py<br/>ORM models]
+            p[ExerciseRepository, PlanRepository,<br/>AccountRepository: Protocols]
+            impl[SqlAlchemy*Repository]
+            m[models/library.py, models/plan.py<br/>ORM models]
             ses[db/session.py<br/>engine, session per request]
         end
         core[core/: config, errors, error_handlers]
@@ -63,6 +64,7 @@ flowchart TB
     end
     mw --> r
     r --> d --> s
+    r --> au --> d
     s --> p
     impl -. implements .-> p
     impl --> m
@@ -72,13 +74,14 @@ flowchart TB
 
 | Layer / module | Responsibility | Files |
 |---|---|---|
-| Presentation | HTTP routes, parameter validation, response models, status codes | `app/api/v1/exercises.py`, `app/api/health.py` |
+| Presentation | HTTP routes, parameter validation, response models, status codes | `app/api/v1/exercises.py`, `app/api/v1/plans.py`, `app/api/health.py` |
+| Current coach | one dependency, `CurrentCoach`, for every coach endpoint; a development stub until login is built ([Configuration](#configuration-secrets-and-security)) | `app/api/auth.py` |
 | Composition root | builds service → repository → session for each request | `app/api/deps.py` |
-| Business logic | rules of the library read side (e.g. the level of a variation from the two graphs), not-found handling | `app/services/exercise_service.py` |
-| Data access | queries through the ORM, behind a protocol | `app/repositories/exercise_repository.py` |
-| Models | ORM mapping of the existing tables (the schema is owned by the migrations in `db/`) | `app/models/library.py`, `app/models/base.py` |
+| Business logic | rules of the library read side (e.g. the level of a variation from the two graphs), the display status of a plan, not-found handling (also for another coach's plan) | `app/services/exercise_service.py`, `app/services/plan_service.py` |
+| Data access | queries through the ORM, behind a protocol; plan queries always limited to one coach, calculated columns (duration, lock, last use) in one query | `app/repositories/` |
+| Models | ORM mapping of the existing tables and views (the schema is owned by the migrations in `db/`) | `app/models/` |
 | Session | async engine, one session (unit of work) per request | `app/db/session.py` |
-| Schemas | API contract (Pydantic), error model | `app/schemas/exercise.py`, `app/schemas/errors.py` |
+| Schemas | API contract (Pydantic), error model | `app/schemas/` |
 | Cross-cutting | settings, errors, global handlers, JSON logging, metrics | `app/core/` |
 
 The schema is **database-first**: tables, constraints and triggers are created by Alembic migrations (`db/migrations/`), the ORM models map them. This keeps the business rules that the database guarantees (constraints, triggers) in one place. The backend connects as `kinetune_api` (group role `app_write`), never as a superuser or the migration owner; the library tables are read-only for it.
@@ -97,7 +100,7 @@ Other code rules: no magic strings (enums `ExerciseMode`, `StartingPose`, `Exerc
 
 ## API
 
-- REST over JSON, versioned under `/api/v1`; resources are nouns, only `GET` in this read-only slice: `GET /api/v1/exercises` (paginated: `limit`, `offset`, `total`), `GET /api/v1/exercises/{id}`, `GET /api/v1/families`, `GET /api/v1/body-areas`; plus `GET /health` (service and database status) and `GET /metrics` (operational, hidden from the public API).
+- REST over JSON, versioned under `/api/v1`; resources are nouns, only `GET` in this slice: `GET /api/v1/exercises` (paginated: `limit`, `offset`, `total`), `GET /api/v1/exercises/{id}`, `GET /api/v1/families`, `GET /api/v1/body-areas`, coach endpoints `GET /api/v1/plans` (paginated) and `GET /api/v1/plans/{id}`; plus `GET /health` (service and database status) and `GET /metrics` (operational, hidden from the public API).
 - The OpenAPI 3.1 document is generated from the code and linted (`docs/api/schemas/openapi.json`); Swagger UI at `http://localhost:8000/docs`.
 - Full documentation (guides, reference with examples, error taxonomy, strategy): [`docs/api/`](../api/README.md).
 
@@ -111,7 +114,8 @@ All errors go through `app/core/error_handlers.py` and have one JSON body:
 
 | Situation | Status | `code` |
 |---|---|---|
-| Unknown resource (service raises `NotFoundError`) or unknown URL | 404 | `not_found` |
+| Coach endpoint without a current coach (`UnauthorizedError`) | 401 | `unauthorized` |
+| Unknown resource (service raises `NotFoundError`), a plan of another coach, or unknown URL | 404 | `not_found` |
 | Wrong method | 405 | `http_error` |
 | Invalid query or path parameter (Pydantic) | 422 | `validation_error` (+ `details` per field) |
 | Database not reachable (SQLAlchemy `OperationalError` / `InterfaceError`, or a network error of a new asyncpg connection: refused, host not found, timeout) | 503 | `service_unavailable` |
@@ -133,7 +137,9 @@ The application never answers 200 to an error and never crashes on an exception;
 - **Secrets:** the database password from `DB_PASSWORD` (local) or from a Docker secret file (`DB_PASSWORD_FILE`, production); `.env` and `secrets/` are git-ignored. Details: [containers → secrets](../containers/README.md#secrets-management).
 - **Input validation:** every query and path parameter has a type and limits (e.g. `difficulty` 1–3, `q` 2–100 characters, enums for `mode`, `sort`); invalid input → 422.
 - **SQL injection:** queries are built with the ORM and bound parameters only (no string concatenation).
-- **Passwords:** the database accepts only argon2id hashes in `app_user.password_hash` (CHECK constraint, migration 0004). Authentication itself comes with the coach endpoints; it will use proven libraries (argon2-cffi, a standard JWT library) — no own crypto, no home-made JWT.
+- **Current coach (NFR5):** every coach endpoint takes the coach from one dependency, `CurrentCoach` (`app/api/auth.py`), and the OpenAPI document marks these operations with the `bearerAuth` scheme. Until login is built (development plan, step 6) the dependency is a stub: it returns the account named by `DEV_COACH_ID` if that account is active and holds the coach role, and does not check the token; otherwise `401`. With `APP_ENV=production` (set by `docker-compose.prod.yml`) the settings refuse `DEV_COACH_ID`, so production answers `401` on every coach endpoint until login exists. Step 6 replaces the body of the dependency; the routes stay the same.
+- **Ownership:** every plan query is limited to the current coach; a plan of another coach answers `404`, like a missing one, so plan ids of other coaches cannot be discovered.
+- **Passwords:** the database accepts only argon2id hashes in `app_user.password_hash` (CHECK constraint, migration 0004). Login comes in step 6; it will use proven libraries (argon2-cffi, a standard JWT library) — no own crypto, no home-made JWT.
 - **Container:** non-root user, read-only root file system and no capabilities in production ([containers → prod](../containers/README.md#prod-ready-images-network-policy-hardening)).
 
 ## Database access
@@ -144,7 +150,7 @@ The application never answers 200 to an error and never crashes on an exception;
 
 ## Tests and code quality
 
-- 54 tests: unit (service, settings, logging, errors), API integration with a fake repository (status codes, validation, error body, metrics), repository tests on the real database with the imported library. Coverage **99 %** with the database, **92 %** without (threshold 70 %).
+- 99 tests: unit (services, plan display status, settings including the development coach, logging, errors), API integration with fake repositories (status codes including 401, validation, error body, metrics, the security scheme in OpenAPI), repository tests on the real database with the imported library and the test data. Coverage **99 %** with the database, **89 %** without (threshold 70 %).
 - All suites run in containers with one command: `scripts/test-in-docker.sh`. Strategy and numbers: [`docs/testing.md`](../testing.md).
 - Linters: `ruff check`, `ruff format --check` (no errors, no warnings in the test output).
 

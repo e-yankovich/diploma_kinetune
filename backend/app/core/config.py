@@ -2,8 +2,9 @@
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
-from pydantic import model_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -23,6 +24,24 @@ class Settings(BaseSettings):
     db_user: str
     db_password: str = ""
     db_password_file: Path | None = None
+
+    # "production" refuses the development coach below (docker-compose.prod.yml sets it)
+    app_env: Literal["development", "production"] = "development"
+    # Until authentication is built (plan step 6) every coach endpoint acts as this
+    # coach account (the CurrentCoach stub). Empty = coach endpoints answer 401.
+    dev_coach_id: int | None = None
+
+    @field_validator("dev_coach_id", mode="before")
+    @classmethod
+    def _empty_means_none(cls, value: object) -> object:
+        # Compose passes an unset variable as an empty string
+        return None if value == "" else value
+
+    @model_validator(mode="after")
+    def _no_dev_coach_in_production(self) -> "Settings":
+        if self.app_env == "production" and self.dev_coach_id is not None:
+            raise ValueError("DEV_COACH_ID must not be set in production")
+        return self
 
     @model_validator(mode="after")
     def _password_from_file(self) -> "Settings":

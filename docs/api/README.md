@@ -2,7 +2,7 @@
 
 Kinetune is a hybrid recommendation system that helps a coach of group stretching classes adapt a training plan to the group's condition. This folder documents its HTTP API.
 
-> **Status: prototype slice (v0.1.0).** Only the **exercise library** is available, read-only and without authentication. Coach and participant endpoints (plans, sessions, check-in, recommendations) will be added later; see the [changelog](CHANGELOG.md).
+> **Status: prototype slice (v0.3.0).** Available: the **exercise library** (read-only, public for now) and **reading the coach's plans** (coach endpoints). Editing plans, sessions, check-in and recommendations will be added later; see the [changelog](CHANGELOG.md).
 
 ## Contents
 
@@ -11,6 +11,7 @@ Kinetune is a hybrid recommendation system that helps a coach of group stretchin
 | [Getting started](guides/getting-started.md) | Start the stack, call the API for the first time |
 | [Tutorial: find a gentler exercise](guides/tutorial-find-a-gentler-exercise.md) | Step-by-step integration: families → filtered list → exercise → easier variation |
 | [Reference: exercise library](reference/exercises.md) | Every endpoint with parameters, examples and status codes |
+| [Reference: plans](reference/plans.md) | The coach's plans: list, one plan with items, display statuses |
 | [Reference: health](reference/health.md) | Service and database status |
 | [Reference: data models](reference/data-models.md) | JSON objects and enumerations |
 | [Reference: errors](reference/errors.md) | Error structure, codes, recovery steps |
@@ -34,6 +35,6 @@ When the backend runs, FastAPI serves the same specification as:
 |---|---|
 | Base URL | `http://localhost:8000/api/v1` (directly) or `http://localhost:8080/api/v1` (through the frontend) |
 | Format | JSON (UTF-8) for every request and response, errors included |
-| Authentication | None in the prototype slice — see [security note](guides/getting-started.md#security-note) |
+| Authentication | Library: none yet. Coach endpoints (plans): `bearerAuth`, until login exists a development stub acts as one coach — see [security note](guides/getting-started.md#security-note) |
 | Versioning | Major version in the path (`/api/v1`); see [strategy](strategy.md#versioning) |
 | Request id | Every response has an `X-Request-ID` header; send your own to correlate requests |

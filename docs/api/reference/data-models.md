@@ -79,6 +79,44 @@ One page of a list endpoint (same format for every paginated list; [strategy](..
 | `name` | string | English name, e.g. `Knee` |
 | `joint_count` | integer | Number of joints of the area (0 for `abdomen`) |
 
+## PlanSummary
+
+One plan in `GET /plans` ([plans](plans.md)).
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | Plan id |
+| `title` | string | Up to 120 characters |
+| `status` | [PlanStatus](#planstatus) | Status stored in the database |
+| `display_status` | [PlanDisplayStatus](#plandisplaystatus) | Status shown to the coach |
+| `is_locked` | boolean | The check-in of a session that uses the plan is closed; the plan never changes again |
+| `target_duration_min` | integer \| null | Planned class length; `null` only in a draft |
+| `duration_sec` | integer | Calculated from the items (BR8 formula) |
+| `item_count` | integer | Number of items; a left/right pair counts as two |
+| `used_count` | integer | Sessions of the plan with the check-in closed |
+| `last_used_at` | date-time \| null | Start of the latest session in the past |
+| `updated_at` | date-time | Last change of the plan or its items |
+
+## PlanDetail
+
+All fields of PlanSummary, plus `notes` (string \| null), `created_at` (date-time) and `items` ([PlanItemOut](#planitemout)[], in class order).
+
+## PlanItemOut
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | Item id |
+| `phase` | [Phase](#phase) | Part of the class |
+| `position` | integer ≥ 1 | Order within the phase |
+| `side` | [Side](#side) | `both`, or one side of an asymmetric exercise |
+| `reps_count` | integer > 0 | Per side for an asymmetric exercise, total for a symmetric one |
+| `duration_sec` | integer | Calculated: reps × repetition duration, × 2 for an asymmetric exercise with `side: both` |
+| `exercise` | [PlanExercise](#planexercise) | The exercise |
+
+## PlanExercise
+
+`{ "id", "name", "mode", "difficulty", "is_symmetric", "rep_duration_sec", "is_active" }` — the fields of [ExerciseSummary](#exercisesummary) that the plan builder needs.
+
 ## ErrorResponse
 
 See [errors](errors.md).
@@ -99,3 +137,18 @@ See [errors](errors.md).
 
 ### ExerciseSort
 `name`, `difficulty`
+
+### PlanStatus
+`draft`, `completed` (finished, warnings not confirmed yet), `reviewed`
+
+### PlanDisplayStatus
+`draft` (stored `draft` or `completed`), `ready` (reviewed, not locked), `locked`
+
+### PlanSort
+`recently_used`, `last_edited`, `title`, `duration`
+
+### Phase
+`warm_up`, `main`, `cool_down`
+
+### Side
+`left`, `right`, `both`

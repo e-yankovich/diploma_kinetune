@@ -3,11 +3,26 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api.deps import get_exercise_service
+from app.api.deps import get_account_repository, get_exercise_service, get_plan_service
+from app.core.config import Settings, get_settings
 from app.db.session import get_session
 from app.main import create_app
 from app.services.exercise_service import ExerciseService
-from tests.fakes import FakeExerciseRepository, ankle_library
+from app.services.plan_service import PlanService
+from tests.fakes import (
+    COACH,
+    FakeAccountRepository,
+    FakeExerciseRepository,
+    FakePlanRepository,
+    ankle_library,
+    demo_plans,
+)
+
+
+def make_settings(**values) -> Settings:
+    """Settings without the environment's database variables."""
+    connection = {"db_host": "db", "db_name": "kinetune", "db_user": "kinetune_api", "db_password": "x"}
+    return Settings(**{**connection, **values})
 
 
 class FakeSession:
@@ -28,9 +43,23 @@ def repository() -> FakeExerciseRepository:
 
 
 @pytest.fixture
-def app(repository):
+def plans() -> FakePlanRepository:
+    return demo_plans()
+
+
+@pytest.fixture
+def settings() -> Settings:
+    """The development coach stub acts as the demo coach (id 2)."""
+    return make_settings(dev_coach_id=COACH.id)
+
+
+@pytest.fixture
+def app(repository, plans, settings):
     application = create_app()
     application.dependency_overrides[get_exercise_service] = lambda: ExerciseService(repository)
+    application.dependency_overrides[get_plan_service] = lambda: PlanService(plans)
+    application.dependency_overrides[get_account_repository] = lambda: FakeAccountRepository()
+    application.dependency_overrides[get_settings] = lambda: settings
     application.dependency_overrides[get_session] = lambda: FakeSession()
     return application
 
