@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Kinetune API",
-    "description": "Hybrid recommendation system for adapting group training plans. Prototype slice: the exercise library (read-only) and reading the coach's plans. Guides and examples: docs/api/ in the repository.",
-    "version": "0.3.0"
+    "description": "Hybrid recommendation system for adapting group training plans. Prototype slice: the exercise library (read-only) and the coach's plans (plan builder). Guides and examples: docs/api/ in the repository.",
+    "version": "0.4.0"
   },
   "paths": {
     "/health": {
@@ -216,7 +216,7 @@
             }
           },
           "422": {
-            "description": "Invalid path or query parameter",
+            "description": "Invalid parameter or request body",
             "content": {
               "application/json": {
                 "schema": {
@@ -270,7 +270,7 @@
             }
           },
           "422": {
-            "description": "Invalid path or query parameter",
+            "description": "Invalid parameter or request body",
             "content": {
               "application/json": {
                 "schema": {
@@ -326,7 +326,7 @@
             }
           },
           "422": {
-            "description": "Invalid path or query parameter",
+            "description": "Invalid parameter or request body",
             "content": {
               "application/json": {
                 "schema": {
@@ -373,7 +373,7 @@
             }
           },
           "422": {
-            "description": "Invalid path or query parameter",
+            "description": "Invalid parameter or request body",
             "content": {
               "application/json": {
                 "schema": {
@@ -507,7 +507,72 @@
             }
           },
           "422": {
-            "description": "Invalid path or query parameter",
+            "description": "Invalid parameter or request body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Plans"
+        ],
+        "summary": "Create a plan",
+        "description": "A new empty plan with status draft. The target duration may stay empty while the plan is a draft.",
+        "operationId": "create_plan_api_v1_plans_post",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid parameter or request body",
             "content": {
               "application/json": {
                 "schema": {
@@ -576,7 +641,617 @@
             }
           },
           "422": {
-            "description": "Invalid path or query parameter",
+            "description": "Invalid parameter or request body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Plans"
+        ],
+        "summary": "Change the title, notes or target duration",
+        "description": "Only the fields sent change; `null` clears notes or the target duration. A real change moves a finished plan back to draft. A locked plan answers 409.",
+        "operationId": "update_plan_api_v1_plans__plan_id__patch",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "plan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Plan Id"
+            }
+          },
+          {
+            "name": "if-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The plan `version` (ETag) the change is based on; with another version the request fails with 412. Empty = no check",
+              "title": "If-Match"
+            },
+            "description": "The plan `version` (ETag) the change is based on; with another version the request fails with 412. Empty = no check"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid parameter or request body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The current state does not allow it (e.g. plan_locked)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "If-Match does not match: changed by another request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plans/{plan_id}/items": {
+      "post": {
+        "tags": [
+          "Plans"
+        ],
+        "summary": "Add an exercise to a phase",
+        "description": "Inserts the exercise at `position` (default: end of the phase); the items after it move down. `side` left or right (asymmetric exercises only) also adds the other side right after it with the same reps. Only active exercises can be added. Answers with the whole plan.",
+        "operationId": "add_item_api_v1_plans__plan_id__items_post",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "plan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Plan Id"
+            }
+          },
+          {
+            "name": "if-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The plan `version` (ETag) the change is based on; with another version the request fails with 412. Empty = no check",
+              "title": "If-Match"
+            },
+            "description": "The plan `version` (ETag) the change is based on; with another version the request fails with 412. Empty = no check"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanItemCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid parameter or request body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The current state does not allow it (e.g. plan_locked)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "If-Match does not match: changed by another request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plans/{plan_id}/items/{item_id}": {
+      "patch": {
+        "tags": [
+          "Plans"
+        ],
+        "summary": "Change reps or side, or move an item",
+        "description": "`reps_count` changes the duration of the item. `side` both → left adds the right side right after it (and the other way round); other side changes touch no other item. `phase` and/or `position` move the item (empty position = end of the phase). Answers with the whole plan.",
+        "operationId": "update_item_api_v1_plans__plan_id__items__item_id__patch",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "plan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Plan Id"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Item Id"
+            }
+          },
+          {
+            "name": "if-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The plan `version` (ETag) the change is based on; with another version the request fails with 412. Empty = no check",
+              "title": "If-Match"
+            },
+            "description": "The plan `version` (ETag) the change is based on; with another version the request fails with 412. Empty = no check"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanItemUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid parameter or request body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The current state does not allow it (e.g. plan_locked)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "If-Match does not match: changed by another request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Plans"
+        ],
+        "summary": "Remove an item",
+        "description": "The items after it move up. The other item of a left/right pair stays. Answers with the whole plan.",
+        "operationId": "delete_item_api_v1_plans__plan_id__items__item_id__delete",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "plan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Plan Id"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Item Id"
+            }
+          },
+          {
+            "name": "if-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The plan `version` (ETag) the change is based on; with another version the request fails with 412. Empty = no check",
+              "title": "If-Match"
+            },
+            "description": "The plan `version` (ETag) the change is based on; with another version the request fails with 412. Empty = no check"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid parameter or request body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The current state does not allow it (e.g. plan_locked)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "If-Match does not match: changed by another request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plans/{plan_id}/copies": {
+      "post": {
+        "tags": [
+          "Plans"
+        ],
+        "summary": "Copy a plan",
+        "description": "A new draft with the same fields and items, not locked. Any plan can be copied; this is how a locked plan gets a new version.",
+        "operationId": "copy_plan_api_v1_plans__plan_id__copies_post",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "plan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Plan Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/PlanCopyCreate"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Data"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid parameter or request body",
             "content": {
               "application/json": {
                 "schema": {
@@ -1117,6 +1792,69 @@
         ],
         "title": "Phase"
       },
+      "PlanCopyCreate": {
+        "properties": {
+          "title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title",
+            "description": "Empty = the title plus \" (copy)\""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PlanCopyCreate"
+      },
+      "PlanCreate": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "target_duration_min": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 240.0,
+                "minimum": 1.0,
+                "description": "Planned class length, minutes"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Duration Min"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "title": "PlanCreate"
+      },
       "PlanDetail": {
         "properties": {
           "id": {
@@ -1202,6 +1940,11 @@
             "format": "date-time",
             "title": "Created At"
           },
+          "version": {
+            "type": "string",
+            "title": "Version",
+            "description": "Changes with every change of the plan or its items; also sent as the ETag header. Send it back in If-Match to make sure nothing changed meanwhile"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/PlanItemOut"
@@ -1226,6 +1969,7 @@
           "updated_at",
           "notes",
           "created_at",
+          "version",
           "items"
         ],
         "title": "PlanDetail"
@@ -1282,6 +2026,51 @@
         ],
         "title": "PlanExercise"
       },
+      "PlanItemCreate": {
+        "properties": {
+          "exercise_id": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Exercise Id"
+          },
+          "phase": {
+            "$ref": "#/components/schemas/Phase"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position",
+            "description": "Place in the phase, from 1; empty = at the end of the phase"
+          },
+          "side": {
+            "$ref": "#/components/schemas/Side",
+            "description": "`left` or `right` (asymmetric exercises only) also adds the other side right after it with the same reps",
+            "default": "both"
+          },
+          "reps_count": {
+            "type": "integer",
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Reps Count",
+            "description": "Per side for an asymmetric exercise, total for a symmetric one; the item duration follows from it"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "exercise_id",
+          "phase",
+          "reps_count"
+        ],
+        "title": "PlanItemCreate"
+      },
       "PlanItemOut": {
         "properties": {
           "id": {
@@ -1326,6 +2115,60 @@
           "exercise"
         ],
         "title": "PlanItemOut"
+      },
+      "PlanItemUpdate": {
+        "properties": {
+          "phase": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Phase"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "position": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position"
+          },
+          "side": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Side"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reps_count": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 200.0,
+                "minimum": 1.0,
+                "description": "Per side for an asymmetric exercise, total for a symmetric one; the item duration follows from it"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reps Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PlanItemUpdate",
+        "description": "Change reps or side, or move the item: `phase` and/or `position` (empty position = end)."
       },
       "PlanSort": {
         "type": "string",
@@ -1432,6 +2275,53 @@
           "updated_at"
         ],
         "title": "PlanSummary"
+      },
+      "PlanUpdate": {
+        "properties": {
+          "title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "target_duration_min": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 240.0,
+                "minimum": 1.0,
+                "description": "Planned class length, minutes"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Duration Min"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PlanUpdate",
+        "description": "Only the fields sent are changed; `null` clears notes or the target duration."
       },
       "Side": {
         "type": "string",

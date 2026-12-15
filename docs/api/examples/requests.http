@@ -57,3 +57,49 @@ GET {{base}}/api/v1/plans/8
 
 ### Error: a stored status is not a display status (422 validation_error)
 GET {{base}}/api/v1/plans?display_status=completed
+
+### Plan builder: create a plan (201, Location and ETag headers)
+POST {{base}}/api/v1/plans
+Content-Type: application/json
+
+{"title": "Morning flow", "target_duration_min": 30}
+
+### Plan builder: change the target duration (If-Match = the ETag of the last answer)
+PATCH {{base}}/api/v1/plans/4
+Content-Type: application/json
+
+{"target_duration_min": 30}
+
+### Plan builder: add an exercise at the end of the main part
+POST {{base}}/api/v1/plans/4/items
+Content-Type: application/json
+
+{"exercise_id": 2, "phase": "main", "reps_count": 20}
+
+### Plan builder: move item 401 to the main part, first place
+PATCH {{base}}/api/v1/plans/4/items/401
+Content-Type: application/json
+
+{"phase": "main", "position": 1}
+
+### Plan builder: remove item 402
+DELETE {{base}}/api/v1/plans/4/items/402
+
+### Copy a locked plan into a new draft
+POST {{base}}/api/v1/plans/1/copies
+Content-Type: application/json
+
+{"title": "Hips and hamstrings v2"}
+
+### Error: change a locked plan (409 plan_locked)
+PATCH {{base}}/api/v1/plans/1
+Content-Type: application/json
+
+{"title": "New title"}
+
+### Error: stale version (412 plan_changed)
+PATCH {{base}}/api/v1/plans/4
+Content-Type: application/json
+If-Match: "1"
+
+{"notes": "x"}

@@ -55,7 +55,7 @@ sequenceDiagram
 | Resource | Endpoints | Notes |
 |---|---|---|
 | Exercise | `/api/v1/exercises`, `/api/v1/exercises/{id}` | Read-only |
-| Plan | `/api/v1/plans`, `/api/v1/plans/{id}` | Read-only for now; coach only |
+| Plan | `/api/v1/plans`, `/api/v1/plans/{id}`, `/api/v1/plans/{id}/items/{item_id}`, `/api/v1/plans/{id}/copies` | Coach only; the builder saves one action per request |
 | Family | `/api/v1/families` | Read-only; families are the hubs of the variation graph |
 | Body area | `/api/v1/body-areas` | Read-only reference data for the body-area filter |
 | Health | `/health` | Outside the versioned API |

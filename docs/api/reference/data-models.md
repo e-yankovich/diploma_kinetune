@@ -99,7 +99,7 @@ One plan in `GET /plans` ([plans](plans.md)).
 
 ## PlanDetail
 
-All fields of PlanSummary, plus `notes` (string \| null), `created_at` (date-time) and `items` ([PlanItemOut](#planitemout)[], in class order).
+All fields of PlanSummary, plus `notes` (string \| null), `created_at` (date-time), `version` (string; changes with every change of the plan or its items, also sent as the `ETag` header; send it back in `If-Match`) and `items` ([PlanItemOut](#planitemout)[], in class order).
 
 ## PlanItemOut
 
@@ -116,6 +116,18 @@ All fields of PlanSummary, plus `notes` (string \| null), `created_at` (date-tim
 ## PlanExercise
 
 `{ "id", "name", "mode", "difficulty", "is_symmetric", "rep_duration_sec", "is_active" }` — the fields of [ExerciseSummary](#exercisesummary) that the plan builder needs.
+
+## Plan builder requests
+
+Unknown fields are refused with `422` in all of them. Details and examples: [plans](plans.md).
+
+| Model | Used by | Fields |
+|---|---|---|
+| PlanCreate | `POST /plans` | `title` (1–120, required), `notes` (≤ 2000), `target_duration_min` (1–240) |
+| PlanUpdate | `PATCH /plans/{id}` | the same fields, all optional, at least one; `null` clears notes or target |
+| PlanItemCreate | `POST /plans/{id}/items` | `exercise_id`, `phase`, `reps_count` (1–200) required; `position` (≥ 1), `side` (default `both`) |
+| PlanItemUpdate | `PATCH /plans/{id}/items/{item_id}` | `phase`, `position`, `side`, `reps_count`, all optional, at least one, no `null` |
+| PlanCopyCreate | `POST /plans/{id}/copies` (optional body) | `title` (1–120) |
 
 ## ErrorResponse
 

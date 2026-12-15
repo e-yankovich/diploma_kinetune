@@ -1,12 +1,19 @@
 """Test doubles: in-memory objects shaped like the ORM models and a fake repository."""
 
-from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 from app.repositories.account_repository import Coach
 from app.repositories.exercise_repository import BodyAreaRow, ExerciseFilter, FamilyCount
-from app.repositories.plan_repository import PlanFilter, PlanItemRow, PlanRow
+from app.repositories.plan_repository import (
+    ExerciseFlags,
+    ItemRef,
+    LockedPlan,
+    PlanFilter,
+    PlanItemRow,
+    PlanRow,
+)
 from app.schemas.pagination import PageParams
 
 
@@ -154,23 +161,144 @@ def make_plan_row(id: int, title: str, **fields) -> PlanRow:
 
 @dataclass
 class FakePlanRepository:
-    """Plans by coach id; filtering and sorting are covered by the database tests."""
+    """Plans by coach id, with the database rules the service relies on.
+
+    Like the triggers: a written plan or item moves the plan back to draft and
+    changes updated_at; commit() checks that positions are 1..n in each phase
+    (the deferred UNIQUE constraint). Filtering and sorting are covered by the
+    database tests.
+    """
 
     plans: dict[int, list[PlanRow]] = field(default_factory=dict)
     items: dict[int, list[PlanItemRow]] = field(default_factory=dict)
+    exercises: dict[int, SimpleNamespace] = field(default_factory=dict)
     last_filter: PlanFilter | None = None
     last_page: PageParams | None = None
+    commits: int = 0
+    writes: int = 0  # rows written since the last commit
+
+    # ---- reading ----
+
+    def _with_totals(self, row: PlanRow) -> PlanRow:
+        if row.id not in self.items:
+            return row
+        own = self.items[row.id]
+        return replace(row, item_count=len(own), duration_sec=sum(i.duration_sec for i in own))
 
     async def list_plans(self, coach_id: int, flt: PlanFilter, page: PageParams) -> tuple[list, int]:
         self.last_filter, self.last_page = flt, page
-        own = self.plans.get(coach_id, [])
+        own = [self._with_totals(p) for p in self.plans.get(coach_id, [])]
         return own[page.offset : page.offset + page.limit], len(own)
 
     async def get_plan(self, coach_id: int, plan_id: int) -> PlanRow | None:
-        return next((p for p in self.plans.get(coach_id, []) if p.id == plan_id), None)
+        row = next((p for p in self.plans.get(coach_id, []) if p.id == plan_id), None)
+        return self._with_totals(row) if row else None
 
     async def list_items(self, plan_id: int) -> list[PlanItemRow]:
-        return self.items.get(plan_id, [])
+        phase_order = ["warm_up", "main", "cool_down"]
+        return sorted(self.items.get(plan_id, []), key=lambda i: (phase_order.index(i.phase), i.position))
+
+    # ---- writes ----
+
+    def _owner(self, plan_id: int) -> int:
+        return next(c for c, rows in self.plans.items() if any(p.id == plan_id for p in rows))
+
+    def _touch(self, plan_id: int, **values) -> None:
+        """A change of the plan or an item: draft again, new updated_at."""
+        coach_id = self._owner(plan_id)
+        rows = self.plans[coach_id]
+        i = next(n for n, p in enumerate(rows) if p.id == plan_id)
+        rows[i] = replace(
+            rows[i], **values, status="draft", updated_at=rows[i].updated_at + timedelta(seconds=1)
+        )
+        self.writes += 1
+
+    def _plan_of_item(self, item_id: int) -> int:
+        return next(pid for pid, own in self.items.items() if any(i.id == item_id for i in own))
+
+    async def lock_plan(self, coach_id: int, plan_id: int) -> LockedPlan | None:
+        row = await self.get_plan(coach_id, plan_id)
+        return LockedPlan(row.id, row.status, row.updated_at, row.is_locked) if row else None
+
+    async def create_plan(self, coach_id: int, values: dict) -> int:
+        plan_id = 1 + max((p.id for rows in self.plans.values() for p in rows), default=0)
+        self.plans.setdefault(coach_id, []).append(make_plan_row(plan_id, **values))
+        self.items[plan_id] = []
+        self.writes += 1
+        return plan_id
+
+    async def update_plan(self, plan_id: int, values: dict) -> None:
+        self._touch(plan_id, **values)
+
+    async def list_item_refs(self, plan_id: int) -> list[ItemRef]:
+        return [
+            ItemRef(i.id, i.exercise.id, i.phase, i.position, i.side, i.reps_count)
+            for i in await self.list_items(plan_id)
+        ]
+
+    @staticmethod
+    def _duration(exercise, side: str, reps: int) -> int:
+        both_sides = not exercise.is_symmetric and side == "both"
+        return reps * exercise.rep_duration_sec * (2 if both_sides else 1)
+
+    async def insert_item(self, plan_id, exercise_id, phase, position, side, reps_count) -> int:
+        item_id = 1 + max((i.id for own in self.items.values() for i in own), default=0)
+        exercise = self.exercises[exercise_id]
+        self.items.setdefault(plan_id, []).append(
+            PlanItemRow(
+                item_id,
+                phase,
+                position,
+                side,
+                reps_count,
+                self._duration(exercise, side, reps_count),
+                exercise,
+            )
+        )
+        self._touch(plan_id)
+        return item_id
+
+    async def update_item(self, item_id: int, values: dict) -> None:
+        plan_id = self._plan_of_item(item_id)
+        own = self.items[plan_id]
+        i = next(n for n, item in enumerate(own) if item.id == item_id)
+        item = replace(own[i], **values)
+        own[i] = replace(item, duration_sec=self._duration(item.exercise, item.side, item.reps_count))
+        self._touch(plan_id)
+
+    async def delete_item(self, item_id: int) -> None:
+        plan_id = self._plan_of_item(item_id)
+        self.items[plan_id] = [i for i in self.items[plan_id] if i.id != item_id]
+        self._touch(plan_id)
+
+    async def get_exercise_flags(self, exercise_id: int) -> ExerciseFlags | None:
+        ex = self.exercises.get(exercise_id)
+        return ExerciseFlags(ex.id, ex.is_active, ex.is_symmetric) if ex else None
+
+    async def duplicate_plan(self, plan_id: int, title: str | None) -> int:
+        coach_id = self._owner(plan_id)
+        source = await self.get_plan(coach_id, plan_id)
+        copy_id = await self.create_plan(
+            coach_id,
+            {
+                "title": title or f"{source.title} (copy)",
+                "notes": source.notes,
+                "target_duration_min": source.target_duration_min,
+            },
+        )
+        for item in await self.list_items(plan_id):
+            await self.insert_item(
+                copy_id, item.exercise.id, item.phase, item.position, item.side, item.reps_count
+            )
+        return copy_id
+
+    async def commit(self) -> None:
+        for own in self.items.values():
+            for phase in ("warm_up", "main", "cool_down"):
+                positions = sorted(i.position for i in own if i.phase == phase)
+                assert positions == list(range(1, len(positions) + 1)), f"{phase}: {positions}"
+        self.commits += 1
+        self.writes = 0
 
 
 @dataclass
@@ -186,6 +314,8 @@ def demo_plans() -> FakePlanRepository:
     half_split = make_exercise(7, "Half Split Hamstring Stretch – Static", mode="static", difficulty=2)
     half_split.is_symmetric = False
     neck = make_exercise(3, "Neck Circles – Dynamic")
+    cobra = make_exercise(5, "Cobra Stretch – Static", mode="static")
+    retired = make_exercise(9, "Old Exercise", active=False)
     locked = make_plan_row(
         1,
         "Hips and hamstrings",
@@ -199,7 +329,11 @@ def demo_plans() -> FakePlanRepository:
     )
     return FakePlanRepository(
         plans={
-            COACH.id: [locked, make_plan_row(4, "Shoulders (work in progress)")],
+            COACH.id: [
+                locked,
+                make_plan_row(4, "Shoulders (work in progress)"),
+                make_plan_row(6, "Ankles and calves", status="reviewed", target_duration_min=8),
+            ],
             3: [make_plan_row(8, "Evening relaxation", status="reviewed", target_duration_min=20)],
         },
         items={
@@ -207,6 +341,13 @@ def demo_plans() -> FakePlanRepository:
                 PlanItemRow(101, "warm_up", 1, "both", 20, 60, neck),
                 PlanItemRow(107, "main", 1, "left", 6, 24, half_split),
                 PlanItemRow(108, "main", 2, "right", 6, 24, half_split),
-            ]
+            ],
+            4: [],
+            6: [
+                PlanItemRow(601, "warm_up", 1, "both", 20, 80, neck),
+                PlanItemRow(602, "main", 1, "both", 4, 16, cobra),
+                PlanItemRow(603, "main", 2, "both", 6, 24, cobra),
+            ],
         },
+        exercises={e.id: e for e in (neck, half_split, cobra, retired)},
     )

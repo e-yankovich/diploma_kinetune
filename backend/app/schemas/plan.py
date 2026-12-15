@@ -2,8 +2,9 @@
 
 from datetime import datetime
 from enum import StrEnum
+from typing import Annotated
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from app.schemas.exercise import ExerciseMode
 
@@ -93,4 +94,95 @@ class PlanItemOut(BaseModel):
 class PlanDetail(PlanSummary):
     notes: str | None
     created_at: datetime
+    version: str = Field(
+        description="Changes with every change of the plan or its items; also sent as the ETag "
+        "header. Send it back in If-Match to make sure nothing changed meanwhile"
+    )
     items: list[PlanItemOut] = Field(description="In class order: warm-up, main, cool-down, then position")
+
+
+# ---------------------------------------------------------------------
+# Requests of the plan builder. Autosave: one short request per action
+# (decided 15 Dec 2026); every write answers with the whole plan, so the
+# client always shows the recalculated durations (US2.1 AC1).
+# ---------------------------------------------------------------------
+
+TITLE_MAX = 120
+NOTES_MAX = 2000
+TARGET_MAX_MIN = 240
+REPS_MAX = 200
+
+Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=TITLE_MAX)]
+Notes = Annotated[str, StringConstraints(max_length=NOTES_MAX)]
+TargetMinutes = Annotated[int, Field(ge=1, le=TARGET_MAX_MIN, description="Planned class length, minutes")]
+Reps = Annotated[
+    int,
+    Field(
+        ge=1,
+        le=REPS_MAX,
+        description="Per side for an asymmetric exercise, total for a symmetric one; "
+        "the item duration follows from it",
+    ),
+]
+
+
+class _Request(BaseModel):
+    model_config = ConfigDict(extra="forbid")  # an unknown field is a client error (422)
+
+
+class PlanCreate(_Request):
+    title: Title
+    notes: Notes | None = None
+    target_duration_min: TargetMinutes | None = None
+
+
+class PlanUpdate(_Request):
+    """Only the fields sent are changed; `null` clears notes or the target duration."""
+
+    title: Title | None = None
+    notes: Notes | None = None
+    target_duration_min: TargetMinutes | None = None
+
+    @model_validator(mode="after")
+    def _something_to_change(self) -> "PlanUpdate":
+        if not self.model_fields_set:
+            raise ValueError("send at least one field")
+        if "title" in self.model_fields_set and self.title is None:
+            raise ValueError("title cannot be null")
+        return self
+
+
+class PlanItemCreate(_Request):
+    exercise_id: int = Field(gt=0)
+    phase: Phase
+    position: int | None = Field(
+        default=None, ge=1, description="Place in the phase, from 1; empty = at the end of the phase"
+    )
+    side: Side = Field(
+        default=Side.BOTH,
+        description="`left` or `right` (asymmetric exercises only) also adds the other side "
+        "right after it with the same reps",
+    )
+    reps_count: Reps
+
+
+class PlanItemUpdate(_Request):
+    """Change reps or side, or move the item: `phase` and/or `position` (empty position = end)."""
+
+    phase: Phase | None = None
+    position: int | None = Field(default=None, ge=1)
+    side: Side | None = None
+    reps_count: Reps | None = None
+
+    @model_validator(mode="after")
+    def _something_to_change(self) -> "PlanItemUpdate":
+        if not self.model_fields_set:
+            raise ValueError("send at least one field")
+        for name in self.model_fields_set:
+            if getattr(self, name) is None:
+                raise ValueError(f"{name} cannot be null")
+        return self
+
+
+class PlanCopyCreate(_Request):
+    title: Title | None = Field(default=None, description='Empty = the title plus " (copy)"')

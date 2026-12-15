@@ -146,13 +146,13 @@ The lock is calculated (`plan_is_locked()` = a session of the plan has left `ope
 | Setting | Value | Reason |
 |---|---|---|
 | Isolation level | `READ COMMITTED` (PostgreSQL default) | Enough for this workload. The few places where two users can conflict are protected by explicit row locks or by constraints (§3.4). `SERIALIZABLE` would add retry handling to every request with no benefit at this scale. |
-| Transaction scope | One transaction per API request (unit of work). The request handler opens it with `async with db.begin():`. It commits at the end, or rolls back on any exception. | A request is one business operation, so it is atomic |
+| Transaction scope | One transaction per API request (unit of work). Repositories never commit; the service commits once at the end of the business operation. On any exception nothing is committed and the session rolls back when it closes. | A request is one business operation, so it is atomic |
 | Autocommit | Off in the application | Prevents half-finished multi-row writes |
 | `statement_timeout` | 5 s for the application role | No runaway query can hold locks for long |
 | `idle_in_transaction_session_timeout` | 10 s | A forgotten open transaction cannot block others |
 | `lock_timeout` | 2 s | A request waiting for a lock fails fast with a clear error instead of hanging |
 | Durability | `synchronous_commit = on` (default) | A committed check-in or decision survives a server crash (WAL) |
-| Retries | The API retries a transaction up to 3 times on `40001` (serialization failure) or `40P01` (deadlock) | These errors are safe to retry; any other error is returned to the user |
+| Retries | Not automatic in the prototype: `40001` (serialization failure) and `40P01` (deadlock) answer `503` "try again", and the client repeats the request | The transaction is rolled back completely, so repeating is safe; with one coach these errors are very unlikely |
 
 **Lock order.** Every transaction that locks several rows locks them in the same order: `session` → `plan` → `plan_item` → `recommendation`. This prevents deadlocks.
 
@@ -241,24 +241,26 @@ DELETE FROM recommendation_decision WHERE recommendation_id = :rid;
 
 The recommendation is undecided again; the coach decides once more with T4. A decision is never updated in place.
 
-#### T5 — Coach saves a plan (US2.1, US2.2)
+#### T5 — Coach changes a plan (US2.1, US2.2)
+
+The builder saves automatically: every action of the coach is one short transaction (decided 15 Dec 2026), not one "save the whole plan" request. Example: add an asymmetric exercise on the left side at position 2 of the main part.
 
 ```sql
 BEGIN;
-  UPDATE plan SET title = :title, notes = :notes, target_duration_min = :target
-   WHERE id = :pid AND updated_at = :version     -- optimistic lock
-  RETURNING id;                                  -- 0 rows -> 409 "plan changed elsewhere"
-  DELETE FROM plan_item WHERE plan_id = :pid AND id <> ALL(:kept_ids);
-  UPDATE plan_item SET position = ..., ... WHERE id = ...;   -- deferred UNIQUE allows swaps
-  INSERT INTO plan_item (...) VALUES (...);
-  -- triggers: locked plan -> P0001 (DQ31), whole save rolled back;
-  --           otherwise any change moves the plan back to 'draft'
+  SELECT ... FROM plan WHERE id = :pid AND coach_id = :coach FOR UPDATE;   -- owner; lock the plan row first
+  SELECT plan_is_locked(:pid);          -- true -> 409 plan_locked, nothing written
+  -- updated_at <> If-Match version     -> 412 plan_changed, nothing written
+  INSERT INTO plan_item (... position 2, side 'left' ...);
+  INSERT INTO plan_item (... position 3, side 'right' ...);   -- paired side, same transaction
+  UPDATE plan_item SET position = position + 2 WHERE ...;     -- only the items that move
+  -- triggers: locked plan -> P0001 (DQ31); any change -> 'draft', updated_at = now()
 COMMIT;   -- deferred UNIQUE (plan_id, phase, position) checked here
 ```
 
-- **Optimistic locking.** The client sends the `updated_at` value it loaded. If the plan was saved meanwhile (e.g. in another tab), the update matches 0 rows and the coach is asked to reload, so no change is silently overwritten.
-- **Locked plan.** A plan whose check-in is closed in any session cannot be saved with any change (DQ31). The plan of an open session can be saved; it goes back to `draft`. The API checks `plan_is_locked()` first and offers "duplicate" (T9); the trigger is the final guarantee.
-- **Status.** Saving a changed plan moves it back to `draft`. When the coach finishes, the API sets `status = 'completed'`. The coach then runs the BR1–BR8 check on `v_plan_item`, reviews the warnings, and the API sets `status = 'reviewed'`. Each status change is a short transaction of its own.
+- **One action, one transaction.** Add, change, move or delete an item, or change a field of the plan. The service works out the new positions (1..n in each phase, no gaps) and writes only the rows that change; a request that changes nothing writes nothing, so a ready plan stays ready. The answer is the whole plan with the recalculated durations.
+- **Optimistic locking.** `plan.updated_at` changes with every change of the plan or its items (triggers). The API sends it as the plan `version` (`ETag`); the client sends it back in `If-Match`. If the plan was changed meanwhile (e.g. in another tab), the request is refused with `412` and the coach reloads, so no change is silently overwritten.
+- **Locked plan.** A plan whose check-in is closed in any session cannot change (DQ31). The API checks `plan_is_locked()` after locking the plan row and offers a copy (T9); the trigger is the final guarantee. The plan of an open session can change; it goes back to `draft`.
+- **Status.** A change moves the plan back to `draft`. Finishing the plan (BR1–BR8 check, `completed`, `reviewed`) is a short transaction of its own.
 
 #### T6 — Coach marks the class as done (US3.5)
 
@@ -348,7 +350,7 @@ DQ06 ("recommendations only after the check-in is closed") is not a trigger, bec
 | A participant submits a check-in at the moment the coach closes it | Under READ COMMITTED, the check-in trigger could read `open` just before T2 commits. The check-in would then be saved but missed by the recommendations. | The trigger reads the session with `FOR SHARE`, and T2's `UPDATE` needs an exclusive row lock, so the two wait for each other. If the check-in comes first, T2 waits and then sees it. If T2 comes first, the trigger waits, then reads `closed` and rejects the check-in. |
 | The coach clicks "Close check-in" twice | Duplicate recommendations | `UPDATE … WHERE status = 'open'` changes the row only once (T2) |
 | Two decisions for one recommendation | Conflicting decisions; wrong K3 | Primary key on `recommendation_decision.recommendation_id` + `ON CONFLICT DO NOTHING` (T4) |
-| The plan is edited in two tabs | Lost update | Optimistic lock on `plan.updated_at` (T5) |
+| The plan is edited in two tabs | Lost update | Optimistic lock: `If-Match` with the plan version (`updated_at`); a stale version → `412` (T5) |
 | A plan item is edited while a session is being created from the same plan | The session would start from a plan that is no longer the reviewed one | The item trigger locks the plan row `FOR UPDATE`; the session trigger locks it `FOR SHARE`. If the edit comes first, the plan becomes `draft` and the session is rejected (DQ30). If the session comes first, the edit waits and then goes through: the new session is open, so the plan is not locked; it becomes `draft` again. |
 | A plan item is edited while the coach closes the check-in of a session with that plan | Recommendations from a plan that is changing; a locked plan that still changes | Closing locks the plan row `FOR SHARE` (DQ37), the item trigger `FOR UPDATE`. If the edit comes first, the plan becomes `draft` and closing is rejected (DQ37). If closing comes first, the edit waits and is then rejected as locked (DQ31). |
 | The coach undoes a decision while "Finish preparation" runs | A `reviewed` session with an undecided recommendation | The delete trigger locks the session row `FOR SHARE`; the status change needs a stronger lock. If the undo comes first, the review then counts the undecided recommendation and fails (DQ32). If the review comes first, the undo waits and is rejected (DQ41). |
@@ -362,16 +364,16 @@ DQ06 ("recommendations only after the check-in is closed") is not a trigger, bec
 
 | SQLSTATE | Cause | API response |
 |---|---|---|
-| `23505` unique_violation | Duplicate name, e-mail, position | 409 Conflict, naming the field |
-| `23503` foreign_key_violation | Deleting a referenced row (`RESTRICT`) or referencing a missing one | 409 Conflict ("in use") / 422 |
+| `23505` unique_violation | Duplicate name, e-mail, position | 409 Conflict ("The value is already used") |
+| `23503` foreign_key_violation | Deleting a referenced row (`RESTRICT`) or referencing a missing one | 409 Conflict ("The record is referenced or does not exist") |
 | `23514` check_violation, `23502` not_null_violation | Invalid value | 422 Unprocessable Entity |
 | `P0001` raised by a trigger | Business rule broken (e.g. check-in after close, locked plan) | 409 Conflict with the trigger's message |
-| `P0002` raised by `duplicate_plan()` | The plan does not exist | 404 Not Found |
-| `40001`, `40P01` | Serialization failure, deadlock | Retried automatically (up to 3 times), then 503 |
+| `P0002` raised by `duplicate_plan()` | The plan does not exist | 404 Not Found (the API checks the owner first, so this is not reached) |
+| `40001`, `40P01` | Serialization failure, deadlock | 503 "try again" (the client repeats; not retried automatically) |
 | `55P03` lock_not_available | `lock_timeout` reached | 503, "please try again" |
 | `57014` query_canceled | `statement_timeout` reached | 503 |
 
-In every case the transaction is rolled back completely; the API never commits a partial result.
+In every case the transaction is rolled back completely; the API never commits a partial result. The translation is one global handler in the backend (`backend/app/core/error_handlers.py`); the SQL text never reaches the client. The services check the rules first, so most of these are a last line of defence.
 
 ### 3.6 Bulk operations: library import and migrations
 

@@ -3,17 +3,23 @@
 Every query is limited to the plans of one coach. The calculated values
 (duration, lock, last use) are computed in one query when the plans are
 read, not stored (decision "Plans list", 10 Dec 2026).
+
+Writes never commit by themselves: the service calls commit() once at the
+end of a business operation, so one request is one transaction; on any
+error nothing is committed and the session rolls back when it closes.
+The rules of the plan (status order, lock, symmetric side) are also
+database triggers, which stay the final guarantee.
 """
 
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
-from sqlalchemy import ColumnElement, Select, and_, func, select
+from sqlalchemy import ColumnElement, Select, and_, delete, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.library import Exercise
-from app.models.plan import Plan, TrainingSession, v_plan_item
+from app.models.plan import Plan, PlanItem, TrainingSession, v_plan_item
 from app.schemas.pagination import PageParams
 from app.schemas.plan import PlanDisplayStatus, PlanSort, PlanStatus
 
@@ -52,12 +58,53 @@ class PlanItemRow:
     exercise: Exercise
 
 
+@dataclass(frozen=True)
+class LockedPlan:
+    """A plan row locked FOR UPDATE for the rest of the transaction."""
+
+    id: int
+    status: str
+    updated_at: datetime
+    is_locked: bool
+
+
+@dataclass(frozen=True)
+class ItemRef:
+    """Where an item stands; the service works out new positions from these."""
+
+    id: int
+    exercise_id: int
+    phase: str
+    position: int
+    side: str
+    reps_count: int
+
+
+@dataclass(frozen=True)
+class ExerciseFlags:
+    id: int
+    is_active: bool
+    is_symmetric: bool
+
+
 class PlanRepository(Protocol):
     async def list_plans(
         self, coach_id: int, flt: PlanFilter, page: PageParams
     ) -> tuple[list[PlanRow], int]: ...
     async def get_plan(self, coach_id: int, plan_id: int) -> PlanRow | None: ...
     async def list_items(self, plan_id: int) -> list[PlanItemRow]: ...
+    async def lock_plan(self, coach_id: int, plan_id: int) -> LockedPlan | None: ...
+    async def create_plan(self, coach_id: int, values: dict) -> int: ...
+    async def update_plan(self, plan_id: int, values: dict) -> None: ...
+    async def list_item_refs(self, plan_id: int) -> list[ItemRef]: ...
+    async def insert_item(
+        self, plan_id: int, exercise_id: int, phase: str, position: int, side: str, reps_count: int
+    ) -> int: ...
+    async def update_item(self, item_id: int, values: dict) -> None: ...
+    async def delete_item(self, item_id: int) -> None: ...
+    async def get_exercise_flags(self, exercise_id: int) -> ExerciseFlags | None: ...
+    async def duplicate_plan(self, plan_id: int, title: str | None) -> int: ...
+    async def commit(self) -> None: ...
 
 
 def _plans_query(coach_id: int) -> tuple[Select, dict[str, ColumnElement]]:
@@ -181,3 +228,82 @@ class SqlAlchemyPlanRepository:
             )
             for r in result
         ]
+
+    # ---- writes (one transaction per business operation; see the module docstring) ----
+
+    async def lock_plan(self, coach_id: int, plan_id: int) -> LockedPlan | None:
+        """Lock the plan row first (lock order session -> plan -> plan_item), then read the lock.
+
+        Closing a check-in locks the plan row FOR SHARE, so after this the lock
+        state cannot change until the transaction ends.
+        """
+        plan = await self._session.scalar(
+            select(Plan).where(Plan.id == plan_id, Plan.coach_id == coach_id).with_for_update()
+        )
+        if plan is None:
+            return None
+        is_locked = await self._session.scalar(select(func.kinetune.plan_is_locked(plan_id)))
+        return LockedPlan(id=plan.id, status=plan.status, updated_at=plan.updated_at, is_locked=is_locked)
+
+    async def create_plan(self, coach_id: int, values: dict) -> int:
+        return await self._session.scalar(insert(Plan).values(coach_id=coach_id, **values).returning(Plan.id))
+
+    async def update_plan(self, plan_id: int, values: dict) -> None:
+        # the trigger moves a changed plan back to draft and sets updated_at
+        await self._session.execute(update(Plan).where(Plan.id == plan_id).values(**values))
+
+    async def list_item_refs(self, plan_id: int) -> list[ItemRef]:
+        result = await self._session.execute(
+            select(
+                PlanItem.id,
+                PlanItem.exercise_id,
+                PlanItem.phase,
+                PlanItem.position,
+                PlanItem.side,
+                PlanItem.reps_count,
+            )
+            .where(PlanItem.plan_id == plan_id)
+            .order_by(PlanItem.phase, PlanItem.position)
+        )
+        return [ItemRef(*row) for row in result]
+
+    async def insert_item(
+        self, plan_id: int, exercise_id: int, phase: str, position: int, side: str, reps_count: int
+    ) -> int:
+        # UNIQUE (plan_id, phase, position) is deferred to COMMIT, so the other
+        # items may still hold this position until the service moves them
+        return await self._session.scalar(
+            insert(PlanItem)
+            .values(
+                plan_id=plan_id,
+                exercise_id=exercise_id,
+                phase=phase,
+                position=position,
+                side=side,
+                reps_count=reps_count,
+            )
+            .returning(PlanItem.id)
+        )
+
+    async def update_item(self, item_id: int, values: dict) -> None:
+        await self._session.execute(update(PlanItem).where(PlanItem.id == item_id).values(**values))
+
+    async def delete_item(self, item_id: int) -> None:
+        await self._session.execute(delete(PlanItem).where(PlanItem.id == item_id))
+
+    async def get_exercise_flags(self, exercise_id: int) -> ExerciseFlags | None:
+        row = (
+            await self._session.execute(
+                select(Exercise.id, Exercise.is_active, Exercise.is_symmetric).where(
+                    Exercise.id == exercise_id
+                )
+            )
+        ).first()
+        return ExerciseFlags(*row) if row else None
+
+    async def duplicate_plan(self, plan_id: int, title: str | None) -> int:
+        """The copy with all items in one statement (duplicate_plan(), T9); a new draft."""
+        return await self._session.scalar(select(func.kinetune.duplicate_plan(plan_id, title)))
+
+    async def commit(self) -> None:
+        await self._session.commit()

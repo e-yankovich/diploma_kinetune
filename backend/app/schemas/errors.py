@@ -23,8 +23,14 @@ class ErrorResponse(BaseModel):
 
 # reusable "responses" blocks for the OpenAPI description of the routers
 NOT_FOUND = {404: {"model": ErrorResponse, "description": "The resource does not exist"}}
-VALIDATION = {422: {"model": ErrorResponse, "description": "Invalid path or query parameter"}}
+VALIDATION = {422: {"model": ErrorResponse, "description": "Invalid parameter or request body"}}
 UNAUTHORIZED = {401: {"model": ErrorResponse, "description": "No valid coach authentication"}}
+CONFLICT = {
+    409: {"model": ErrorResponse, "description": "The current state does not allow it (e.g. plan_locked)"}
+}
+PRECONDITION_FAILED = {
+    412: {"model": ErrorResponse, "description": "If-Match does not match: changed by another request"}
+}
 UNAVAILABLE = {503: {"model": ErrorResponse, "description": "The database is not available"}}
 
 # Public operations are marked so explicitly in the specification. Coach

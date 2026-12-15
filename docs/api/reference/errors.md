@@ -21,7 +21,7 @@ Every error response — whatever the endpoint — has the same JSON body and a 
 |---|---|---|
 | `code` | yes | Stable machine-readable code (use this in clients) |
 | `message` | yes | Human-readable text (may change) |
-| `details` | only for `validation_error` | One entry per invalid field: `location` (`query.x`, `path.x`) and `message` |
+| `details` | only for `validation_error` | One entry per invalid field: `location` (`query.x`, `path.x`, `body.x`) and `message` |
 | `request_id` | yes | Same value as the `X-Request-ID` response header; quote it when reporting a problem |
 
 The API never returns `200` for an error, and never returns stack traces or SQL to the client; details are logged on the server.
@@ -33,8 +33,13 @@ The API never returns `200` for an error, and never returns stack traces or SQL 
 | 401 | `unauthorized` | A coach endpoint without a current coach (development: `DEV_COACH_ID` empty or not an active coach) | Set `DEV_COACH_ID`; later: log in again |
 | 404 | `not_found` | The resource does not exist, belongs to another coach, or the URL is unknown | Check the id or path; reload lists |
 | 405 | `http_error` | Method not allowed (e.g. `POST /api/v1/exercises`) | Use the documented method |
-| 422 | `validation_error` | A path or query parameter is missing, of the wrong type or out of range | Fix the parameter named in `details[].location` |
+| 409 | `plan_locked` | A change of a locked plan (a session that uses it has its check-in closed) | Copy the plan (`POST /plans/{id}/copies`) and change the copy |
+| 409 | `conflict` | A rule of the database refused the change (message from the database rule), or a value is already used | Reload; the message says what is not allowed |
+| 412 | `plan_changed` | `If-Match` does not match the current plan version: another request changed the plan | Reload the plan and repeat the change |
+| 422 | `validation_error` | A parameter or body field is missing, of the wrong type, out of range or unknown; or a value a rule does not allow (inactive exercise, one side of a symmetric exercise, position after the end) | Fix the field named in `details[].location` |
 | 500 | `internal_error` | Unexpected server error | Retry later; report with `request_id` |
-| 503 | `service_unavailable` | The database is not available | Retry after a few seconds (safe: all endpoints are read-only) |
+| 503 | `service_unavailable` | The database is not available, or busy (deadlock, lock or statement timeout) | Retry after a few seconds; a failed write changed nothing (one transaction per request) |
+
+Database errors are translated in one place (`app/core/error_handlers.py`): a rule of a trigger → `409`, a duplicate or a missing reference → `409`, another constraint → `422`, deadlock or timeout → `503`; the SQL text never reaches the client.
 
 Planned with authentication: `401 unauthorized` also for a missing or invalid token, `429 rate_limited` (per coach account). A resource of another coach answers `404`, not `403`, so its existence is not revealed.

@@ -1,11 +1,17 @@
 # Reference: plans
 
-The coach's training plans (US2.1, US2.2). This version only reads plans; creating and editing plans, the plan check (BR1–BR8) and duplicating come next ([changelog](../CHANGELOG.md)).
+The coach's training plans and the plan builder (US2.1). The plan check (BR1–BR8) and finishing a plan come next ([changelog](../CHANGELOG.md)).
 
 Base path: `/api/v1` · Authentication: **coach** (see [below](#authentication)) · All responses are JSON.
 
 - [GET /api/v1/plans](#get-apiv1plans) — the coach's plans with search, status filter, sorting and pagination
+- [POST /api/v1/plans](#post-apiv1plans) — create a plan
 - [GET /api/v1/plans/{plan_id}](#get-apiv1plansplan_id) — one plan with its items in class order
+- [PATCH /api/v1/plans/{plan_id}](#patch-apiv1plansplan_id) — change title, notes or target duration
+- [POST /api/v1/plans/{plan_id}/items](#post-apiv1plansplan_iditems) — add an exercise
+- [PATCH /api/v1/plans/{plan_id}/items/{item_id}](#patch-apiv1plansplan_iditemsitem_id) — change reps or side, move an item
+- [DELETE /api/v1/plans/{plan_id}/items/{item_id}](#delete-apiv1plansplan_iditemsitem_id) — remove an item
+- [POST /api/v1/plans/{plan_id}/copies](#post-apiv1plansplan_idcopies) — copy a plan
 
 ## Authentication
 
@@ -24,6 +30,19 @@ The database stores three statuses; the coach sees three **display statuses**:
 | `locked` | The check-in of a session that uses the plan is closed; the plan never changes again (duplicate it for a new version) | `reviewed` |
 
 `is_locked` is calculated by the database (`plan_is_locked()`), not stored.
+
+## How the builder saves
+
+The builder has no "Save" button. Each action of the coach is one short request: add, change, move or delete an item, or change a field of the plan. Every such request:
+
+- answers with the **whole plan**, so the client shows the recalculated durations at once (US2.1 AC1: the coach can change the target duration of the plan with `PATCH /plans/{id}`; the duration of an item follows from its reps, and the total is recalculated);
+- moves a ready plan back to `draft` if something really changed (a request that changes nothing writes nothing);
+- is refused with `409 plan_locked` on a locked plan: copy it instead ([copies](#post-apiv1plansplan_idcopies));
+- takes the plan **version** in `If-Match` (optional): the `version` field of the plan, also sent as the `ETag` header of every plan response. If the plan was changed meanwhile, e.g. in another tab, the answer is `412 plan_changed` and the client reloads the plan. Without `If-Match` the change is applied without this check.
+
+Positions are 1, 2, 3 … in each phase, without gaps: inserting moves the following items down, moving or deleting closes the gap.
+
+**Paired sides.** An asymmetric exercise (`is_symmetric: false`) is added as one item with `side: both` by default (its duration counts both sides). Choosing `left` — when adding, or by changing `both` to `left` — also adds the same exercise on `right` right after it, with the same reps (and the other way round for `right`). The two items are then independent: each can be moved, changed or deleted alone. A symmetric exercise is always `both`.
 
 ---
 
@@ -114,6 +133,28 @@ curl -s "http://localhost:8000/api/v1/plans?limit=2"
 
 ---
 
+## POST /api/v1/plans
+
+Creates an empty plan with status `draft`.
+
+| Field | Type | Required | Rules |
+|---|---|---|---|
+| `title` | string | yes | 1–120 characters after trimming spaces |
+| `notes` | string \| null | no | up to 2000 characters |
+| `target_duration_min` | integer \| null | no | 1–240; may stay empty while the plan is a draft |
+
+Unknown fields are refused (`422`).
+
+```bash
+curl -s -X POST http://localhost:8000/api/v1/plans \
+  -H 'Content-Type: application/json' \
+  -d '{"title": "Morning flow", "target_duration_min": 30}'
+```
+
+Answer: `201 Created`, the [plan](#get-apiv1plansplan_id) with `items: []`, headers `Location: /api/v1/plans/{id}` and `ETag`.
+
+---
+
 ## GET /api/v1/plans/{plan_id}
 
 One plan of the current coach with all fields of the list, plus `notes`, `created_at` and the items.
@@ -149,6 +190,7 @@ curl -s "http://localhost:8000/api/v1/plans/6"
   "updated_at": "2026-12-15T14:15:10.200620Z",
   "notes": "Reviewed, not used by any session (not locked)",
   "created_at": "2026-12-15T14:15:10.200620Z",
+  "version": "1797344110200620",
   "items": [
     {
       "id": 601,
@@ -197,3 +239,89 @@ curl -s "http://localhost:8000/api/v1/plans/6"
 | 404 | No such plan, **or a plan of another coach**: the answer is the same, so a coach cannot find out which plan ids exist |
 | 422 | `plan_id` is not a positive integer |
 | 503 | The database is not available |
+
+---
+
+## PATCH /api/v1/plans/{plan_id}
+
+Changes the fields sent; the others stay. `null` clears `notes` or `target_duration_min`; `title` cannot be `null`. An empty body is refused.
+
+```bash
+curl -s -X PATCH http://localhost:8000/api/v1/plans/4 \
+  -H 'Content-Type: application/json' -H 'If-Match: "1797344110200620"' \
+  -d '{"target_duration_min": 30}'
+```
+
+Answer: `200`, the whole plan.
+
+---
+
+## POST /api/v1/plans/{plan_id}/items
+
+Adds an exercise of the library to a phase.
+
+| Field | Type | Required | Rules |
+|---|---|---|---|
+| `exercise_id` | integer | yes | an **active** exercise |
+| `phase` | enum | yes | `warm_up`, `main`, `cool_down` |
+| `position` | integer | no | 1 … (items in the phase + 1); empty = at the end of the phase |
+| `side` | enum | no | `both` (default); `left` or `right` only for an asymmetric exercise, and then the other side is added right after it |
+| `reps_count` | integer | yes | 1–200; per side for an asymmetric exercise, total for a symmetric one |
+
+```bash
+curl -s -X POST http://localhost:8000/api/v1/plans/9/items \
+  -H 'Content-Type: application/json' \
+  -d '{"exercise_id": 58, "phase": "main", "side": "left", "reps_count": 3}'
+```
+
+Answer: `201 Created`, the whole plan. Main part of the example plan afterwards (ids depend on the imported library):
+
+```json
+[
+  {"id": 902, "phase": "main", "position": 1, "side": "left",  "reps_count": 3, "duration_sec": 45, "exercise": {"id": 58, "name": "Half Split Hamstring Stretch – Static", "...": "..."}},
+  {"id": 903, "phase": "main", "position": 2, "side": "right", "reps_count": 3, "duration_sec": 45, "exercise": {"id": 58, "name": "Half Split Hamstring Stretch – Static", "...": "..."}}
+]
+```
+
+---
+
+## PATCH /api/v1/plans/{plan_id}/items/{item_id}
+
+Changes one item. Send at least one field; `null` is not allowed.
+
+| Field | Effect |
+|---|---|
+| `reps_count` | New reps (1–200); the duration of the item follows |
+| `side` | `both` → `left` adds `right` right after it (and the other way round). `left` → `both` or `left` → `right` changes only this item: the pair item stays |
+| `phase`, `position` | Moves the item: to `position` in `phase` (default: the current phase; empty position = end of the phase) |
+
+Answer: `200`, the whole plan.
+
+---
+
+## DELETE /api/v1/plans/{plan_id}/items/{item_id}
+
+Removes the item; the items after it move up. The other item of a left/right pair stays. Answer: `200`, the whole plan (not `204`, so the client gets the new durations and version in the same request).
+
+---
+
+## POST /api/v1/plans/{plan_id}/copies
+
+Copies a plan with all its items into a new `draft` that is not locked. Any plan of the coach can be copied; this is how a locked plan gets a new version. Body optional: `{"title": "..."}`; without it the title gets ` (copy)` at the end.
+
+Answer: `201 Created`, the new plan, header `Location: /api/v1/plans/{new_id}`.
+
+---
+
+## Status codes of the write operations
+
+| Code | `code` | When |
+|---|---|---|
+| 200 / 201 | — | The whole plan after the change |
+| 401 | `unauthorized` | No current coach |
+| 404 | `not_found` | No such plan or item, or a plan of another coach |
+| 409 | `plan_locked` | The plan is locked (a session that uses it has its check-in closed); copy it |
+| 409 | `conflict` | A rule of the database refused the change (should not happen: the API checks first) |
+| 412 | `plan_changed` | `If-Match` does not match the current version; reload the plan |
+| 422 | `validation_error` | Invalid body: a value out of range, an unknown field, an inactive or missing exercise (`body.exercise_id`), one side for a symmetric exercise (`body.side`), a position after the end (`body.position`) |
+| 503 | `service_unavailable` | The database is not available or busy; try again |

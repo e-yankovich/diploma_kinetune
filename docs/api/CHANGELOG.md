@@ -2,6 +2,15 @@
 
 All notable changes to the Kinetune API. Versions follow semantic versioning.
 
+## 0.4.0 — 2026-12-15
+
+Added (plan builder, US2.1):
+- `POST /api/v1/plans`, `PATCH /api/v1/plans/{plan_id}`: create a plan, change title, notes or target duration.
+- `POST /api/v1/plans/{plan_id}/items`, `PATCH` and `DELETE /api/v1/plans/{plan_id}/items/{item_id}`: add, change (reps, side), move and remove items. One side of an asymmetric exercise adds the other side right after it. Every write answers with the whole plan.
+- `POST /api/v1/plans/{plan_id}/copies`: copy a plan (also a locked one) into a new draft.
+- Plan field `version`, the `ETag` header and optimistic locking with `If-Match` (`412 plan_changed`).
+- Errors `409 plan_locked`, `409 conflict` (a database rule), `412 plan_changed`; `422` also for request bodies.
+
 ## 0.3.0 — 2026-12-15
 
 Added:

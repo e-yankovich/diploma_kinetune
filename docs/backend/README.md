@@ -1,6 +1,6 @@
 # Backend
 
-Report on the backend criteria (`back-requirements.md`). The backend is the FastAPI application in `backend/`. In the current prototype slice it serves the **exercise library** (US1.2) end to end and the read side of the coach's **plans** (US2.1, first part); plan editing, sessions, check-in and recommendations are built on the same structure next.
+Report on the backend criteria (`back-requirements.md`). The backend is the FastAPI application in `backend/`. In the current prototype slice it serves the **exercise library** (US1.2) end to end and the coach's **plans** with the plan builder (US2.1); the plan check, sessions, check-in and recommendations are built on the same structure next.
 
 How to run it and its tests: [README → Quick start](../../README.md#quick-start), [README → Running the tests](../../README.md#running-the-tests). Related reports: [API](../api/README.md), [database](../database/README.md), [containers](../containers/README.md), [testing](../testing.md).
 
@@ -17,7 +17,7 @@ How to run it and its tests: [README → Quick start](../../README.md#quick-star
 | Global error handling | one JSON error body, correct status codes | `app/core/error_handlers.py`, [Errors](#global-error-handling) |
 | Structured logging | JSON to stdout, request id, central collector | `app/core/logging.py`, [Logging](#logging) |
 | Production deployment | Docker image, prod Compose file with secrets and hardening, automatic deployment by CD | [Deployment](#deployment) — **not yet reachable from the internet** |
-| Test coverage ≥ 70 % | 99 tests, **99 %** with the database, 89 % without | [`docs/testing.md`](../testing.md) |
+| Test coverage ≥ 70 % | 169 tests, **99 %** with the database, 90 % without | [`docs/testing.md`](../testing.md) |
 
 ## Stack
 
@@ -77,7 +77,7 @@ flowchart TB
 | Presentation | HTTP routes, parameter validation, response models, status codes | `app/api/v1/exercises.py`, `app/api/v1/plans.py`, `app/api/health.py` |
 | Current coach | one dependency, `CurrentCoach`, for every coach endpoint; a development stub until login is built ([Configuration](#configuration-secrets-and-security)) | `app/api/auth.py` |
 | Composition root | builds service → repository → session for each request | `app/api/deps.py` |
-| Business logic | rules of the library read side (e.g. the level of a variation from the two graphs), the display status of a plan, not-found handling (also for another coach's plan) | `app/services/exercise_service.py`, `app/services/plan_service.py` |
+| Business logic | rules of the library read side (e.g. the level of a variation from the two graphs); the plan builder: positions without gaps, paired sides, lock and version checks, the display status; not-found handling (also for another coach's plan) | `app/services/exercise_service.py`, `app/services/plan_service.py` |
 | Data access | queries through the ORM, behind a protocol; plan queries always limited to one coach, calculated columns (duration, lock, last use) in one query | `app/repositories/` |
 | Models | ORM mapping of the existing tables and views (the schema is owned by the migrations in `db/`) | `app/models/` |
 | Session | async engine, one session (unit of work) per request | `app/db/session.py` |
@@ -100,7 +100,7 @@ Other code rules: no magic strings (enums `ExerciseMode`, `StartingPose`, `Exerc
 
 ## API
 
-- REST over JSON, versioned under `/api/v1`; resources are nouns, only `GET` in this slice: `GET /api/v1/exercises` (paginated: `limit`, `offset`, `total`), `GET /api/v1/exercises/{id}`, `GET /api/v1/families`, `GET /api/v1/body-areas`, coach endpoints `GET /api/v1/plans` (paginated) and `GET /api/v1/plans/{id}`; plus `GET /health` (service and database status) and `GET /metrics` (operational, hidden from the public API).
+- REST over JSON, versioned under `/api/v1`; resources are nouns: `GET /api/v1/exercises` (paginated: `limit`, `offset`, `total`), `GET /api/v1/exercises/{id}`, `GET /api/v1/families`, `GET /api/v1/body-areas`, coach endpoints for plans: `GET` / `POST /api/v1/plans` (list paginated), `GET` / `PATCH /api/v1/plans/{id}`, `POST /api/v1/plans/{id}/items`, `PATCH` / `DELETE /api/v1/plans/{id}/items/{item_id}`, `POST /api/v1/plans/{id}/copies`. The builder saves one action per request and every write answers with the whole plan; optimistic locking with `ETag` / `If-Match`; plus `GET /health` (service and database status) and `GET /metrics` (operational, hidden from the public API).
 - The OpenAPI 3.1 document is generated from the code and linted (`docs/api/schemas/openapi.json`); Swagger UI at `http://localhost:8000/docs`.
 - Full documentation (guides, reference with examples, error taxonomy, strategy): [`docs/api/`](../api/README.md).
 
@@ -116,8 +116,12 @@ All errors go through `app/core/error_handlers.py` and have one JSON body:
 |---|---|---|
 | Coach endpoint without a current coach (`UnauthorizedError`) | 401 | `unauthorized` |
 | Unknown resource (service raises `NotFoundError`), a plan of another coach, or unknown URL | 404 | `not_found` |
+| Change of a locked plan (`PlanLockedError`) | 409 | `plan_locked` |
+| A database rule refused a write (trigger, SQLSTATE `P0001`), duplicate or missing reference (`23505`, `23503`) | 409 | `conflict` (the trigger's message, never SQL) |
+| `If-Match` does not match the plan version (`PreconditionFailedError`) | 412 | `plan_changed` |
 | Wrong method | 405 | `http_error` |
-| Invalid query or path parameter (Pydantic) | 422 | `validation_error` (+ `details` per field) |
+| Invalid query or path parameter or body field (Pydantic), unknown body field, or a value a rule does not allow (`InvalidValueError`: inactive exercise, one side of a symmetric exercise), other constraint (`22xxx`, `23514`) | 422 | `validation_error` (+ `details` per field) |
+| Deadlock, serialization failure, lock or statement timeout (`40P01`, `40001`, `55P03`, `57014`) | 503 | `service_unavailable` |
 | Database not reachable (SQLAlchemy `OperationalError` / `InterfaceError`, or a network error of a new asyncpg connection: refused, host not found, timeout) | 503 | `service_unavailable` |
 | Any other exception | 500 | `internal_error` — generic message to the client, stack trace only in the log |
 
@@ -145,12 +149,14 @@ The application never answers 200 to an error and never crashes on an exception;
 ## Database access
 
 - One session per request (`app/db/session.py`), `pool_pre_ping` against dropped connections; the engine is created on first use, so importing the app needs no database.
+- **One transaction per business operation:** repositories never commit; a write service method commits once at the end. On any error nothing is committed and the session rolls back when it closes, so a request never leaves half a change (e.g. an item without its pair side).
+- **Rules in two places:** the service checks the plan rules first (owner, lock, version, active exercise, symmetric side) and answers with a clear error; the database triggers stay the final guarantee (lock, status order, symmetric side). Write services lock the plan row `FOR UPDATE` first, so closing a check-in (which locks it `FOR SHARE`) cannot lock the plan in the middle of a change.
 - **No N+1 queries:** related data is loaded with `selectinload` / `joinedload` in a fixed number of queries per request (list: 2 queries; card: one query per relation).
 - The queries follow the indexes of the schema (e.g. `exercise_family_member(family_id)` for variations, the unique pair index of `exercise_relation` for progressions); see the [database report](../database/README.md).
 
 ## Tests and code quality
 
-- 99 tests: unit (services, plan display status, settings including the development coach, logging, errors), API integration with fake repositories (status codes including 401, validation, error body, metrics, the security scheme in OpenAPI), repository tests on the real database with the imported library and the test data. Coverage **99 %** with the database, **89 %** without (threshold 70 %).
+- 169 tests: unit (services including the plan builder, plan display status, settings including the development coach, logging, errors), API integration with fake repositories (status codes including 401, 409, 412, validation of bodies, error body, database errors translated, metrics, the security scheme in OpenAPI), tests on the real database with the imported library and the test data (repositories, and the plan builder with the triggers, each test rolled back). Coverage **99 %** with the database, **90 %** without (threshold 70 %).
 - All suites run in containers with one command: `scripts/test-in-docker.sh`. Strategy and numbers: [`docs/testing.md`](../testing.md).
 - Linters: `ruff check`, `ruff format --check` (no errors, no warnings in the test output).
 
