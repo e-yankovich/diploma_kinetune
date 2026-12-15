@@ -36,7 +36,9 @@ describe('App routes', () => {
     await userEvent.click(screen.getByRole('link', { name: 'Settings' }));
     expect(screen.getByRole('heading', { name: 'Settings', level: 1 })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('link', { name: /About Kinetune/ }));
-    expect(screen.getByRole('heading', { name: 'About Kinetune' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'About Kinetune', level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'How a class works' })).toBeInTheDocument();
+    expect(screen.queryByText(/version \d/i)).not.toBeInTheDocument();
   });
 
   it('shows the 404 page for an unknown URL', () => {

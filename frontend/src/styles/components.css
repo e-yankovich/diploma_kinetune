@@ -703,8 +703,27 @@
   color: var(--text-primary);
 }
 
-.prose {
-  max-width: 48rem;
+/* About: one text card */
+.about > :first-child {
+  margin-top: 0;
+}
+
+.about .card__title {
+  margin: var(--space-5) 0 var(--space-2);
+}
+
+.about ol,
+.about ul {
+  margin: 0;
+  padding-left: var(--space-5);
+}
+
+.about li + li {
+  margin-top: var(--space-1);
+}
+
+.about > .muted:last-child {
+  margin: var(--space-5) 0 0;
 }
 
 /* families (Figma "Library / Families"): the whole card opens the family */
