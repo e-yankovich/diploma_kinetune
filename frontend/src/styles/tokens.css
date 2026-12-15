@@ -24,6 +24,8 @@
   /* error text and the outline of a field with an error */
   --status-error: #ad3c19; /* 5.0:1 on error-bg, 6.1:1 on white */
   --error-bg: #fbe3da;
+  /* green arrow of "Easier" */
+  --status-success: #3d7a1c; /* 5.3:1 on white */
 
   /* chips: mode, difficulty, status, load (dark text on all of them) */
   --chip-dynamic: #e3f0d6;
@@ -35,6 +37,11 @@
   --chip-neutral: #e3e1da; /* Scheduled, Closed, Completed, Draft */
   --chip-ready: #e3f0d6;
   --chip-locked: #e6e4ff;
+
+  /* joint load bars (graphics; the level is also written in words) */
+  --load-low: #8fc96b;
+  --load-medium: #f0c05a;
+  --load-high: #e0805f;
 
   /* recommendation tags */
   --tag-replacement: #ffe0d3;

@@ -1,5 +1,5 @@
 // Display labels for API codes (one place, no magic strings in components).
-import type { ExerciseMode, LoadLevel, StartingPose, VariationLevel } from '../types/api';
+import type { ExerciseMode, LoadLevel, StartingPose } from '../types/api';
 
 export function humanize(code: string): string {
   const text = code.replace(/_/g, ' ');
@@ -17,11 +17,5 @@ export function poseLabel(pose: StartingPose): string {
 }
 
 export const LOAD_LABEL: Record<LoadLevel, string> = { low: 'Low', medium: 'Medium', high: 'High' };
-
-export const LEVEL_LABEL: Record<VariationLevel, string> = {
-  same_level: 'Same level',
-  easier: 'Easier',
-  harder: 'Harder',
-};
 
 export const DIFFICULTY_LABEL: Record<number, string> = { 1: 'Easy', 2: 'Medium', 3: 'Hard' };

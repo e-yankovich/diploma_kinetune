@@ -53,8 +53,14 @@ export const bodyAreas: BodyArea[] = [
 export const detail: ExerciseDetail = {
   ...exercises[1],
   description: 'Rotation of foot in circular motions from the ankle joint standing on one leg.',
-  joints: [{ joint: 'ankle', is_primary: true, load_level: 'medium' }],
-  muscles: [{ muscle: 'calves', is_primary: true }],
+  joints: [
+    { joint: 'ankle', is_primary: true, load_level: 'medium' },
+    { joint: 'knee', is_primary: false, load_level: 'low' },
+  ],
+  muscles: [
+    { muscle: 'calves', is_primary: true },
+    { muscle: 'tibialis_anterior', is_primary: false },
+  ],
   compensations: [],
   variations: [
     { id: 2, name: 'Ankle Circles – Seated', difficulty: 1, level: 'easier' },

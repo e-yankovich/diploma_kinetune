@@ -28,14 +28,14 @@ flowchart TB
         LibHeader[LibraryHeader: Exercises / Families tabs]
         Filters[ExerciseFilterBar:<br/>search + filter pills]
         Table[ExerciseTable]
-        RefList[ExerciseRefList]
+        Detail[JointLoadList, RelatedList]
         Ui[Button, Chip, Card, PageHeader]
         Skel[Skeleton]
         Msg[StateMessage]
         Toasts[Toasts]
     end
     subgraph Logic[hooks/ + api/ — data and API]
-        Hooks[useExercises, useExercise, useFamilies, useBodyAreas<br/>useAsync: loading, error, retry<br/>usePagedList: pages, Show more]
+        Hooks[useExercises, useExercise, useFamilies, useBodyAreas, useOpenFamily<br/>useAsync: loading, error, retry<br/>usePagedList: pages, Show more]
         Service[api/exercises.ts]
         Client[api/client.ts<br/>fetch wrapper, ApiError]
     end
@@ -116,7 +116,11 @@ flowchart LR
     start -. unknown URL .-> nf["404 page"] -- Go to the start page --> sessions
 ```
 
-Main flow ("find a gentler exercise"): open the library → filter by family → open the exercise → pick a variation marked **Easier** → check its joints and load.
+Main flow ("find a gentler exercise"): open the library → filter by body part or family → open the exercise → pick a version under **Easier** → check its muscles and joint load.
+
+The **exercise card** follows the design: chips with the main facts (mode, difficulty, starting pose, symmetric or "Asymmetric · per side", seconds per repetition); Description (hidden when empty); Muscles and joints (main muscles, secondary muscles, joint load as a three-step bar with the level also in words); Families (each chip opens the list filtered by that family); Easier and harder (US1.3: regressions under ↓ Easier, same-level variations under = Same level, progressions under ↑ Harder; one step each; a variation that is also a regression or progression is listed only there); Compensation (any one of the listed exercises satisfies the rule). Two columns from 64em, one column below. On desktop a "‹ Library" link leads back to the list; on mobile the Back button of the top bar does it.
+
+The **Families** tab loads all families at once (about 20, the endpoint is not paginated) and searches them by name in the browser. Each card shows the number of active exercises, the first three by name and "+ N more"; the whole card opens the filtered list.
 
 ## Error handling and loading
 
@@ -145,7 +149,7 @@ All API errors are logged to the console by `utils/logger.ts` with status, code 
 
 The style "soft aura" comes from the design file. `tokens.css` holds every value, named after the design's colour variables (`bg/canvas` → `--bg-canvas`): a warm light canvas, white cards with a large radius (24 px), pill-shaped buttons, a lime accent `#d4f25a` for the main action and a dark fill for secondary filled buttons. One fixed background layer with soft colour blobs (`body::before`) is drawn with CSS gradients, so no image is downloaded. Chip colours are the same everywhere: mode (Dynamic / Static / Stato-dynamic), difficulty (Easy / Medium / Hard), load level and status.
 
-Shared components: `Button` (`primary`, `dark`, `secondary`; size `large` = 56 px), `Chip` (`ModeChip`, `DifficultyChip`, `LoadChip`, `LevelChip`), `Card`, `PageHeader`, `LibraryHeader` (segmented tabs). Icons (sections, gear, Back) are the SVG files of the design in `src/assets/icons/`. The system font is used for now (no font download); the design's Inter can be added later in `tokens.css`.
+Shared components: `Button` (`primary`, `dark`, `secondary`; size `large` = 56 px), `Chip` (tones incl. `plain`; `ModeChip`, `DifficultyChip`), `Card`, `PageHeader`, `LibraryHeader` (segmented tabs). Icons (sections, gear, Back) are the SVG files of the design in `src/assets/icons/`. The system font is used for now (no font download); the design's Inter can be added later in `tokens.css`.
 
 ## Tech stack
 
