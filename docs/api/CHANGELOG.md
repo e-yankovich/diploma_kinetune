@@ -2,6 +2,11 @@
 
 All notable changes to the Kinetune API. Versions follow semantic versioning.
 
+## 0.8.0 — 2026-12-16
+
+Added (plan picker of New session, US3.1):
+- `GET /api/v1/plans`: query parameter `schedulable=true` lists only the plans a session can use (status `reviewed`, ready or locked).
+
 ## 0.7.0 — 2026-12-15
 
 Added (public check-in, US3.2, US3.3):

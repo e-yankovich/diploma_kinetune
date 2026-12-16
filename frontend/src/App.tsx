@@ -1,5 +1,6 @@
 // Routes of the SPA. Main sections use the shell with the tab bar on mobile;
-// inner screens (exercise card, plan, Settings, About, 404) use the shell with a Back button.
+// inner screens (exercise card, plan, session, Settings, About, 404) use the shell with a Back
+// button; the full-screen QR code has no shell.
 // The library tabs are routes under /library; the old addresses redirect.
 import { Navigate, Route, Routes, useParams } from 'react-router-dom';
 import { Layout } from './components/Layout';
@@ -10,6 +11,8 @@ import { FamiliesPage } from './pages/FamiliesPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { PlanBuilderPage } from './pages/PlanBuilderPage';
 import { PlansPage } from './pages/PlansPage';
+import { SessionPage } from './pages/SessionPage';
+import { SessionQrPage } from './pages/SessionQrPage';
 import { SessionsPage } from './pages/SessionsPage';
 import { SettingsPage } from './pages/SettingsPage';
 
@@ -22,6 +25,8 @@ function OldExerciseRedirect() {
 export function App() {
   return (
     <Routes>
+      {/* full screen for a projector: no navigation */}
+      <Route path="/sessions/:id/qr" element={<SessionQrPage />} />
       <Route element={<Layout />}>
         <Route index element={<Navigate to="/sessions" replace />} />
         <Route path="/sessions" element={<SessionsPage />} />
@@ -37,6 +42,7 @@ export function App() {
         <Route path="/library/exercises/:id" element={<ExerciseDetailPage />} />
         {/* one route for /plans/new and /plans/:id: creating the plan keeps the same page */}
         <Route path="/plans/:id" element={<PlanBuilderPage />} />
+        <Route path="/sessions/:id" element={<SessionPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/about" element={<AboutPage />} />
         <Route path="*" element={<NotFoundPage />} />

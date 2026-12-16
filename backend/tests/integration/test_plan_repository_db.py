@@ -56,6 +56,8 @@ def test_only_the_coach_plans_with_display_status_filters():
         assert not (locked & ready or locked & draft or ready & draft)
         # case-insensitive; plan 7 is the copy "Hips and hamstrings (copy)"
         assert set(await ids(repo, q="HAMSTRING")) == {1, 7}
+        # the plan picker of a new session: ready and locked plans, never a draft
+        assert set(await ids(repo, schedulable=True)) == locked | ready
 
     with_session(test)
 

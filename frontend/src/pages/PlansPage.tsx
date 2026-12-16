@@ -2,8 +2,8 @@
 // All / Draft / Ready / Locked, sort (Recently used by default), count, "Show
 // more" (20 plans at a time). The filters live in the global state, so they
 // are kept when the coach opens a plan and comes back.
-// Row actions: Draft -> "Continue" (opens the plan), "…" -> Duplicate.
-// "Schedule" (ready and locked plans) comes with the sessions (step 5).
+// Row actions: Draft -> "Continue" (opens the plan), Ready and Locked ->
+// "Schedule" (the session form with the plan chosen), "…" -> Duplicate.
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiError } from '../api/client';

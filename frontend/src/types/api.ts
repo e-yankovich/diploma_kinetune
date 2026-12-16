@@ -204,3 +204,50 @@ export interface ApiErrorBody {
     request_id?: string | null;
   };
 }
+
+// ---- sessions (docs/api/reference/sessions.md) ----
+
+export type SessionStatus = 'open' | 'closed' | 'reviewed' | 'done';
+/** Status shown to the coach, calculated by the backend from the status, the day and the end. */
+export type SessionDisplayStatus =
+  | 'scheduled'
+  | 'checkin_open'
+  | 'checkin_closed'
+  | 'ready'
+  | 'completed'
+  | 'not_completed';
+export type SessionScope = 'upcoming' | 'past';
+
+export interface SessionPlan {
+  id: number;
+  title: string;
+  status: PlanSummary['status'];
+  display_status: PlanDisplayStatus;
+  duration_sec: number;
+  item_count: number;
+}
+
+export interface SessionSummary {
+  id: number;
+  group_name: string;
+  starts_at: string;
+  /** start + calculated plan duration */
+  ends_at: string;
+  status: SessionStatus;
+  display_status: SessionDisplayStatus;
+  checkin_count: number;
+  plan: SessionPlan;
+}
+
+export interface SessionDetail extends SessionSummary {
+  /** the participant link is /c/<checkin_token> */
+  checkin_token: string;
+  checkin_closed_at: string | null;
+  participants_present: number | null;
+  created_at: string;
+}
+
+export interface CheckinCount {
+  count: number;
+  status: SessionStatus;
+}

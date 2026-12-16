@@ -22,13 +22,22 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly requestId: string | null;
+  /** one entry per invalid field (validation_error only) */
+  readonly details: { location: string; message: string }[];
 
-  constructor(status: number, code: string, message: string, requestId: string | null = null) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    requestId: string | null = null,
+    details: { location: string; message: string }[] = [],
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
     this.requestId = requestId;
+    this.details = details;
   }
 
   /** Message for the user: the API message for 404/409/422, a generic one otherwise. */
@@ -104,6 +113,7 @@ async function request<T>(url: string, init: RequestInit): Promise<T> {
       body?.error.code ?? 'http_error',
       body?.error.message ?? STATUS_MESSAGE[response.status] ?? response.statusText,
       body?.error.request_id ?? response.headers.get('X-Request-ID'),
+      body?.error.details ?? [],
     );
     logger.error('api error', {
       url,
@@ -113,5 +123,7 @@ async function request<T>(url: string, init: RequestInit): Promise<T> {
     });
     throw error;
   }
+  // 204 No Content (e.g. DELETE /sessions/{id}) has no body
+  if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
 }

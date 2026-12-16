@@ -1,7 +1,7 @@
 // A locked plan (Figma "4b · Locked plan"): read only, by phase. A plan is
 // locked for ever once the check-in of a session that uses it is closed, so
 // past classes keep exactly this plan; changes go into a copy ("Duplicate to
-// edit"). "Schedule a session" comes with the sessions (plan step 5).
+// edit"). It can still be used for new sessions ("Schedule a session").
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ApiError } from '../api/client';
@@ -10,10 +10,11 @@ import { useAppState } from '../state/appState';
 import { PHASES, type PlanDetail } from '../types/api';
 import { plural } from '../utils/format';
 import { formatClock, itemsOf, PHASE_LABEL, phaseSeconds } from '../utils/planBuilder';
-import { itemFactsText, lockedFactsText } from '../utils/planText';
+import { itemFactsText, lockedFactsText, scheduleLink } from '../utils/planText';
 import { Button } from './Button';
 import { Chip } from './Chip';
 import { PlanStatusChip } from './PlanTable';
+import { buttonClass } from './buttonClass';
 
 export function LockedPlanView({ plan }: { plan: PlanDetail }) {
   const navigate = useNavigate();
@@ -59,10 +60,14 @@ export function LockedPlanView({ plan }: { plan: PlanDetail }) {
         </svg>
         <p>
           This plan was used in {plural(plan.used_count, 'class', 'classes')}, so it can’t be
-          changed: past classes keep exactly this plan. Make a copy to edit it.
+          changed: past classes keep exactly this plan. You can still schedule it. Make a copy to
+          edit it.
         </p>
       </div>
       <div className="locked-plan__actions">
+        <Link to={scheduleLink(plan.id)} className={buttonClass({ size: 'large' })}>
+          Schedule a session
+        </Link>
         <Button variant="secondary" size="large" disabled={busy} onClick={() => void duplicate()}>
           Duplicate to edit
         </Button>

@@ -1,11 +1,12 @@
 // Plans list as a table (Figma "3 · Plans list"). On small screens each row is
 // laid out as a card (name + status, then one line of facts): one markup, no
 // horizontal scroll. The name link covers the row and opens the plan; the row
-// actions (Continue, the "…" menu) lie above it and are shown on desktop only.
+// actions (Continue for a draft, Schedule for a ready or locked plan, the "…" menu) lie
+// above it and are shown on desktop only.
 import { Link } from 'react-router-dom';
 import type { PlanSummary } from '../types/api';
 import { formatDay, formatMinutes } from '../utils/format';
-import { factsText, usageText } from '../utils/planText';
+import { factsText, scheduleLink, usageText } from '../utils/planText';
 import { Chip } from './Chip';
 import { RowMenu } from './RowMenu';
 import { buttonClass } from './buttonClass';
@@ -82,13 +83,21 @@ export function PlanTable({ plans, copyingId, onDuplicate, now = new Date() }: P
                 {plan.last_used_at ? formatDay(plan.last_used_at, now) : '—'}
               </td>
               <td className="plan-table__wide plan-table__actions">
-                {plan.display_status === 'draft' && (
+                {plan.display_status === 'draft' ? (
                   <Link
                     to={`/plans/${plan.id}`}
                     className={buttonClass({ variant: 'secondary' })}
                     aria-label={`Continue ${plan.title}`}
                   >
                     Continue
+                  </Link>
+                ) : (
+                  <Link
+                    to={scheduleLink(plan.id)}
+                    className={buttonClass({ variant: 'secondary' })}
+                    aria-label={`Schedule ${plan.title}`}
+                  >
+                    Schedule
                   </Link>
                 )}
                 <RowMenu

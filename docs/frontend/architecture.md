@@ -1,6 +1,6 @@
 # Frontend architecture
 
-Single Page Application for the coach. **Prototype slice (v0.1.0):** the coach UI shell (navigation, Settings, About) the exercise library (list with search, instant filters, sorting and "Show more"; exercise card; families) the plans list (search, status filter, sort, "Show more", Duplicate) and the plan builder (autosave, exercise picker, drag-and-drop, live plan check, Finish). and the locked plan view (read only, "Duplicate to edit"). Sessions are a placeholder until they are built; login comes later (plan step 6). Code: `frontend/`.
+Single Page Application for the coach. **Prototype slice (v0.1.0):** the coach UI shell (navigation, Settings, About) the exercise library (list with search, instant filters, sorting and "Show more"; exercise card; families) the plans list (search, status filter, sort, "Show more", Duplicate) and the plan builder (autosave, exercise picker, drag-and-drop, live plan check, Finish). the locked plan view (read only, "Duplicate to edit", "Schedule a session") and the sessions (list, New session with a plan picker, session page with the live check-in counter, QR code and link, Close check-in, edit and delete, full-screen QR). The participant check-in form comes next (step 5.4); login comes later (plan step 6). Code: `frontend/`.
 
 How to run it and its tests: [README → Quick start](../../README.md#quick-start), [Commands](#commands) below, [testing](../testing.md).
 
@@ -45,7 +45,7 @@ flowchart TB
     end
     subgraph Main[App.tsx — main sections: Layout with the tab bar]
         R0["/ → /sessions"]
-        R6["/sessions<br/>SessionsPage (placeholder)"]
+        R6["/sessions<br/>SessionsPage"]
         R7["/plans<br/>PlansPage"]
         R1["/library/exercises<br/>ExerciseListPage"]
         R3["/library/families<br/>FamiliesPage"]
@@ -54,9 +54,13 @@ flowchart TB
     subgraph Inner[inner screens: Layout inner, Back button]
         R2["/library/exercises/:id<br/>ExerciseDetailPage"]
         R10["/plans/new, /plans/:id<br/>PlanBuilderPage"]
+        R11["/sessions/:id<br/>SessionPage"]
         R8["/settings<br/>SettingsPage"]
         R4["/about<br/>AboutPage"]
         R5["*<br/>NotFoundPage"]
+    end
+    subgraph Bare[full screen, no navigation]
+        R12["/sessions/:id/qr<br/>SessionQrPage"]
     end
     subgraph Components[components/ — reusable UI]
         Layout[Layout: top bar, top nav,<br/>tab bar, Back button]
@@ -65,6 +69,7 @@ flowchart TB
         Search[SearchBox, PillSelect]
         Table[ExerciseTable]
         Plans[PlanTable, PlanStatusChip, RowMenu]
+        Sessions[SessionList, NextSessionCard,<br/>SessionFormDialog, PlanPicker,<br/>PresentDialog, QrCode]
         Detail[JointLoadList, RelatedList]
         Ui[Button, Chip, Card, PageHeader]
         Skel[Skeleton]
@@ -72,14 +77,17 @@ flowchart TB
         Toasts[Toasts]
     end
     subgraph Logic[hooks/ + api/ — data and API]
-        Hooks[useExercises, useExercise, useFamilies, useBodyAreas, useOpenFamily, usePlans<br/>useAsync: loading, error, retry<br/>usePagedList: pages, Show more]
-        Service[api/exercises.ts, api/plans.ts]
+        Hooks[useExercises, useExercise, useFamilies, useBodyAreas, useOpenFamily, usePlans,<br/>useSessions, useCheckinCount (polling)<br/>useAsync: loading, error, retry<br/>usePagedList: pages, Show more]
+        Service[api/exercises.ts, api/plans.ts, api/sessions.ts]
         Client[api/client.ts<br/>fetch wrapper: apiGet, apiPost, ApiError]
     end
     State[(state/appState.ts<br/>global: library filters,<br/>plans filters, toasts)]
     API[[Backend /api/v1]]
     main --> Main
     main --> Inner
+    main --> Bare
+    Bare --> Components
+    Bare --> Hooks
     Main --> Components
     Inner --> Components
     Main --> Hooks
@@ -100,6 +108,9 @@ flowchart TB
 - **Pagination: "Show more".** Lists load 20 items (`limit=20&offset=…`, [API pagination](../api/strategy.md#pagination)); "Show more · N left" appends the next page, so the coach keeps the place in the list. No infinite scroll (the end of the list and the tab bar stay reachable) and no page numbers (the coach looks for an exercise, not a page). A response for old filters is dropped; if a further page fails, the shown items stay and a toast explains the error. When the coach comes back from an exercise, the filters are kept and the first page is loaded again.
 - **Plan builder: autosave, one request per action.** Every action (rename, target, add, reps, side, move, remove) is one request (`hooks/usePlanBuilder.ts`); there is no "Save" request. Writes go through one queue, so they reach the server in the order the coach made them, and each carries the plan version it is based on (`If-Match`); the answer is the whole plan with its new version. Moves and removals are shown at once (optimistic) and the server answer replaces them. On any error (412 "changed meanwhile", 409 locked, network) a toast explains it and the plan is loaded again, so the screen always shows what is saved. After each saved change the plan check (`GET /plans/{id}/check`) runs again; an answer for an older version is dropped. A new plan (`/plans/new`) is created on the coach's first action (a name or the first exercise, "Untitled plan" without a name); opening the page and leaving creates nothing. Then the address becomes `/plans/{id}` without a new history entry.
 - **Drag-and-drop with dnd-kit.** Items are reordered within a phase and moved to another phase (also into an empty one) with the handle; the same works with the keyboard (focus the handle, Space, arrow keys, Space) and is announced to screen readers by dnd-kit. One drop = one move request. Screen readers hear the exercise name and the place ("Ankle Circles – Standing is over position 1 of the warm-up.") instead of the internal ids dnd-kit would read (`dragAnnouncements` in `utils/planBuilder.ts`).
+- **Live check-in counter: polling.** `useCheckinCount` asks `GET /sessions/{id}/checkins/count` every 5 s while the check-in is open and the tab is visible (Page Visibility API), asks once more when the tab becomes visible again, stops when the status leaves `open` and keeps the last number on a network error (decided 10 Dec 2026). The session page loads the session again when the live status changes. No SSE or WebSocket: a number that changes a few times before a class does not need a push channel, and polling works through nginx and any proxy without extra setup.
+- **QR code in the browser.** `QrCode` draws the check-in link with `qrcode` (MIT) as one SVG path (no canvas, no `innerHTML`, no image request to a third party); the link is `<origin>/c/<token>`. The full-screen QR page shows only the date and time of the class, never the group name (participants do not see it, decided 16 Dec 2026).
+- **Studio time.** Session dates and times are entered and shown in the studio time zone Europe/Vilnius (`utils/sessionTime.ts`, offsets from `Intl`), whatever the zone of the coach's device.
 - **Types:** `types/api.ts` mirrors the API data models ([docs/api/reference/data-models.md](../api/reference/data-models.md)); no `any` (ESLint rule `no-explicit-any` is an error).
 
 ## Project structure
@@ -108,11 +119,11 @@ flowchart TB
 |---|---|
 | `src/pages/` | Route containers |
 | `src/components/` | Reusable UI: layout, buttons, chips, cards, page header, form, table, lists, skeletons, state messages, toasts, error boundary |
-| `src/hooks/` | `useAsync`, `usePagedList`, the library and plans data hooks, `usePlanBuilder` (plan state, write queue, plan check), `useMediaQuery` |
-| `src/api/` | HTTP client (GET, POST, PATCH, DELETE, `If-Match`) and the exercise and plan services |
+| `src/hooks/` | `useAsync`, `usePagedList`, the library and plans data hooks, `usePlanBuilder` (plan state, write queue, plan check), `useSessions` and `useCheckinCount` (live counter), `useMediaQuery` |
+| `src/api/` | HTTP client (GET, POST, PATCH, DELETE, `If-Match`, field details of 422 errors) and the exercise, plan and session services |
 | `src/state/` | Global state (context, reducer, provider) |
 | `src/types/` | API data interfaces and enumerations |
-| `src/utils/` | Labels, validation rules, date and plan texts, plan builder helpers (phase times, local move, target state, reps check, rule titles), logger |
+| `src/utils/` | Labels, validation rules, date, plan and session texts, studio time, plan builder helpers (phase times, local move, target state, reps check, rule titles), logger |
 | `src/styles/` | `tokens.css` (palette, type, spacing) → `base.css` → `layout.css` → `components.css` |
 
 ## API used
@@ -126,6 +137,9 @@ The client uses the endpoints documented in [docs/api](../api/README.md):
 | Families | `GET /api/v1/families` |
 | Plans list | `GET /api/v1/plans` (`q`, `status`, `sort`, `limit`, `offset`), `POST /api/v1/plans/{id}/copies` |
 | Plan builder | `GET /api/v1/plans/{id}`, `POST /api/v1/plans`, `PATCH /api/v1/plans/{id}`, `POST /api/v1/plans/{id}/items`, `PATCH` and `DELETE /api/v1/plans/{id}/items/{item_id}`, `GET /api/v1/plans/{id}/check`, `POST /api/v1/plans/{id}/finish`; exercise picker: `GET /api/v1/exercises` (active only), `GET /api/v1/families` |
+| Sessions | `GET /api/v1/sessions` (`scope` upcoming / past, `limit`, `offset`), `POST /api/v1/sessions`, `GET /api/v1/sessions/groups` (group suggestions) |
+| Plan picker | `GET /api/v1/plans?schedulable=true` (ready and locked plans; `q`, `sort`) |
+| Session page | `GET`, `PATCH`, `DELETE /api/v1/sessions/{id}`, `POST /api/v1/sessions/{id}/close`, `PATCH` participants present, `GET /api/v1/sessions/{id}/checkins/count` (every 5 s) |
 
 In development Vite proxies `/api` to the backend (`API_PROXY_TARGET`, default `http://localhost:8000`); in the container nginx serves the build and proxies `/api` to the backend service, so the browser talks to one origin (no CORS).
 
@@ -138,17 +152,25 @@ The shell (`components/Layout.tsx`) is the same on every screen; the main sectio
 | Main sections (Sessions, Plans, Library) | Top bar: Kinetune · Sessions · Plans · Library · gear (Settings) | Top bar: Kinetune · gear; floating bottom tab bar Sessions · Plans · Library |
 | Inner screens (exercise card, Settings, About, 404) | Same top bar | Only a Back button in the top bar, no tab bar |
 
-Back returns to the previous page of the app; when the screen was opened directly, it goes to the parent screen (exercise card → library, a plan → plans list, About → Settings, others → Sessions). The active section is marked with `aria-current="page"`; a "Skip to content" link is the first focusable element. The Library section has two tabs, Exercises and Families, which are routes (`/library/exercises`, `/library/families`); the old addresses `/exercises`, `/exercises/:id` and `/families` redirect to them. About is not in the main navigation: it is linked from Settings (and later from the login page). It is one text card: what the platform does, how a class works, families and easier/harder versions, privacy of check-ins. It shows no version number and no build status (the Sessions and plan builder placeholders say what is not built yet).
+Back returns to the previous page of the app; when the screen was opened directly, it goes to the parent screen (exercise card → library, a plan → plans list, About → Settings, others → Sessions). The active section is marked with `aria-current="page"`; a "Skip to content" link is the first focusable element. The Library section has two tabs, Exercises and Families, which are routes (`/library/exercises`, `/library/families`); the old addresses `/exercises`, `/exercises/:id` and `/families` redirect to them. About is not in the main navigation: it is linked from Settings (and later from the login page). It is one text card: what the platform does, how a class works, families and easier/harder versions, privacy of check-ins. It shows no version number and no build status.
 
-The **plans list** (`/plans`, Figma "3 · Plans list") shows the coach's plans 20 at a time with "Show more": search by name (the same `SearchBox` as the library: 300 ms pause, 2–100 characters), status filter All / Draft / Ready / Locked (a segmented control, buttons with `aria-pressed`), sort Recently used (default) / Last edited / Name / Duration, and the count next to the title. Status, duration, "used in N classes" and "last used" come from the API (`display_status`, `duration_sec`, `used_count`, `last_used_at`; decided 10 Dec 2026); dates are shown in the studio time zone (Europe/Vilnius) as "Tue, 15 Dec", edits as "edited today / yesterday / N days ago". Desktop: a table; the name opens the plan, a draft has "Continue", the "…" menu has Duplicate (the copy is a new draft; a toast names it and the list reloads). Mobile (from 360 px): one card per plan with the status chip and one line "45 min · 16 exercises · last used Tue, 15 Dec"; the card opens the plan; no row buttons, as in the design. "Schedule" for ready and locked plans comes with the sessions (step 5).
+The **plans list** (`/plans`, Figma "3 · Plans list") shows the coach's plans 20 at a time with "Show more": search by name (the same `SearchBox` as the library: 300 ms pause, 2–100 characters), status filter All / Draft / Ready / Locked (a segmented control, buttons with `aria-pressed`), sort Recently used (default) / Last edited / Name / Duration, and the count next to the title. Status, duration, "used in N classes" and "last used" come from the API (`display_status`, `duration_sec`, `used_count`, `last_used_at`; decided 10 Dec 2026); dates are shown in the studio time zone (Europe/Vilnius) as "Tue, 15 Dec", edits as "edited today / yesterday / N days ago". Desktop: a table; the name opens the plan, a draft has "Continue", the "…" menu has Duplicate (the copy is a new draft; a toast names it and the list reloads). Mobile (from 360 px): one card per plan with the status chip and one line "45 min · 16 exercises · last used Tue, 15 Dec"; the card opens the plan; no row buttons, as in the design. Ready and locked plans have "Schedule" (desktop), which opens New session with that plan chosen (`/sessions?new=1&plan=ID`).
 
-The **plan builder** (`/plans/new`, `/plans/:id`, Figma "4 · Plan builder") shows the plan in three phases (Warm-up, Main part, Cool-down). Above them: the name with a pencil to rename it, the status (Draft / Ready), the save state ("Saving…", "All changes saved", "Not saved") and a duration card (calculated minutes, the target as a choice of 10–125 minutes, "Within ±5 min" or "N min over/under the target", a bar with the target mark, the time of each phase). Each item shows its number, name, mode, difficulty and seconds per repetition, the reps (1–200, saved on Enter or when the field is left, Escape restores), the side (Both sides / Left / Right; "Symmetric" for symmetric exercises; Left adds the Right item right after it, decided 10 Dec 2026), the time and a remove button. A new exercise gets 10 reps (decided 15 Dec 2026; the coach changes them in the row). Exercises taken out of the library show "Not in the library any more". Wide screens (≥ 75em): three columns — the library panel (phase "Add to", search, Mode / Difficulty / Family, a + button per exercise), the plan, the plan check. Narrower screens: the plan alone; "Add" of a phase opens the library full screen with that phase chosen; a "N warnings · Show" bar opens the plan check as a bottom sheet. The plan check shows a card per warning: a short title by the meaning of the rule (`RULE_TITLE` in `utils/planBuilder.ts`, no BR codes), the API message and "Show in plan" (highlights the items for 5 seconds and scrolls to them), then "Passed · N rules". "Save as draft" only goes back to the list (everything is saved). "Finish plan" needs a target ("Set the target duration first."); without warnings the plan becomes Ready and the list opens with a toast; with warnings a dialog "Finish with N warnings?" lists the rules and offers "Finish anyway" / "Back to plan". A **locked plan** (Figma "4b · Locked plan") opens read only on the same route, not in the builder: the title with the Locked chip, one line "40 min · 18 exercises · used in 2 classes, last on Tue, 1 Dec", a banner "This plan was used in N classes, so it can’t be changed: past classes keep exactly this plan. Make a copy to edit it.", the button "Duplicate to edit" (the copy opens in the builder, a toast names it) and the plan by phase: number, name, "20 reps × 4 s · Symmetric / Both sides / Left / Right", time; exercises taken out of the library are marked. No plan check runs for a locked plan. "Schedule a session" of the design comes with the sessions (step 5).
+The **plan builder** (`/plans/new`, `/plans/:id`, Figma "4 · Plan builder") shows the plan in three phases (Warm-up, Main part, Cool-down). Above them: the name with a pencil to rename it, the status (Draft / Ready), the save state ("Saving…", "All changes saved", "Not saved") and a duration card (calculated minutes, the target as a choice of 10–125 minutes, "Within ±5 min" or "N min over/under the target", a bar with the target mark, the time of each phase). Each item shows its number, name, mode, difficulty and seconds per repetition, the reps (1–200, saved on Enter or when the field is left, Escape restores), the side (Both sides / Left / Right; "Symmetric" for symmetric exercises; Left adds the Right item right after it, decided 10 Dec 2026), the time and a remove button. A new exercise gets 10 reps (decided 15 Dec 2026; the coach changes them in the row). Exercises taken out of the library show "Not in the library any more". Wide screens (≥ 75em): three columns — the library panel (phase "Add to", search, Mode / Difficulty / Family, a + button per exercise), the plan, the plan check. Narrower screens: the plan alone; "Add" of a phase opens the library full screen with that phase chosen; a "N warnings · Show" bar opens the plan check as a bottom sheet. The plan check shows a card per warning: a short title by the meaning of the rule (`RULE_TITLE` in `utils/planBuilder.ts`, no BR codes), the API message and "Show in plan" (highlights the items for 5 seconds and scrolls to them), then "Passed · N rules". "Save as draft" only goes back to the list (everything is saved). "Finish plan" needs a target ("Set the target duration first."); without warnings the plan becomes Ready and the list opens with a toast; with warnings a dialog "Finish with N warnings?" lists the rules and offers "Finish anyway" / "Back to plan". A **locked plan** (Figma "4b · Locked plan") opens read only on the same route, not in the builder: the title with the Locked chip, one line "40 min · 18 exercises · used in 2 classes, last on Tue, 1 Dec", a banner "This plan was used in N classes, so it can’t be changed: past classes keep exactly this plan. Make a copy to edit it.", the button "Duplicate to edit" (the copy opens in the builder, a toast names it) and the plan by phase: number, name, "20 reps × 4 s · Symmetric / Both sides / Left / Right", time; exercises taken out of the library are marked. No plan check runs for a locked plan. "Schedule a session" opens New session with this plan chosen; the banner adds "You can still schedule it."
+
+
+The **sessions** home (`/sessions`, Figma "1 · Sessions") shows "New session", the next session as a large card and the tabs Upcoming / Past (20 at a time, "Show more"; the next session is not repeated in the list). The next session card has "Show QR" and "Close check-in" while the check-in is open, otherwise "Open session". Desktop: a table (date, time, group, plan, status); mobile: cards with a date tile. Status chips: Scheduled, Check-in open (with a dot), Check-in closed, Ready to teach, Completed, Not completed. **New session** is a dialog (a bottom sheet on phones): date, start time, group (suggestions from earlier sessions as chips and a list), plan; the plan field opens the plan picker as the second step of the same dialog (search, sort A–Z / Duration, "Recently used", all ready and locked plans, "+ New plan"; drafts are not listed, a hint says so). A summary line shows the date, time range and length. Field errors of the API are shown at their fields. After creating, the session page opens. The **session page** (`/sessions/:id`) shows the date and time, the group, the plan and the status; the check-in count (live while open); the share card (QR code, link, "Copy link", "Show QR") right after the count on phones and in its own column on desktop; the class plan link; "Close check-in" with a stepper dialog (default = the check-ins, 1–200, a warning when fewer people than check-ins); after closing, the number present with "Change" while the session is closed. "Edit session" uses the same dialog (after check-ins the date is fixed, only changed fields are sent); "Delete session" asks first and is disabled once anyone has checked in. The check-in summary and the recommendations come with steps 5.5 and 7. The **full-screen QR** (`/sessions/:id/qr`, no navigation) shows "Scan to check in", the date and time, the QR code, the live count and the link; × or Escape goes back.
 
 ## User flows
 
 ```mermaid
 flowchart LR
-    start((Open app)) --> sessions["/sessions<br/>(placeholder)"]
+    start((Open app)) --> sessions["/sessions<br/>next session + list"]
+    sessions -- New session<br/>(plan picker) --> session["/sessions/:id<br/>session page"]
+    sessions -- a session, Open session --> session
+    session -- Show QR --> qr["/sessions/:id/qr<br/>full-screen QR"] -- × / Escape --> session
+    session -- Close check-in / Change /<br/>Edit / Delete --> session
+    plans -- Schedule --> sessions
     sessions -- tab Plans --> plans["/plans<br/>plans list"]
     plans -- search / status / sort /<br/>Show more / Duplicate --> plans
     plans -- a plan, Continue,<br/>New plan --> plan["/plans/:id, /plans/new<br/>plan builder"]
@@ -157,6 +179,7 @@ flowchart LR
     plan -- Back, Save as draft<br/>(filters kept) --> plans
     plans -- a locked plan --> locked["/plans/:id<br/>locked plan (read only)"]
     locked -- Duplicate to edit --> plan
+    locked -- Schedule a session --> sessions
     sessions -- tab Library --> list["/library/exercises<br/>list + filters"]
     sessions -- gear --> settings["/settings"] -- About Kinetune --> about["/about"]
     list -- filter / search / sort /<br/>Show more --> list

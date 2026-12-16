@@ -33,6 +33,7 @@ PLAN_CHECK_RULES = range(1, 9)  # BR1–BR8
 class PlanFilter:
     q: str | None = None
     display_status: PlanDisplayStatus | None = None  # None = all plans
+    schedulable: bool = False  # only plans a session can use: reviewed (ready or locked)
     sort: PlanSort = PlanSort.RECENTLY_USED
 
 
@@ -201,6 +202,8 @@ class SqlAlchemyPlanRepository:
         stmt, calculated = _plans_query(coach_id)
         if flt.q:
             stmt = stmt.where(Plan.title.ilike(f"%{flt.q}%"))  # bound parameter: no SQL injection
+        if flt.schedulable:
+            stmt = stmt.where(Plan.status == PlanStatus.REVIEWED.value)
         if flt.display_status:
             stmt = stmt.where(_status_condition(flt.display_status, calculated["is_locked"]))
         total = await self._session.scalar(select(func.count()).select_from(stmt.subquery()))

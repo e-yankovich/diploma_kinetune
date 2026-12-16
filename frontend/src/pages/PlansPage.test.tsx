@@ -39,7 +39,15 @@ describe('PlansPage', () => {
     expect(
       draft.getByRole('link', { name: 'Continue Shoulders (work in progress)' }),
     ).toHaveAttribute('href', '/plans/4');
+    expect(locked.getByRole('link', { name: 'Schedule Hips and hamstrings' })).toHaveAttribute(
+      'href',
+      '/sessions?new=1&plan=1',
+    );
     expect(within(rows[3]).getByText('Ready')).toBeInTheDocument();
+    expect(
+      within(rows[3]).getByRole('link', { name: 'Schedule Ankles and calves' }),
+    ).toBeInTheDocument();
+    expect(draft.queryByRole('link', { name: /Schedule/ })).not.toBeInTheDocument();
     expect(within(rows[3]).getByText('never used')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /New plan/ })).toHaveAttribute('href', '/plans/new');
   });

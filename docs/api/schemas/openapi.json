@@ -3,7 +3,7 @@
   "info": {
     "title": "Kinetune API",
     "description": "Hybrid recommendation system for adapting group training plans. Prototype slice: the exercise library (read-only) and the coach's plans (plan builder and plan check) and sessions (create, check-in link, close the check-in, aggregated check-in counts), and the public anonymous check-in form. Guides and examples: docs/api/ in the repository.",
-    "version": "0.7.0"
+    "version": "0.8.0"
   },
   "paths": {
     "/health": {
@@ -402,7 +402,7 @@
           "Plans"
         ],
         "summary": "List the coach's plans (paginated)",
-        "description": "Only the plans of the current coach. `display_status`: draft (also a completed plan with unconfirmed warnings), ready (reviewed, not locked) or locked. Default sort `recently_used`: the plan used last first, never-used plans after them by last edit.",
+        "description": "Only the plans of the current coach. `display_status`: draft (also a completed plan with unconfirmed warnings), ready (reviewed, not locked) or locked. Default sort `recently_used`: the plan used last first, never-used plans after them by last edit. `schedulable=true`: only plans a session can use (ready or locked), for the plan picker.",
         "operationId": "list_plans_api_v1_plans_get",
         "security": [
           {
@@ -456,6 +456,18 @@
               "$ref": "#/components/schemas/PlanSort",
               "default": "recently_used"
             }
+          },
+          {
+            "name": "schedulable",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Only plans a session can use: ready or locked (status reviewed)",
+              "default": false,
+              "title": "Schedulable"
+            },
+            "description": "Only plans a session can use: ready or locked (status reviewed)"
           },
           {
             "name": "limit",

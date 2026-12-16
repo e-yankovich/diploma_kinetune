@@ -397,6 +397,11 @@ describe('PlanBuilderPage', () => {
       screen.getByText(/^4 min · 4 exercises · used in 2 classes, last on \w{3}, 15 Dec/),
     ).toBeInTheDocument();
     expect(screen.getByText(/used in 2 classes, so it can’t be changed/)).toBeInTheDocument();
+    expect(screen.getByText(/You can still schedule it/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Schedule a session' })).toHaveAttribute(
+      'href',
+      `/sessions?new=1&plan=${locked.id}`,
+    );
     const main = screen.getByRole('region', { name: 'Main part' });
     expect(within(main).getByText('2:00')).toBeInTheDocument(); // phase time
     expect(

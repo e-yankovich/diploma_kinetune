@@ -58,6 +58,7 @@ Lists the current coach's plans, one page at a time. Pagination: [strategy](../s
 |---|---|---|---|---|
 | `q` | string | no | 2–100 characters | Part of the title, case-insensitive |
 | `display_status` | enum | no | `draft`, `ready`, `locked` | Only plans with this display status; empty = all |
+| `schedulable` | boolean | no | default `false` | `true` = only plans a session can use (`reviewed`: ready and locked); used by the plan picker of New session |
 | `sort` | enum | no | `recently_used` (default), `last_edited`, `title`, `duration` | See below |
 | `limit` | integer | no | 1–100, default 20 | Page size |
 | `offset` | integer | no | ≥ 0, default 0 | Number of plans to skip |

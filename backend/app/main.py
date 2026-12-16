@@ -17,7 +17,7 @@ def create_app() -> FastAPI:
     configure_logging(os.environ.get("LOG_LEVEL", "INFO"))
     app = FastAPI(
         title="Kinetune API",
-        version="0.7.0",
+        version="0.8.0",
         description=(
             "Hybrid recommendation system for adapting group training plans. "
             "Prototype slice: the exercise library (read-only) and the coach's plans "

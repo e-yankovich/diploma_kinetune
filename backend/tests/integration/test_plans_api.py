@@ -68,6 +68,9 @@ class TestListPlans:
             "title",
         )
         assert (plans.last_page.limit, plans.last_page.offset) == (5, 10)
+        assert plans.last_filter.schedulable is False
+        client.get("/api/v1/plans?schedulable=true")
+        assert plans.last_filter.schedulable is True
 
     def test_defaults(self, client, plans):
         client.get("/api/v1/plans")

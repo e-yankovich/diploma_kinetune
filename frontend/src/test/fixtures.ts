@@ -7,6 +7,8 @@ import type {
   Page,
   PlanDetail,
   PlanSummary,
+  SessionDetail,
+  SessionSummary,
 } from '../types/api';
 
 export const exercises: ExerciseSummary[] = [
@@ -201,6 +203,39 @@ export function planDetail(overrides: Partial<PlanDetail> = {}): PlanDetail {
         exercise: child,
       },
     ],
+    ...overrides,
+  };
+}
+
+/** Sessions as the API returns them (times in UTC; the studio is UTC+2 in December). */
+export function sessionSummary(overrides: Partial<SessionSummary> = {}): SessionSummary {
+  return {
+    id: 4,
+    group_name: 'Tuesday evening',
+    starts_at: '2026-12-22T17:00:00Z',
+    ends_at: '2026-12-22T17:45:00Z',
+    status: 'open',
+    display_status: 'scheduled',
+    checkin_count: 0,
+    plan: {
+      id: 1,
+      title: 'Hips and hamstrings',
+      status: 'reviewed',
+      display_status: 'locked',
+      duration_sec: 2700,
+      item_count: 18,
+    },
+    ...overrides,
+  };
+}
+
+export function sessionDetail(overrides: Partial<SessionDetail> = {}): SessionDetail {
+  return {
+    ...sessionSummary(),
+    checkin_token: 'test_session_04_xxxxxxxxxxxxxxxxxxxxxxxxxxx',
+    checkin_closed_at: null,
+    participants_present: null,
+    created_at: '2026-12-10T09:00:00Z',
     ...overrides,
   };
 }

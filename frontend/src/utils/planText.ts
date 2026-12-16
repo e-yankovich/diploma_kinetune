@@ -33,3 +33,8 @@ export function itemFactsText(item: PlanItem): string {
   const side = item.exercise.is_symmetric ? 'Symmetric' : SIDE_TEXT[item.side];
   return `${plural(item.reps_count, 'rep')} × ${item.exercise.rep_duration_sec} s · ${side}`;
 }
+
+/** "Schedule" on a ready or locked plan: the session form with this plan chosen. */
+export function scheduleLink(planId: number): string {
+  return `/sessions?new=1&plan=${planId}`;
+}

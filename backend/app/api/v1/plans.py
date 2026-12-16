@@ -69,7 +69,8 @@ def _with_etag(response: Response, plan: PlanDetail) -> PlanDetail:
     summary="List the coach's plans (paginated)",
     description="Only the plans of the current coach. `display_status`: draft (also a completed plan "
     "with unconfirmed warnings), ready (reviewed, not locked) or locked. Default sort "
-    "`recently_used`: the plan used last first, never-used plans after them by last edit.",
+    "`recently_used`: the plan used last first, never-used plans after them by last edit. "
+    "`schedulable=true`: only plans a session can use (ready or locked), for the plan picker.",
 )
 async def list_plans(
     coach: CurrentCoach,
@@ -80,8 +81,11 @@ async def list_plans(
         PlanDisplayStatus | None, Query(description="Only plans with this display status; empty = all")
     ] = None,
     sort: PlanSort = PlanSort.RECENTLY_USED,
+    schedulable: Annotated[
+        bool, Query(description="Only plans a session can use: ready or locked (status reviewed)")
+    ] = False,
 ) -> Page[PlanSummary]:
-    flt = PlanFilter(q=q, display_status=display_status, sort=sort)
+    flt = PlanFilter(q=q, display_status=display_status, sort=sort, schedulable=schedulable)
     return await service.list_plans(coach.id, flt, page)
 
 

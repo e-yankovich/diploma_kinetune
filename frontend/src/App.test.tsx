@@ -6,7 +6,15 @@ import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import { App } from './App';
 import { AppStateProvider } from './state/AppStateProvider';
-import { bodyAreas, exercises, families, pageOf, planDetail, plans } from './test/fixtures';
+import {
+  bodyAreas,
+  exercises,
+  families,
+  pageOf,
+  planDetail,
+  plans,
+  sessionDetail,
+} from './test/fixtures';
 import { jsonResponse, mockFetch } from './test/utils';
 
 function renderApp(path: string) {
@@ -20,10 +28,22 @@ function renderApp(path: string) {
 }
 
 describe('App routes', () => {
-  it('opens Sessions from the start address', () => {
+  it('opens Sessions from the start address', async () => {
+    mockFetch([[/\/sessions\?/, () => jsonResponse(pageOf([]))]]);
     renderApp('/');
     expect(screen.getByRole('heading', { name: 'Sessions', level: 1 })).toBeInTheDocument();
-    expect(screen.getByText('This part comes in the next version.')).toBeInTheDocument();
+    expect(await screen.findByText('No sessions planned')).toBeInTheDocument();
+  });
+
+  it('opens a session and its QR code full screen, without the navigation', async () => {
+    mockFetch([[/\/sessions\/4$/, () => jsonResponse(sessionDetail())]]);
+    renderApp('/sessions/4');
+    expect(
+      await screen.findByRole('heading', { name: 'Tuesday evening', level: 1 }),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('link', { name: 'Show QR' }));
+    expect(await screen.findByRole('heading', { name: 'Scan to check in' })).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Main navigation' })).not.toBeInTheDocument();
   });
 
   it('opens the plans list, a plan in the builder and New plan', async () => {
