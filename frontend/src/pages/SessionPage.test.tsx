@@ -3,7 +3,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CHECKIN_POLL_MS } from '../hooks/useSessions';
-import { sessionDetail } from '../test/fixtures';
+import { checkinSummary, sessionDetail } from '../test/fixtures';
 import { jsonResponse, mockFetch, renderAt } from '../test/utils';
 import { SessionPage } from './SessionPage';
 import { SessionQrPage } from './SessionQrPage';
@@ -69,15 +69,31 @@ describe('SessionPage', () => {
     expect(counter.getByText('7')).toBeInTheDocument();
   });
 
-  it('closes the check-in with the number of people present', async () => {
-    const closed = sessionDetail({
-      status: 'closed',
-      display_status: 'checkin_closed',
-      checkin_count: 7,
-      participants_present: 6,
-    });
+  it('closes the check-in and shows the group counts; the number present can change', async () => {
+    let present = 6;
+    const closed = () =>
+      sessionDetail({
+        status: 'closed',
+        display_status: 'checkin_closed',
+        checkin_count: 7,
+        participants_present: present,
+      });
+    const summary = () =>
+      checkinSummary({
+        participants_present: present,
+        base_count: Math.max(present, 7),
+        checkins_exceed_present: present < 7,
+      });
     const fetchMock = mockFetch([
-      [/POST \/api\/v1\/sessions\/4\/close$/, () => jsonResponse(closed)],
+      [/POST \/api\/v1\/sessions\/4\/close$/, () => jsonResponse(closed())],
+      [
+        /PATCH \/api\/v1\/sessions\/4$/,
+        (init) => {
+          present = JSON.parse(String(init?.body)).participants_present;
+          return jsonResponse(closed());
+        },
+      ],
+      [/\/sessions\/4\/checkins\/summary$/, () => jsonResponse(summary())],
       [/\/sessions\/4$/, () => jsonResponse(open)],
     ]);
     renderAt('/sessions/4?close=1', ROUTE, <SessionPage />);
@@ -89,15 +105,63 @@ describe('SessionPage', () => {
     await userEvent.click(sheet.getByRole('button', { name: 'One less' }));
     expect(sheet.getByText(/Fewer people than check-ins/)).toBeInTheDocument();
     await userEvent.click(sheet.getByRole('button', { name: 'Close check-in' }));
-
-    expect(
-      await screen.findByRole('heading', { name: '6 people at the class' }),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/more check-ins than people present/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Close check-in' })).not.toBeInTheDocument();
     const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST');
     expect(JSON.parse(String(post?.[1]?.body))).toEqual({ participants_present: 6 });
-    expect(screen.getByRole('button', { name: 'Change' })).toBeInTheDocument();
+
+    // group counts only, most frequent first, counted from the 7 check-ins (more than present)
+    const card = within(await screen.findByRole('region', { name: 'Check-in summary' }));
+    expect(card.getByText('present')).toBeInTheDocument();
+    expect(card.getByText(/More check-ins than people present/)).toBeInTheDocument();
+    expect(card.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'Knee3 of 7',
+      'Low energy2 of 7',
+      'Lower back1 of 7',
+      'Poor sleep1 of 7',
+    ]);
+    expect(screen.queryByRole('button', { name: 'Close check-in' })).not.toBeInTheDocument();
+
+    // the pencil changes the number present; the counts are loaded again
+    await userEvent.click(
+      card.getByRole('button', { name: 'Change the number of people present' }),
+    );
+    const dialog = within(screen.getByRole('dialog', { name: 'People at the class' }));
+    await userEvent.click(dialog.getByRole('button', { name: 'One more' }));
+    await userEvent.click(dialog.getByRole('button', { name: 'One more' }));
+    await userEvent.click(dialog.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('3 of 8')).toBeInTheDocument();
+    expect(screen.queryByText(/More check-ins than people present/)).not.toBeInTheDocument();
+  });
+
+  it('says when nobody checked in', async () => {
+    const closed = sessionDetail({
+      status: 'closed',
+      display_status: 'checkin_closed',
+      checkin_count: 0,
+      participants_present: 5,
+    });
+    mockFetch([
+      [
+        /\/sessions\/4\/checkins\/summary$/,
+        () =>
+          jsonResponse(
+            checkinSummary({
+              checkin_count: 0,
+              participants_present: 5,
+              base_count: 5,
+              low_energy_count: 0,
+              poor_sleep_count: 0,
+              discomfort: [],
+            }),
+          ),
+      ],
+      [/\/sessions\/4$/, () => jsonResponse(closed)],
+    ]);
+    renderAt('/sessions/4', ROUTE, <SessionPage />);
+    expect(
+      await screen.findByRole('heading', { name: 'No check-ins received' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Stick to your plan/)).toBeInTheDocument();
+    expect(screen.getByText(/5 present/)).toBeInTheDocument();
   });
 
   it('shows the reason when the check-in cannot be closed', async () => {

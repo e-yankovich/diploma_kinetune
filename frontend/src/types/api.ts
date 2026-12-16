@@ -278,3 +278,24 @@ export interface CheckinAnswer {
   discomfort: number[];
   language: 'en' | 'ru';
 }
+
+/** Aggregated check-in answers of a session (US3.4): counts only. */
+export interface DiscomfortCount {
+  body_area_id: number;
+  code: string;
+  name: string;
+  count: number;
+}
+
+export interface CheckinSummary {
+  session_id: number;
+  status: SessionStatus;
+  checkin_count: number;
+  participants_present: number | null;
+  /** the number shares are counted from: present, or the check-ins when higher */
+  base_count: number;
+  checkins_exceed_present: boolean;
+  low_energy_count: number;
+  poor_sleep_count: number;
+  discomfort: DiscomfortCount[];
+}

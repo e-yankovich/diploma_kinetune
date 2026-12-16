@@ -1,6 +1,6 @@
 // Texts of sessions: status labels, the date line, the check-in hint.
 import type { ChipTone } from '../components/Chip';
-import type { SessionDisplayStatus, SessionSummary } from '../types/api';
+import type { CheckinSummary, SessionDisplayStatus, SessionSummary } from '../types/api';
 import { formatDay, formatMinutes, plural } from './format';
 import { formatTime, formatTimeRange, isStudioToday } from './sessionTime';
 
@@ -48,4 +48,30 @@ export function notCompletedHint(session: SessionSummary): string {
   return session.status === 'open'
     ? 'The class has ended, but the check-in is still open. Close it and enter how many people came.'
     : 'The class has ended. Finish the preparation to complete it.';
+}
+
+// ---- check-in summary ----
+
+export type FactorKind = 'discomfort' | 'energy' | 'sleep';
+
+export interface Factor {
+  key: string;
+  label: string;
+  count: number;
+  kind: FactorKind;
+}
+
+/** Factors reported by at least one person, most frequent first (ties keep the body order). */
+export function summaryFactors(summary: CheckinSummary): Factor[] {
+  const all: Factor[] = [
+    ...summary.discomfort.map((area) => ({
+      key: `area-${area.body_area_id}`,
+      label: area.name,
+      count: area.count,
+      kind: 'discomfort' as const,
+    })),
+    { key: 'low-energy', label: 'Low energy', count: summary.low_energy_count, kind: 'energy' },
+    { key: 'poor-sleep', label: 'Poor sleep', count: summary.poor_sleep_count, kind: 'sleep' },
+  ];
+  return all.filter((factor) => factor.count > 0).sort((a, b) => b.count - a.count);
 }

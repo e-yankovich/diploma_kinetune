@@ -1,6 +1,7 @@
 // Sessions service: one function per API endpoint (docs/api/reference/sessions.md).
 import type {
   CheckinCount,
+  CheckinSummary,
   Page,
   PlanSummary,
   SessionDetail,
@@ -61,6 +62,11 @@ export function getCheckinCount(id: number): Promise<CheckinCount> {
 }
 
 /** Plans a session can use (ready or locked) for the plan picker. */
+/** Aggregated answers (counts only); shown after the check-in is closed. */
+export function getCheckinSummary(id: number): Promise<CheckinSummary> {
+  return apiGet<CheckinSummary>(`/sessions/${id}/checkins/summary`);
+}
+
 export function listSchedulablePlans(
   q: string,
   sort: 'recently_used' | 'title' | 'duration',

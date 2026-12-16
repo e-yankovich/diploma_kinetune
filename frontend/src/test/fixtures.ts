@@ -1,6 +1,7 @@
 // API data taken from the real library (docs/api/reference/exercises.md).
 import type {
   BodyArea,
+  CheckinSummary,
   ExerciseDetail,
   ExerciseSummary,
   Family,
@@ -236,6 +237,26 @@ export function sessionDetail(overrides: Partial<SessionDetail> = {}): SessionDe
     checkin_closed_at: null,
     participants_present: null,
     created_at: '2026-12-10T09:00:00Z',
+    ...overrides,
+  };
+}
+
+/** Group counts of session 4: 7 check-ins, 6 present (more check-ins than people). */
+export function checkinSummary(overrides: Partial<CheckinSummary> = {}): CheckinSummary {
+  return {
+    session_id: 4,
+    status: 'closed',
+    checkin_count: 7,
+    participants_present: 6,
+    base_count: 7,
+    checkins_exceed_present: true,
+    low_energy_count: 2,
+    poor_sleep_count: 1,
+    discomfort: [
+      { body_area_id: 1, code: 'head_neck', name: 'Head and neck', count: 0 },
+      { body_area_id: 6, code: 'lower_back', name: 'Lower back', count: 1 },
+      { body_area_id: 9, code: 'knee', name: 'Knee', count: 3 },
+    ],
     ...overrides,
   };
 }

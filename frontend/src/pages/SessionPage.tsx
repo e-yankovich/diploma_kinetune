@@ -1,9 +1,11 @@
 // /sessions/:id — one session (Figma "7 · Session"). While the check-in is open:
 // the live number of check-ins (polled every 5 s), the check-in link with its
 // QR code, "Copy link", "Show QR", "Close check-in" with the number of people
-// present, and editing or deleting the session. After closing: the number of
-// people present (can change while the check-in is closed). The check-in
-// summary and the recommendations come with the next steps.
+// present, and editing or deleting the session. After closing: the check-in
+// summary (group counts only, US3.4) with the number of people present, which
+// can change while the session is closed. It is not shown while the check-in is
+// open: a live summary would let the coach link a new answer to the person who
+// has just scanned the code. The recommendations come with plan step 7.
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../api/client';
@@ -11,11 +13,13 @@ import {
   checkinLink,
   closeCheckin,
   deleteSession,
+  getCheckinSummary,
   getSession,
   updateSession,
   type SessionFields,
 } from '../api/sessions';
 import { Button } from '../components/Button';
+import { CheckinSummaryCard } from '../components/CheckinSummaryCard';
 import { Dialog } from '../components/Dialog';
 import { PresentDialog } from '../components/PresentDialog';
 import { QrCode } from '../components/QrCode';
@@ -66,6 +70,13 @@ export function SessionPage() {
     session?.checkin_count ?? 0,
     session?.status ?? 'closed',
     Boolean(session),
+  );
+
+  // group counts after closing; loaded again when the number present changes
+  const summaryReady = Boolean(session && session.status !== 'open');
+  const summary = useAsync(
+    () => (summaryReady ? getCheckinSummary(sessionId) : Promise.resolve(null)),
+    [sessionId, summaryReady, session?.participants_present],
   );
 
   // closed in another tab or on another device: show the new state
@@ -156,17 +167,17 @@ export function SessionPage() {
       )}
 
       <div className="session-page__columns">
-        <section className="card count-card" aria-label="Check-ins">
-          <span className="count-card__number" aria-live="polite">
-            {count}
-          </span>
-          <span>
-            <strong>checked in</strong>
-            <span className="count-card__note">
-              {open ? 'Updates live' : 'The check-in is closed'}
+        {open && (
+          <section className="card count-card" aria-label="Check-ins">
+            <span className="count-card__number" aria-live="polite">
+              {count}
             </span>
-          </span>
-        </section>
+            <span>
+              <strong>checked in</strong>
+              <span className="count-card__note">Updates live</span>
+            </span>
+          </section>
+        )}
         {open && (
           <section className="card share-card" aria-labelledby="share-title">
             <h2 id="share-title" className="card__title">
@@ -191,35 +202,22 @@ export function SessionPage() {
           </section>
         )}
         <div className="session-page__main">
-          {!open && session.participants_present !== null && (
-            <section className="card present-card">
-              <div>
-                <h2 className="card__title">
-                  {plural(session.participants_present, 'person', 'people')} at the class
-                </h2>
-                <p className="muted">
-                  Shares are counted from{' '}
-                  {plural(
-                    Math.max(session.participants_present, session.checkin_count),
-                    'person',
-                    'people',
-                  )}
-                  {session.checkin_count > session.participants_present &&
-                    ' (more check-ins than people present)'}
-                  .
-                </p>
-              </div>
-              {session.status === 'closed' && (
-                <Button variant="secondary" onClick={() => openSheet('present')}>
-                  Change
-                </Button>
-              )}
-            </section>
+          {!open && summary.data && (
+            <CheckinSummaryCard
+              summary={summary.data}
+              onChangePresent={session.status === 'closed' ? () => openSheet('present') : undefined}
+            />
+          )}
+          {!open && summary.error && (
+            <StateMessage
+              kind="error"
+              title="The check-in summary could not be loaded"
+              message={summary.error.userMessage}
+              onRetry={summary.reload}
+            />
           )}
           {session.status === 'closed' && (
-            <p className="hint">
-              The check-in summary and the recommendations for this class will appear here.
-            </p>
+            <p className="hint">The recommendations for this class will appear here.</p>
           )}
 
           <Link to={`/plans/${session.plan.id}`} className="card plan-link">

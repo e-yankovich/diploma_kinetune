@@ -3015,3 +3015,145 @@ input:checked + .area-chip__box {
     flex-basis: 34%;
   }
 }
+
+/* Check-in summary on the session page after closing (Figma "Check-in summary") */
+.checkin-summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.checkin-summary__stats {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-6);
+}
+
+.checkin-summary__stat {
+  display: flex;
+  flex-direction: column;
+}
+
+.checkin-summary__value {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: 2.25rem;
+  font-weight: var(--font-weight-medium);
+  line-height: 2.5rem;
+}
+
+.checkin-summary__label {
+  color: var(--text-secondary);
+  font-size: var(--font-size-small);
+}
+
+/* 36 px circle in the design, 44 px touch area */
+.checkin-summary__edit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--touch-target);
+  height: var(--touch-target);
+  padding: 0.25rem;
+  border: 0;
+  border-radius: 50%;
+  background: var(--bg-canvas);
+  background-clip: content-box;
+  cursor: pointer;
+}
+
+.checkin-summary__divider {
+  width: 100%;
+  height: 1px;
+  margin: 0;
+  border: 0;
+  background: var(--border-default);
+}
+
+.checkin-factors {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.checkin-factor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.checkin-factor__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.checkin-factor__label {
+  flex: 1;
+  font-weight: var(--font-weight-medium);
+}
+
+.checkin-factor__count {
+  font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+}
+
+.checkin-factor__bar {
+  position: relative;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--bg-muted);
+}
+
+.checkin-factor__value {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 3px;
+}
+
+/* bar colours of the design; the number is always written next to the bar */
+.checkin-factor__value--discomfort {
+  background: #f59b7a;
+}
+
+.checkin-factor__value--energy {
+  background: #9c95f0;
+}
+
+.checkin-factor__value--sleep {
+  background: #8fb3ff;
+}
+
+.checkin-summary--empty {
+  align-items: center;
+  padding-block: var(--space-8);
+  text-align: center;
+}
+
+.checkin-summary__disc {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 5.5rem;
+  height: 5.5rem;
+  border-radius: 50%;
+  background: var(--bg-canvas);
+}
+
+.checkin-summary__empty-title {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.checkin-summary__present-line {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-weight: var(--font-weight-medium);
+}
