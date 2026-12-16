@@ -103,10 +103,10 @@ class TestAuthenticate:
             run(service(FakeAccountRepository(coaches={})).authenticate(token))
 
     def test_a_token_issued_before_the_password_change_is_rejected(self):
-        now = datetime.now(UTC).replace(microsecond=0)
-        changed = replace(COACH, password_changed_at=now + timedelta(microseconds=700_000))
+        now = datetime.now(UTC)
+        changed = replace(COACH, password_changed_at=now)
         accounts = FakeAccountRepository(coaches={COACH.id: changed})
+        just_before = issue_token(COACH.id, SECRET, now - timedelta(milliseconds=1))
         with pytest.raises(UnauthorizedError, match="password was changed"):
-            run(service(accounts).authenticate(issue_token(COACH.id, SECRET, now - timedelta(seconds=1))))
-        # issued in the same second as the change (second precision of iat): accepted
+            run(service(accounts).authenticate(just_before))
         assert run(service(accounts).authenticate(issue_token(COACH.id, SECRET, now))) == changed

@@ -27,9 +27,8 @@ env:
   PYTHON_VERSION: "3.12"
   NODE_VERSION: "22.12"
   # tool versions in one place (pinned, never "latest")
-  SHELLCHECK_IMAGE: koalaman/shellcheck:v0.10.0
-  HADOLINT_IMAGE: hadolint/hadolint:v2.15.1
-  ACTIONLINT_IMAGE: rhysd/actionlint:1.7.12
+  # shellcheck 0.10.0, hadolint 2.15.1, actionlint 1.7.12: pinned with their
+  # checksums in scripts/ci/install-lint-tools.sh (GitHub releases, no Docker Hub)
   REDOCLY_CLI: "@redocly/cli@1.25.11"
   PIP_AUDIT: pip-audit==2.10.1
 
@@ -120,11 +119,15 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the linters (pinned versions, checksums verified)
+        run: |
+          scripts/ci/install-lint-tools.sh "$RUNNER_TEMP/lint-bin"
+          echo "$RUNNER_TEMP/lint-bin" >> "$GITHUB_PATH"
       - name: shellcheck (all shell scripts)
         id: shellcheck
         run: |
           mapfile -t scripts < <(git ls-files '*.sh')
-          docker run --rm -v "$PWD:/repo:ro" -w /repo "$SHELLCHECK_IMAGE" "${scripts[@]}"
+          shellcheck "${scripts[@]}"
       - name: hadolint (all Dockerfiles)
         id: hadolint
         if: always()
@@ -132,8 +135,7 @@ jobs:
           status=0
           for file in $(git ls-files '*Dockerfile'); do
             echo "--- $file"
-            docker run --rm -i -v "$PWD/.hadolint.yaml:/.config/hadolint.yaml:ro" "$HADOLINT_IMAGE" \
-              hadolint --config /.config/hadolint.yaml - < "$file" || status=1
+            hadolint --config .hadolint.yaml "$file" || status=1
           done
           exit "$status"
       - name: Compose files (every environment)
@@ -149,7 +151,7 @@ jobs:
       - name: actionlint (workflow files)
         id: actionlint
         if: always()
-        run: docker run --rm -v "$PWD:/repo:ro" -w /repo "$ACTIONLINT_IMAGE" -color
+        run: actionlint -color
       - name: Summary
         if: always()
         run: |

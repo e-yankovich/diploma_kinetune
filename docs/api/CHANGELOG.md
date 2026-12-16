@@ -2,6 +2,16 @@
 
 All notable changes to the Kinetune API. Versions follow semantic versioning.
 
+## 0.10.0 — 2026-12-16
+
+Added (coach Settings and rate limits):
+- `PATCH /api/v1/auth/me`: change the display name.
+- `PUT /api/v1/auth/me/password`: change the password (current one required, 10–256 characters); other sessions are logged out, this browser gets a new cookie.
+- Error `429 too_many_requests` with `Retry-After`: 120 coach requests per account a minute; 5 failed logins (or wrong current passwords) per e-mail in 15 minutes.
+
+Changed:
+- The token's `iat` has microseconds, so a session opened in the same second as a password change is also logged out.
+
 ## 0.9.0 — 2026-12-16
 
 Added (coach login, NFR5):

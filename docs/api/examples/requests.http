@@ -190,5 +190,17 @@ Content-Type: application/json
 
 {"energy": "normal", "poor_sleep": false, "language": "en"}
 
+### Settings: change the display name
+PATCH {{base}}/api/v1/auth/me
+Content-Type: application/json
+
+{"display_name": "Laura"}
+
+### Error: Settings with a wrong current password (422, counts as a failed login)
+PUT {{base}}/api/v1/auth/me/password
+Content-Type: application/json
+
+{"current_password": "wrong password", "new_password": "a new long password"}
+
 ### Log out (204; the cookie is removed)
 POST {{base}}/api/v1/auth/logout

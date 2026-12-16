@@ -13,7 +13,7 @@ from fastapi import APIRouter, Path, Query, Response, status
 from app.api.auth import CurrentCoach
 from app.api.deps import SessionServiceDep
 from app.api.pagination import PageParamsDep
-from app.schemas.errors import CONFLICT, NOT_FOUND, UNAUTHORIZED, UNAVAILABLE, VALIDATION
+from app.schemas.errors import COACH_ONLY, CONFLICT, NOT_FOUND, UNAVAILABLE, VALIDATION
 from app.schemas.pagination import Page
 from app.schemas.session import (
     CheckinCount,
@@ -26,7 +26,7 @@ from app.schemas.session import (
     SessionUpdate,
 )
 
-router = APIRouter(tags=["Sessions"], responses={**UNAUTHORIZED, **VALIDATION, **UNAVAILABLE})
+router = APIRouter(tags=["Sessions"], responses={**COACH_ONLY, **VALIDATION, **UNAVAILABLE})
 
 SessionId = Annotated[int, Path(gt=0)]
 

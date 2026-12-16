@@ -9,6 +9,7 @@ from app.api.v1 import auth, checkin, exercises, plans, sessions
 from app.core.error_handlers import register_error_handlers
 from app.core.logging import RequestLogMiddleware, configure_logging
 from app.core.metrics import APP_INFO, METRICS_PATH, MetricsMiddleware, metrics_endpoint
+from app.core.rate_limit import RateLimits
 
 API_PREFIX = "/api/v1"
 
@@ -17,12 +18,13 @@ def create_app() -> FastAPI:
     configure_logging(os.environ.get("LOG_LEVEL", "INFO"))
     app = FastAPI(
         title="Kinetune API",
-        version="0.9.0",
+        version="0.10.0",
         description=(
             "Hybrid recommendation system for adapting group training plans. "
-            "Prototype slice: coach login, the exercise library (read-only) and the coach's plans "
-            "(plan builder and plan check) and sessions (create, check-in link, close the "
-            "check-in, aggregated check-in counts), and the public anonymous check-in form. "
+            "Prototype slice: coach login and account settings, the exercise library (read-only) "
+            "and the coach's plans (plan builder and plan check) and sessions (create, check-in "
+            "link, close the check-in, aggregated check-in counts), and the public anonymous "
+            "check-in form. "
             "Guides and examples: docs/api/ in the repository."
         ),
         openapi_tags=[
@@ -37,6 +39,8 @@ def create_app() -> FastAPI:
             {"name": "Health", "description": "Service and database status"},
         ],
     )
+    # per coach account and per login e-mail, in this process (app.core.rate_limit)
+    app.state.rate_limits = RateLimits()
     app.add_middleware(RequestLogMiddleware)
     app.add_middleware(MetricsMiddleware)
     register_error_handlers(app)

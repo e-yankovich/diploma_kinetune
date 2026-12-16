@@ -483,6 +483,7 @@ All values are read from `.env` (template: `.env.example`). `.env` is git-ignore
 | `LOG_LEVEL` | backend | `DEBUG`, `INFO` (default), `WARNING`, `ERROR` (dev: always `DEBUG`, prod: always `INFO`) |
 | `DEV_COACH_ID` | backend (local and dev only) | Until the login page is built: a coach request without the session cookie acts as this account (`2` = demo coach of the test data); empty = 401. Refused in prod |
 | `JWT_SECRET` | backend (local, dev, test) | Key that signs the coach access tokens, at least 32 characters; empty = a random key per start (coaches logged out on restart). Prod: the Docker secret `jwt_secret` (`JWT_SECRET_FILE`) |
+| `RATE_LIMIT_COACH_PER_MINUTE` | backend (test stacks only) | Requests per coach account a minute (default 120); `docker-compose.test.yml` sets 2000, because the end-to-end tests run 12 flows in parallel as one coach |
 | `COOKIE_SECURE` | backend | `Secure` flag of the session cookie; empty = off locally, on in prod |
 | `POSTGRES_PASSWORD_FILE`, `MIGRATOR_PASSWORD_FILE`, `API_PASSWORD_FILE`, `READER_PASSWORD_FILE`, `ADMIN_PASSWORD_FILE` | db (prod) | Paths of the Docker secrets instead of the password variables (set in `docker-compose.prod.yml`) |
 | `DB_PASSWORD_FILE`, `PGPASSWORD_FILE` | backend, migrate (`POSTGRES_PASSWORD_FILE`), import-library (prod) | Path of the service's own secret |

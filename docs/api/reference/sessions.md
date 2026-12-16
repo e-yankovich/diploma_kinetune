@@ -208,7 +208,7 @@ The live counter of the session screen and the full-screen QR: only the number o
 {"count": 2, "status": "open"}
 ```
 
-**Polling, not SSE or WebSocket** (decided 10 Dec 2026). The coach's screen asks every 5 seconds while it is open and the browser tab is visible, and stops when the status is no longer `open`; on a network error it keeps the last number and asks again. A class has at most 30 check-ins, so a 5-second delay is enough; polling works through every proxy, needs no open connection per screen and no extra server code. The per-coach rate limit (with login, plan step 6) leaves room for 12 requests a minute.
+**Polling, not SSE or WebSocket** (decided 10 Dec 2026). The coach's screen asks every 5 seconds while it is open and the browser tab is visible, and stops when the status is no longer `open`; on a network error it keeps the last number and asks again. A class has at most 30 check-ins, so a 5-second delay is enough; polling works through every proxy, needs no open connection per screen and no extra server code. The per-coach rate limit (120 requests a minute, [authentication](auth.md#rate-limits)) leaves room for these 12 requests a minute.
 
 ## GET /api/v1/sessions/{session_id}/checkins/summary
 

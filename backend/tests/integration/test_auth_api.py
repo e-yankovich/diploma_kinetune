@@ -11,10 +11,12 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.routing import APIRoute, iter_route_contexts
+from fastapi.testclient import TestClient
 
 from app.api.auth import SESSION_COOKIE
 from app.api.deps import get_account_repository
 from app.core.config import get_settings
+from app.core.rate_limit import RateLimiter, RateLimits
 from app.core.security import TOKEN_LIFETIME, hash_password, issue_token
 from tests.conftest import make_settings
 from tests.fakes import COACH, FakeAccountRepository
@@ -72,7 +74,7 @@ class TestNfr5:
 
     def test_every_coach_operation_rejects_a_request_without_a_session(self, app, client):
         protected = [op for op in operations(app) if op not in PUBLIC_OPERATIONS]
-        assert len(protected) >= 24  # library 4, plans 10, sessions 9, account 1 (Dec 2026)
+        assert len(protected) >= 26  # library 4, plans 10, sessions 9, account 3 (Dec 2026)
         for method, path in protected:
             response = client.request(method, concrete(path), json={})
             assert response.status_code == 401, (method, path, response.text)
@@ -205,3 +207,95 @@ class TestLogout:
 
     def test_works_without_a_session(self, client):
         assert client.post("/api/v1/auth/logout").status_code == 204
+
+
+def login(client) -> None:
+    assert client.post("/api/v1/auth/login", json=LOGIN).status_code == 200
+
+
+class TestSettings:
+    def test_change_the_display_name(self, client):
+        login(client)
+        response = client.patch("/api/v1/auth/me", json={"display_name": "  Laura  "})
+        assert response.status_code == 200
+        assert response.json()["display_name"] == "Laura"
+        assert client.get("/api/v1/auth/me").json()["display_name"] == "Laura"
+
+    @pytest.mark.parametrize(
+        "body", [{"display_name": "   "}, {"display_name": "x" * 81}, {"email": "new@kinetune.test"}, {}]
+    )
+    def test_invalid_name_or_email_change_is_422(self, client, body):
+        login(client)
+        assert client.patch("/api/v1/auth/me", json=body).status_code == 422
+
+    def test_password_change_keeps_this_browser_and_ends_other_sessions(self, app, client):
+        login(client)
+        other = TestClient(app)
+        login(other)
+        old_cookie = client.cookies[SESSION_COOKIE]
+        response = client.put(
+            "/api/v1/auth/me/password",
+            json={"current_password": PASSWORD, "new_password": "a new long password"},
+        )
+        assert response.status_code == 204
+        assert client.cookies[SESSION_COOKIE] != old_cookie  # a new session cookie
+        assert client.get("/api/v1/auth/me").status_code == 200
+        assert other.get("/api/v1/auth/me").status_code == 401  # logged out
+        assert client.post("/api/v1/auth/login", json=LOGIN).status_code == 401
+        new_login = {**LOGIN, "password": "a new long password"}
+        assert client.post("/api/v1/auth/login", json=new_login).status_code == 200
+
+    @pytest.mark.parametrize(
+        "body, field",
+        [
+            (
+                {"current_password": "wrong password", "new_password": "a new long password"},
+                "body.current_password",
+            ),
+            ({"current_password": PASSWORD, "new_password": "short"}, "body.new_password"),
+            ({"current_password": PASSWORD, "new_password": PASSWORD}, "body.new_password"),
+        ],
+    )
+    def test_refused_password_change(self, client, body, field):
+        login(client)
+        response = client.put("/api/v1/auth/me/password", json=body)
+        assert response.status_code == 422
+        assert response.json()["error"]["details"][0]["location"] == field
+        assert client.get("/api/v1/auth/me").status_code == 200  # still logged in
+
+
+class TestRateLimits:
+    def test_coach_requests_are_limited_per_account(self, app, client):
+        app.state.rate_limits = RateLimits(coach=RateLimiter(3, 60))
+        login(client)
+        assert [client.get("/api/v1/plans").status_code for _ in range(4)] == [200, 200, 200, 429]
+        response = client.get("/api/v1/plans")
+        assert response.json()["error"]["code"] == "too_many_requests"
+        assert 1 <= int(response.headers["retry-after"]) <= 60
+        # public operations are not limited
+        assert client.post("/api/v1/auth/logout").status_code == 204
+
+    def test_five_failed_logins_lock_the_email_for_a_while(self, client):
+        wrong = {**LOGIN, "password": "wrong password"}
+        assert [client.post("/api/v1/auth/login", json=wrong).status_code for _ in range(5)] == [401] * 5
+        response = client.post("/api/v1/auth/login", json={**LOGIN, "email": " LAURA@kinetune.test"})
+        assert response.status_code == 429  # also the right password, any spelling of the e-mail
+        assert "15 min" in response.json()["error"]["message"]
+        assert 800 < int(response.headers["retry-after"]) <= 900
+        # another e-mail is not affected
+        assert client.post("/api/v1/auth/login", json={**wrong, "email": "x@y.lt"}).status_code == 401
+
+    def test_a_successful_login_clears_the_failures(self, client):
+        wrong = {**LOGIN, "password": "wrong password"}
+        for _ in range(4):
+            client.post("/api/v1/auth/login", json=wrong)
+        login(client)
+        assert [client.post("/api/v1/auth/login", json=wrong).status_code for _ in range(4)] == [401] * 4
+
+    def test_wrong_current_passwords_count_as_failed_logins(self, client):
+        login(client)
+        wrong = {"current_password": "wrong password", "new_password": "a new long password"}
+        assert [client.put("/api/v1/auth/me/password", json=wrong).status_code for _ in range(5)] == [422] * 5
+        right = {"current_password": PASSWORD, "new_password": "a new long password"}
+        assert client.put("/api/v1/auth/me/password", json=right).status_code == 429
+        assert client.post("/api/v1/auth/login", json=LOGIN).status_code == 429

@@ -32,6 +32,7 @@ The API never returns `200` for an error, and never returns stack traces or SQL 
 |---|---|---|---|
 | 401 | `unauthorized` | A coach endpoint without a valid session cookie: none, invalid, expired (7 days), older than the last password change, or the account is inactive | Log in again (`POST /auth/login`) |
 | 401 | `invalid_credentials` | Login with a wrong e-mail or password (one message for both) | Check the e-mail and password |
+| 429 | `too_many_requests` | More than 120 coach requests a minute for one account, or 5 failed logins (or wrong current passwords) for one e-mail in 15 minutes | Wait the seconds in the `Retry-After` header |
 | 403 | `origin_not_allowed` | A `POST`, `PATCH` or `DELETE` whose `Origin` header names another site (CSRF protection) | Send the request from the app itself |
 | 404 | `not_found` | The resource does not exist, belongs to another coach, or the URL is unknown | Check the id or path; reload lists |
 | 405 | `http_error` | Method not allowed (e.g. `POST /api/v1/exercises`) | Use the documented method |

@@ -12,10 +12,11 @@ from datetime import timedelta
 import pytest
 from sqlalchemy import select, text
 
-from app.core.errors import InvalidCredentialsError, UnauthorizedError
+from app.core.errors import ConflictError, InvalidCredentialsError, UnauthorizedError
 from app.core.security import issue_token
 from app.models.plan import AppUser
 from app.repositories.account_repository import SqlAlchemyAccountRepository
+from app.services.account_service import AccountService
 from app.services.auth_service import AuthService
 from tests.integration.test_plan_builder_db import rolled_back
 
@@ -65,5 +66,47 @@ def test_a_password_change_in_the_database_ends_older_sessions():
         with pytest.raises(UnauthorizedError, match="password was changed"):
             await service.authenticate(older)
         assert (await service.authenticate(issue_token(2, SECRET, after))).id == 2
+
+    rolled_back(test)
+
+
+def test_settings_change_name_and_password():
+    async def test(session):
+        repo = SqlAlchemyAccountRepository(session)
+        accounts, auth = AccountService(repo), AuthService(repo, SECRET)
+        coach = await repo.get_active_coach(2)
+        renamed = await accounts.change_display_name(coach, " Laura ")
+        assert renamed.display_name == "Laura"
+        changed = await accounts.change_password(renamed, PASSWORD, "a new long password")
+        assert changed.password_changed_at > coach.password_changed_at
+        with pytest.raises(InvalidCredentialsError):
+            await auth.login("laura@kinetune.test", PASSWORD)
+        assert (await auth.login("laura@kinetune.test", "a new long password"))[0].id == 2
+
+    rolled_back(test)
+
+
+def test_account_script_operations():
+    async def test(session):
+        accounts = AccountService(SqlAlchemyAccountRepository(session))
+        listed = await accounts.list_accounts()
+        assert [(a.email, a.roles, a.is_active) for a in listed[:3]] == [
+            ("admin@kinetune.test", ("admin",), True),
+            ("laura@kinetune.test", ("coach",), True),
+            ("former.coach@kinetune.test", ("coach",), False),
+        ]
+        created = await accounts.create_coach("Anna@Example.com", "Anna", "a new long password")
+        assert (created.email, created.roles, created.is_active) == ("anna@example.com", ("coach",), True)
+        # the new hash passes the database check ck_app_user_password_argon2id
+        auth = AuthService(SqlAlchemyAccountRepository(session), SECRET)
+        assert (await auth.login("anna@example.com", "a new long password"))[0].id == created.id
+        with pytest.raises(ConflictError):
+            await accounts.create_coach("anna@example.com", "Anna", "a new long password")
+        assert not (await accounts.set_active("anna@example.com", False)).is_active
+        with pytest.raises(InvalidCredentialsError):
+            await auth.login("anna@example.com", "a new long password")
+        await accounts.set_active("former.coach@kinetune.test", True)
+        await accounts.reset_password("former.coach@kinetune.test", "another long password")
+        assert (await auth.login("former.coach@kinetune.test", "another long password"))[0].id == 3
 
     rolled_back(test)

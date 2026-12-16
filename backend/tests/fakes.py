@@ -4,7 +4,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
-from app.repositories.account_repository import Coach, LoginAccount
+from app.repositories.account_repository import AccountRow, Coach, LoginAccount
 from app.repositories.checkin_repository import FormBodyArea, TokenSession
 from app.repositories.exercise_repository import BodyAreaRow, ExerciseFilter, FamilyCount
 from app.repositories.plan_repository import (
@@ -374,6 +374,7 @@ class FakeAccountRepository:
 
     coaches: dict[int, Coach] = field(default_factory=lambda: {COACH.id: COACH})
     password_hashes: dict[int, str] = field(default_factory=dict)
+    inactive: dict[int, Coach] = field(default_factory=dict)
     logins: list[int] = field(default_factory=list)
     commits: int = 0
 
@@ -388,6 +389,44 @@ class FakeAccountRepository:
 
     async def record_login(self, user_id: int) -> None:
         self.logins.append(user_id)
+
+    async def get_password_hash(self, user_id: int) -> str | None:
+        return self.password_hashes.get(user_id)
+
+    async def set_password_hash(self, user_id: int, password_hash: str) -> None:
+        # like the trigger trg_app_user_password_changed
+        self.password_hashes[user_id] = password_hash
+        changed = datetime.now(UTC)
+        if user_id in self.coaches:
+            self.coaches[user_id] = replace(self.coaches[user_id], password_changed_at=changed)
+        if user_id in self.inactive:
+            self.inactive[user_id] = replace(self.inactive[user_id], password_changed_at=changed)
+
+    async def set_display_name(self, user_id: int, display_name: str) -> None:
+        self.coaches[user_id] = replace(self.coaches[user_id], display_name=display_name)
+
+    async def set_active(self, user_id: int, active: bool) -> None:
+        if active and user_id in self.inactive:
+            self.coaches[user_id] = self.inactive.pop(user_id)
+        elif not active and user_id in self.coaches:
+            self.inactive[user_id] = self.coaches.pop(user_id)
+
+    def _row(self, coach: Coach, active: bool) -> AccountRow:
+        return AccountRow(coach.id, coach.email, coach.display_name, active, ("coach",))
+
+    async def find_account(self, email: str) -> AccountRow | None:
+        return next((a for a in await self.list_accounts() if a.email == email), None)
+
+    async def list_accounts(self) -> list[AccountRow]:
+        rows = [self._row(c, True) for c in self.coaches.values()]
+        rows += [self._row(c, False) for c in self.inactive.values()]
+        return sorted(rows, key=lambda a: a.id)
+
+    async def create_coach(self, email: str, display_name: str, password_hash: str) -> int:
+        new_id = max([*self.coaches, *self.inactive, 0]) + 1
+        self.coaches[new_id] = Coach(new_id, display_name, email, datetime.now(UTC))
+        self.password_hashes[new_id] = password_hash
+        return new_id
 
     async def commit(self) -> None:
         self.commits += 1

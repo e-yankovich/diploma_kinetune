@@ -19,7 +19,9 @@
 # result does not depend on the machine that runs this script.
 set -euo pipefail
 
-IMAGE="python:3.12.16-slim"
+# the official Docker image through the AWS ECR Public mirror (same digest as
+# Docker Hub): anonymous Docker Hub pulls from CI runners hit rate limits
+IMAGE="public.ecr.aws/docker/library/python:3.12.16-slim"
 PIP_TOOLS="pip-tools==7.7.0"
 MODE="${1:-}"
 case "$MODE" in ""|--upgrade|--check) ;; *) echo "usage: $0 [--upgrade | --check]" >&2; exit 2 ;; esac

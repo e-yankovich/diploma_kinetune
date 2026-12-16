@@ -54,7 +54,7 @@ sequenceDiagram
 
 | Resource | Endpoints | Notes |
 |---|---|---|
-| Coach account | `/api/v1/auth/login`, `/api/v1/auth/logout`, `/api/v1/auth/me` | Login sets the session cookie; login and logout are public |
+| Coach account | `/api/v1/auth/login`, `/api/v1/auth/logout`, `/api/v1/auth/me`, `/api/v1/auth/me/password` | Login sets the session cookie; login and logout are public; Settings change the name and the password |
 | Exercise | `/api/v1/exercises`, `/api/v1/exercises/{id}` | Read-only, coach only |
 | Plan | `/api/v1/plans`, `/api/v1/plans/{id}`, `/api/v1/plans/{id}/items/{item_id}`, `/api/v1/plans/{id}/copies`, `/api/v1/plans/{id}/check`, `/api/v1/plans/{id}/finish` | Coach only; the builder saves one action per request; the check BR1–BR8 is read only |
 | Family | `/api/v1/families` | Read-only; families are the hubs of the variation graph |

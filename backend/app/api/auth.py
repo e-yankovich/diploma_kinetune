@@ -8,6 +8,9 @@ CSRF: the cookie is SameSite=Strict, so browsers never send it with a request
 started by another site. As a second layer, a state-changing request that
 carries an Origin header must come from the same host (check_same_origin).
 
+Rate limit: every authenticated coach request counts for its account
+(app.core.rate_limit); over the limit -> 429 with Retry-After.
+
 Development only, until the login page is built (plan step 6.3): a request
 WITHOUT the cookie acts as the coach named by DEV_COACH_ID. Production refuses
 that setting (app.core.config). A request WITH a cookie is always checked;
@@ -22,8 +25,9 @@ from fastapi.security import APIKeyCookie
 
 from app.api.deps import AccountRepositoryDep
 from app.core.config import Settings, get_settings
-from app.core.errors import OriginNotAllowedError, UnauthorizedError
-from app.repositories.account_repository import Coach
+from app.core.errors import OriginNotAllowedError, TooManyRequestsError, UnauthorizedError
+from app.core.rate_limit import RateLimits
+from app.repositories.account_repository import AccountRepository, Coach
 from app.services.auth_service import AuthService
 
 SESSION_COOKIE = "kinetune_session"
@@ -61,6 +65,13 @@ def check_same_origin(request: Request) -> None:
 SameOrigin = Depends(check_same_origin)
 
 
+def get_rate_limits(request: Request) -> RateLimits:
+    return request.app.state.rate_limits
+
+
+RateLimitsDep = Annotated[RateLimits, Depends(get_rate_limits)]
+
+
 def get_auth_service(
     accounts: AccountRepositoryDep, settings: Annotated[Settings, Depends(get_settings)]
 ) -> AuthService:
@@ -75,9 +86,20 @@ async def get_current_coach(
     auth: AuthServiceDep,
     accounts: AccountRepositoryDep,
     settings: Annotated[Settings, Depends(get_settings)],
+    limits: RateLimitsDep,
     token: Annotated[str | None, Security(session_cookie)],
 ) -> Coach:
     check_same_origin(request)
+    coach = await _coach_of(token, auth, accounts, settings)
+    wait = limits.coach.hit(f"coach:{coach.id}")
+    if wait is not None:
+        raise TooManyRequestsError("Too many requests; try again in a moment", wait)
+    return coach
+
+
+async def _coach_of(
+    token: str | None, auth: AuthService, accounts: AccountRepository, settings: Settings
+) -> Coach:
     if token:
         return await auth.authenticate(token)
     if settings.dev_coach_id is not None:

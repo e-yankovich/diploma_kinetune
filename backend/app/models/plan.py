@@ -35,6 +35,22 @@ class AppUser(Base):
     password_changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class Role(Base):
+    __tablename__ = "role"
+
+    id: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    code: Mapped[str] = mapped_column(String(32))
+
+
+class UserRole(Base):
+    """Roles of an account; the backend inserts the coach role for a new account (account script)."""
+
+    __tablename__ = "user_role"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey(f"{SCHEMA}.app_user.id"), primary_key=True)
+    role_id: Mapped[int] = mapped_column(ForeignKey(f"{SCHEMA}.role.id"), primary_key=True)
+
+
 class Plan(Base):
     __tablename__ = "plan"
 

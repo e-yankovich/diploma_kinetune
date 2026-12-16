@@ -2,7 +2,7 @@
 
 Kinetune is a hybrid recommendation system that helps a coach of group stretching classes adapt a training plan to the group's condition. This folder documents its HTTP API.
 
-> **Status: prototype slice (v0.9.0).** Available: **coach login** (session cookie), the **exercise library** (read-only), the coach's **plans with the plan builder and the plan check BR1–BR8**, and **sessions** (create, change, close the check-in, aggregated check-in counts) (coach endpoints), and the participant's **anonymous check-in** (public). The recommendations will be added later; see the [changelog](CHANGELOG.md).
+> **Status: prototype slice (v0.10.0).** Available: **coach login** (session cookie) and **account settings** (name, password; rate limits), the **exercise library** (read-only), the coach's **plans with the plan builder and the plan check BR1–BR8**, and **sessions** (create, change, close the check-in, aggregated check-in counts) (coach endpoints), and the participant's **anonymous check-in** (public). The recommendations will be added later; see the [changelog](CHANGELOG.md).
 
 ## Contents
 
@@ -10,7 +10,7 @@ Kinetune is a hybrid recommendation system that helps a coach of group stretchin
 |---|---|
 | [Getting started](guides/getting-started.md) | Start the stack, call the API for the first time |
 | [Tutorial: find a gentler exercise](guides/tutorial-find-a-gentler-exercise.md) | Step-by-step integration: families → filtered list → exercise → easier variation |
-| [Reference: authentication](reference/auth.md) | Login, logout, the session cookie, the token rules, CSRF protection |
+| [Reference: authentication](reference/auth.md) | Login, logout, Settings (name, password), the session cookie, the token rules, CSRF protection, rate limits |
 | [Reference: exercise library](reference/exercises.md) | Every endpoint with parameters, examples and status codes |
 | [Reference: plans](reference/plans.md) | The coach's plans: list, one plan, the builder (items, paired sides, copies), versions, the plan check BR1–BR8 and Finish |
 | [Reference: sessions](reference/sessions.md) | Sessions: life cycle, create, change, delete, close the check-in, live counter (polling), aggregated answers |

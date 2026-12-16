@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Kinetune API",
-    "description": "Hybrid recommendation system for adapting group training plans. Prototype slice: coach login, the exercise library (read-only) and the coach's plans (plan builder and plan check) and sessions (create, check-in link, close the check-in, aggregated check-in counts), and the public anonymous check-in form. Guides and examples: docs/api/ in the repository.",
-    "version": "0.9.0"
+    "description": "Hybrid recommendation system for adapting group training plans. Prototype slice: coach login and account settings, the exercise library (read-only) and the coach's plans (plan builder and plan check) and sessions (create, check-in link, close the check-in, aggregated check-in counts), and the public anonymous check-in form. Guides and examples: docs/api/ in the repository.",
+    "version": "0.10.0"
   },
   "paths": {
     "/health": {
@@ -48,7 +48,7 @@
           "Authentication"
         ],
         "summary": "Log in as a coach",
-        "description": "Checks the e-mail (case is ignored) and the password. On success the access token is set as the HttpOnly cookie `kinetune_session` (path `/api`, SameSite=Strict, 7 days) and the body is the coach account. A wrong e-mail, a wrong password and an inactive account all answer the same 401 `invalid_credentials` (\"Wrong email or password\").",
+        "description": "Checks the e-mail (case is ignored) and the password. On success the access token is set as the HttpOnly cookie `kinetune_session` (path `/api`, SameSite=Strict, 7 days) and the body is the coach account. A wrong e-mail, a wrong password and an inactive account all answer the same 401 `invalid_credentials` (\"Wrong email or password\"). After 5 failed logins for one e-mail within 15 minutes, logins for it answer 429 until the oldest failure is 15 minutes old.",
         "operationId": "login_api_v1_auth_login_post",
         "requestBody": {
           "content": {
@@ -92,7 +92,7 @@
             }
           },
           "403": {
-            "description": "Sent by a page of another site (origin_not_allowed)",
+            "description": "POST, PATCH or DELETE sent by a page of another site (origin_not_allowed)",
             "content": {
               "application/json": {
                 "schema": {
@@ -103,6 +103,16 @@
           },
           "422": {
             "description": "Invalid parameter or request body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached; see the Retry-After header",
             "content": {
               "application/json": {
                 "schema": {
@@ -138,7 +148,7 @@
             }
           },
           "403": {
-            "description": "Sent by a page of another site (origin_not_allowed)",
+            "description": "POST, PATCH or DELETE sent by a page of another site (origin_not_allowed)",
             "content": {
               "application/json": {
                 "schema": {
@@ -182,6 +192,211 @@
           },
           "401": {
             "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "POST, PATCH or DELETE sent by a page of another site (origin_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached; see the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Change the coach's display name",
+        "description": "Settings. Only `display_name` can change; the e-mail is read-only. Spaces at the ends are removed and inner runs of spaces become one.",
+        "operationId": "update_me_api_v1_auth_me_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoachAccount"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "POST, PATCH or DELETE sent by a page of another site (origin_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached; see the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid parameter or request body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/auth/me/password": {
+      "put": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Change the coach's password",
+        "description": "Settings. Needs the current password; the new one has 10–256 characters and differs from the current one. Every other session of the account is logged out (tokens issued before the change are refused); this browser gets a new session cookie. A wrong current password counts as a failed login for the coach's e-mail (429 after 5 in 15 minutes).",
+        "operationId": "change_password_api_v1_auth_me_password_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "503": {
+            "description": "The database is not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "POST, PATCH or DELETE sent by a page of another site (origin_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached; see the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid parameter or request body",
             "content": {
               "application/json": {
                 "schema": {
@@ -386,6 +601,26 @@
               }
             }
           },
+          "403": {
+            "description": "POST, PATCH or DELETE sent by a page of another site (origin_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached; see the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Invalid parameter or request body",
             "content": {
@@ -446,6 +681,26 @@
           },
           "401": {
             "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "POST, PATCH or DELETE sent by a page of another site (origin_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached; see the Retry-After header",
             "content": {
               "application/json": {
                 "schema": {
@@ -519,6 +774,26 @@
               }
             }
           },
+          "403": {
+            "description": "POST, PATCH or DELETE sent by a page of another site (origin_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached; see the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Invalid parameter or request body",
             "content": {
@@ -572,6 +847,26 @@
           },
           "401": {
             "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "POST, PATCH or DELETE sent by a page of another site (origin_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached; see the Retry-After header",
             "content": {
               "application/json": {
                 "schema": {
@@ -730,6 +1025,26 @@
               }
             }
           },
+          "403": {
+            "description": "POST, PATCH or DELETE sent by a page of another site (origin_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached; see the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Invalid parameter or request body",
             "content": {
@@ -787,6 +1102,26 @@
           },
           "401": {
             "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "POST, PATCH or DELETE sent by a page of another site (origin_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached; see the Retry-After header",
             "content": {
               "application/json": {
                 "schema": {
@@ -856,6 +1191,26 @@
           },
           "401": {
             "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "POST, PATCH or DELETE sent by a page of another site (origin_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached; see the Retry-After header",
             "content": {
               "application/json": {
                 "schema": {
@@ -961,6 +1316,26 @@
           },
           "401": {
             "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "POST, PATCH or DELETE sent by a page of another site (origin_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached; see the Retry-After header",
             "content": {
               "application/json": {
                 "schema": {
@@ -1088,6 +1463,26 @@
           },
           "401": {
             "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "POST, PATCH or DELETE sent by a page of another site (origin_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached; see the Retry-After header",
             "content": {
               "application/json": {
                 "schema": {
@@ -1233,6 +1628,26 @@
               }
             }
           },
+          "403": {
+            "description": "POST, PATCH or DELETE sent by a page of another site (origin_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached; see the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Invalid parameter or request body",
             "content": {
@@ -1358,6 +1773,26 @@
               }
             }
           },
+          "403": {
+            "description": "POST, PATCH or DELETE sent by a page of another site (origin_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached; see the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Invalid parameter or request body",
             "content": {
@@ -1474,6 +1909,26 @@
               }
             }
           },
+          "403": {
+            "description": "POST, PATCH or DELETE sent by a page of another site (origin_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached; see the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Invalid parameter or request body",
             "content": {
@@ -1545,6 +2000,26 @@
           },
           "401": {
             "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "POST, PATCH or DELETE sent by a page of another site (origin_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached; see the Retry-After header",
             "content": {
               "application/json": {
                 "schema": {
@@ -1659,6 +2134,26 @@
           },
           "401": {
             "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "POST, PATCH or DELETE sent by a page of another site (origin_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached; see the Retry-After header",
             "content": {
               "application/json": {
                 "schema": {
@@ -1792,6 +2287,26 @@
               }
             }
           },
+          "403": {
+            "description": "POST, PATCH or DELETE sent by a page of another site (origin_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached; see the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Invalid parameter or request body",
             "content": {
@@ -1849,6 +2364,26 @@
           },
           "401": {
             "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "POST, PATCH or DELETE sent by a page of another site (origin_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached; see the Retry-After header",
             "content": {
               "application/json": {
                 "schema": {
@@ -1950,6 +2485,26 @@
               }
             }
           },
+          "403": {
+            "description": "POST, PATCH or DELETE sent by a page of another site (origin_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached; see the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Invalid parameter or request body",
             "content": {
@@ -2011,6 +2566,26 @@
           },
           "401": {
             "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "POST, PATCH or DELETE sent by a page of another site (origin_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached; see the Retry-After header",
             "content": {
               "application/json": {
                 "schema": {
@@ -2106,6 +2681,26 @@
               }
             }
           },
+          "403": {
+            "description": "POST, PATCH or DELETE sent by a page of another site (origin_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached; see the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Invalid parameter or request body",
             "content": {
@@ -2178,6 +2773,26 @@
           },
           "401": {
             "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "POST, PATCH or DELETE sent by a page of another site (origin_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached; see the Retry-After header",
             "content": {
               "application/json": {
                 "schema": {
@@ -2285,6 +2900,26 @@
               }
             }
           },
+          "403": {
+            "description": "POST, PATCH or DELETE sent by a page of another site (origin_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached; see the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Invalid parameter or request body",
             "content": {
@@ -2374,6 +3009,26 @@
               }
             }
           },
+          "403": {
+            "description": "POST, PATCH or DELETE sent by a page of another site (origin_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached; see the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Invalid parameter or request body",
             "content": {
@@ -2445,6 +3100,26 @@
           },
           "401": {
             "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "POST, PATCH or DELETE sent by a page of another site (origin_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached; see the Retry-After header",
             "content": {
               "application/json": {
                 "schema": {
@@ -2634,6 +3309,26 @@
   },
   "components": {
     "schemas": {
+      "AccountUpdate": {
+        "properties": {
+          "display_name": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Display Name",
+            "description": "1–80 characters after trimming",
+            "examples": [
+              "Laura"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "display_name"
+        ],
+        "title": "AccountUpdate",
+        "description": "Settings: the e-mail is read-only, so it is not a field (an unknown field is 422)."
+      },
       "BodyAreaOut": {
         "properties": {
           "id": {
@@ -3470,6 +4165,29 @@
           "offset"
         ],
         "title": "Page[SessionSummary]"
+      },
+      "PasswordChange": {
+        "properties": {
+          "current_password": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Current Password"
+          },
+          "new_password": {
+            "type": "string",
+            "maxLength": 1024,
+            "title": "New Password",
+            "description": "10–256 characters, not only spaces"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "current_password",
+          "new_password"
+        ],
+        "title": "PasswordChange"
       },
       "Phase": {
         "type": "string",

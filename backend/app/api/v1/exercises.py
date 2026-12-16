@@ -12,7 +12,7 @@ from app.api.auth import get_current_coach
 from app.api.deps import ExerciseServiceDep
 from app.api.pagination import PageParamsDep
 from app.repositories.exercise_repository import ExerciseFilter
-from app.schemas.errors import NOT_FOUND, UNAUTHORIZED, UNAVAILABLE, VALIDATION
+from app.schemas.errors import COACH_ONLY, NOT_FOUND, UNAVAILABLE, VALIDATION
 from app.schemas.exercise import (
     BodyAreaOut,
     ExerciseDetail,
@@ -26,7 +26,7 @@ from app.schemas.pagination import Page
 
 router = APIRouter(
     tags=["Exercise library"],
-    responses={**UNAUTHORIZED, **VALIDATION, **UNAVAILABLE},
+    responses={**COACH_ONLY, **VALIDATION, **UNAVAILABLE},
     dependencies=[Depends(get_current_coach)],
 )
 

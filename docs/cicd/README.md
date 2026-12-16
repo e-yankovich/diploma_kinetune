@@ -63,6 +63,8 @@ Other tools (GitLab CI, Jenkins) would need a second platform or a server to run
 | Lint backend | `ruff check`, `ruff format --check`; lock files match the requirements (`scripts/lock-deps.sh --check`) | one code style, common mistakes found before review; the images get exactly the tested package versions | a lint or format error; a requirements file changed without its lock file |
 | Lint frontend | ESLint, Prettier check, TypeScript type check | the same for the SPA | any error |
 | Lint infrastructure | shellcheck (all shell scripts), hadolint (all Dockerfiles), `docker compose config` for every environment, actionlint | broken scripts, Dockerfiles, Compose files or workflows are found before they run | any error (hadolint from level warning) |
+
+The infrastructure linters are installed from their GitHub releases with pinned versions and SHA-256 checksums (`scripts/ci/install-lint-tools.sh`), and `scripts/lock-deps.sh` takes the official Python image through the AWS ECR Public mirror (`public.ecr.aws/docker/library/…`, the same digest as on Docker Hub). Reason (16 Dec 2026): anonymous pulls from Docker Hub on the GitHub-hosted runners failed (`docker run` exit code 125) and stopped the pipeline although the code was fine. The other jobs still pull base images from Docker Hub (PostgreSQL, Python, nginx); if the limit hits them too, the next step is an authenticated Docker Hub login in CI (a token as a repository secret) or the same ECR mirror for those images.
 | API specification | regenerates `openapi.json` from the code and compares it with the committed file; Redocly lint | the published API documentation always matches the code | the document is out of date or invalid |
 | Dependency audit | `pip-audit` on the three lock files, `npm audit --audit-level=high` | known vulnerable packages never reach an image | a known vulnerability (npm: high or critical) |
 | Build frontend | `tsc` + `vite build` | the SPA builds; the result is kept as an artifact | a build error |
@@ -213,3 +215,4 @@ Examples of successful and failed runs (logs of every stage, test and linter rep
 3. Settings → Actions → General → require approval for workflow runs from outside collaborators.
 4. SonarCloud: project `e-yankovich_diploma_kinetune` (analysis with GitHub Actions, automatic analysis off), repository secret `SONAR_TOKEN`.
 5. Settings → Rules → Rulesets: `main protection` as described in Quality gates.
+6. After the first deployment: create the coach account on the runner, from `~/kinetune-prod`: `docker compose -p kinetune_prod exec backend python -m app.cli.accounts create --email <e-mail> --name "<name>"` (asks for the password; [account script](../backend/README.md#account-script)).

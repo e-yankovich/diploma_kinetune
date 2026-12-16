@@ -26,7 +26,10 @@ NOT_FOUND = {404: {"model": ErrorResponse, "description": "The resource does not
 VALIDATION = {422: {"model": ErrorResponse, "description": "Invalid parameter or request body"}}
 UNAUTHORIZED = {401: {"model": ErrorResponse, "description": "No valid coach authentication"}}
 FORBIDDEN = {
-    403: {"model": ErrorResponse, "description": "Sent by a page of another site (origin_not_allowed)"}
+    403: {
+        "model": ErrorResponse,
+        "description": "POST, PATCH or DELETE sent by a page of another site (origin_not_allowed)",
+    }
 }
 CONFLICT = {
     409: {"model": ErrorResponse, "description": "The current state does not allow it (e.g. plan_locked)"}
@@ -34,7 +37,13 @@ CONFLICT = {
 PRECONDITION_FAILED = {
     412: {"model": ErrorResponse, "description": "If-Match does not match: changed by another request"}
 }
+TOO_MANY_REQUESTS = {
+    429: {"model": ErrorResponse, "description": "Rate limit reached; see the Retry-After header"}
+}
 UNAVAILABLE = {503: {"model": ErrorResponse, "description": "The database is not available"}}
+
+# every coach operation: no session, another site, rate limit per coach account
+COACH_ONLY = {**UNAUTHORIZED, **FORBIDDEN, **TOO_MANY_REQUESTS}
 
 # Public operations are marked so explicitly in the specification. Coach
 # operations get the cookie scheme from their CurrentCoach dependency (app.api.auth).

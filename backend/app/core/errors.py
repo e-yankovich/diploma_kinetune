@@ -6,6 +6,7 @@ class AppError(Exception):
 
     status_code = 500
     code = "internal_error"
+    headers: dict[str, str] | None = None
 
     def __init__(self, message: str, details: list[dict] | None = None) -> None:
         super().__init__(message)
@@ -39,6 +40,17 @@ class OriginNotAllowedError(ForbiddenError):
 
     def __init__(self) -> None:
         super().__init__("The request comes from another site")
+
+
+class TooManyRequestsError(AppError):
+    """A rate limit is reached (per coach account, or failed logins per e-mail). No IP addresses."""
+
+    status_code = 429
+    code = "too_many_requests"
+
+    def __init__(self, message: str, retry_after: float) -> None:
+        super().__init__(message)
+        self.headers = {"Retry-After": str(max(1, int(retry_after + 0.999)))}
 
 
 class NotFoundError(AppError):

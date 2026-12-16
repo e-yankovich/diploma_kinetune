@@ -16,10 +16,10 @@ from app.api.deps import PlanServiceDep
 from app.api.pagination import PageParamsDep
 from app.repositories.plan_repository import PlanFilter
 from app.schemas.errors import (
+    COACH_ONLY,
     CONFLICT,
     NOT_FOUND,
     PRECONDITION_FAILED,
-    UNAUTHORIZED,
     UNAVAILABLE,
     VALIDATION,
 )
@@ -39,7 +39,7 @@ from app.schemas.plan import (
     PlanUpdate,
 )
 
-router = APIRouter(tags=["Plans"], responses={**UNAUTHORIZED, **VALIDATION, **UNAVAILABLE})
+router = APIRouter(tags=["Plans"], responses={**COACH_ONLY, **VALIDATION, **UNAVAILABLE})
 
 PlanId = Annotated[int, Path(gt=0)]
 ItemId = Annotated[int, Path(gt=0)]

@@ -11,6 +11,7 @@ from app.repositories.checkin_repository import SqlAlchemyCheckinRepository
 from app.repositories.exercise_repository import SqlAlchemyExerciseRepository
 from app.repositories.plan_repository import SqlAlchemyPlanRepository
 from app.repositories.session_repository import SqlAlchemySessionRepository
+from app.services.account_service import AccountService
 from app.services.checkin_service import CheckinService
 from app.services.exercise_service import ExerciseService
 from app.services.plan_service import PlanService
@@ -52,3 +53,10 @@ def get_account_repository(session: SessionDep) -> AccountRepository:
 
 
 AccountRepositoryDep = Annotated[AccountRepository, Depends(get_account_repository)]
+
+
+def get_account_service(accounts: AccountRepositoryDep) -> AccountService:
+    return AccountService(accounts)
+
+
+AccountServiceDep = Annotated[AccountService, Depends(get_account_service)]

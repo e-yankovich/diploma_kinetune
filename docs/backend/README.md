@@ -17,7 +17,7 @@ How to run it and its tests: [README → Quick start](../../README.md#quick-star
 | Global error handling | one JSON error body, correct status codes | `app/core/error_handlers.py`, [Errors](#global-error-handling) |
 | Structured logging | JSON to stdout, request id, central collector | `app/core/logging.py`, [Logging](#logging) |
 | Production deployment | Docker image, prod Compose file with secrets and hardening, automatic deployment by CD | [Deployment](#deployment) — **not yet reachable from the internet** |
-| Test coverage ≥ 70 % | 358 tests, **99 %** with the database, 90 % without | [`docs/testing.md`](../testing.md) |
+| Test coverage ≥ 70 % | 402 tests, **99 %** with the database, 90 % without | [`docs/testing.md`](../testing.md) |
 
 ## Stack
 
@@ -79,6 +79,8 @@ flowchart TB
 | Presentation | HTTP routes, parameter validation, response models, status codes | `app/api/v1/auth.py`, `app/api/v1/exercises.py`, `app/api/v1/plans.py`, `app/api/v1/sessions.py`, `app/api/v1/checkin.py`, `app/api/health.py` |
 | Current coach | one dependency, `CurrentCoach`, for every coach endpoint: checks the session cookie and the request origin ([Configuration](#configuration-secrets-and-security)) | `app/api/auth.py`, `app/services/auth_service.py`, `app/core/security.py` |
 | Composition root | builds service → repository → session for each request | `app/api/deps.py` |
+| Accounts | Settings (name, password) and the account script (create, reset password, deactivate, list) share one service and one password rule | `app/services/account_service.py`, `app/cli/accounts.py` |
+| Rate limits | per coach account and per login e-mail, sliding window in process memory | `app/core/rate_limit.py` |
 | Business logic | rules of the library read side (e.g. the level of a variation from the two graphs); the plan builder: positions without gaps, paired sides, lock and version checks, the display status, Finish; not-found handling (also for another coach's plan) | `app/services/exercise_service.py`, `app/services/plan_service.py` |
 | Training rules | the plan check BR1–BR8 as pure functions over a list of items (no database, no framework), so the same code can later check the concrete plan of a session and the recommendation candidates; message texts from the `rule` table | `app/services/plan_check.py` |
 | Data access | queries through the ORM, behind a protocol; plan queries always limited to one coach, calculated columns (duration, lock, last use) in one query | `app/repositories/` |
@@ -110,6 +112,8 @@ REST over JSON, versioned under `/api/v1`; resources are nouns.
 | POST | `/api/v1/auth/login` | Log in with e-mail and password; sets the session cookie | public |
 | POST | `/api/v1/auth/logout` | Remove the session cookie | public |
 | GET | `/api/v1/auth/me` | The logged-in coach | coach |
+| PATCH | `/api/v1/auth/me` | Settings: change the display name | coach |
+| PUT | `/api/v1/auth/me/password` | Settings: change the password; other sessions are logged out | coach |
 | GET | `/api/v1/exercises` | Exercise list: search, filters, sorting; paginated (`limit`, `offset`, `total`) | coach |
 | GET | `/api/v1/exercises/{id}` | One exercise: joints, muscles, compensations, variations, regressions, progressions | coach |
 | GET | `/api/v1/families` | Exercise families with the number of exercises (not paginated, about 20) | coach |
@@ -184,10 +188,31 @@ The application never answers 200 to an error and never crashes on an exception;
 - **SQL injection:** queries are built with the ORM and bound parameters only (no string concatenation).
 - **Login and the current coach (NFR5):** `POST /auth/login` checks the argon2id hash and sets the access token (JWT, HS256, 7 days, PyJWT) as an `HttpOnly`, `SameSite=Strict` cookie on `/api` (`Secure` in production). Every coach endpoint, the library included, takes the coach from one dependency, `CurrentCoach` (`app/api/auth.py`), which reads the account on every request: active, coach role, token issued after `password_changed_at`. The OpenAPI document marks these operations with the `cookieAuth` scheme and the public ones with `security: []`; a test walks all routes of the application and expects `401` without a valid cookie on every operation that is not listed as public (`tests/integration/test_auth_api.py`). A wrong e-mail and a wrong password give the same `401 invalid_credentials`, with the same hashing work. Why JWT and not a session table: [API → authentication](../api/reference/auth.md#how-it-works).
 - **CSRF:** `SameSite=Strict`, plus an Origin check: a `POST`, `PATCH` or `DELETE` with an `Origin` of another host answers `403 origin_not_allowed` (nginx passes the `Host` header with the port).
+- **Rate limits (per account, no IP addresses):** 120 coach requests per account a minute; 5 failed logins (or wrong current passwords in Settings) per e-mail in 15 minutes; over the limit `429 too_many_requests` with `Retry-After`. Reasoning (also the answer to the rate-limiting item of the AI criteria, decided 23 Nov 2026): IP addresses are personal data and must not be stored or logged (NFR7, LR1), so the keys are the coach account and the login e-mail; the public check-in is protected by its window and the 30 answers per session instead; the LLM calls (step 8) will get their own, stricter per-coach limit. Counters in process memory (one backend process); several instances would need a shared store. Details: [API → rate limits](../api/reference/auth.md#rate-limits).
 - **Development coach:** until the login page is built (plan step 6.3), a request without the cookie acts as `DEV_COACH_ID`; a request with an invalid cookie never does. `APP_ENV=production` (set by `docker-compose.prod.yml`) refuses `DEV_COACH_ID`.
 - **Ownership:** every plan query is limited to the current coach; a plan of another coach answers `404`, like a missing one, so plan ids of other coaches cannot be discovered.
 - **Passwords:** the database accepts only argon2id hashes in `app_user.password_hash` (CHECK constraint, migration 0004); the backend hashes and checks them with argon2-cffi and signs tokens with PyJWT (both MIT) — no own crypto, no home-made JWT.
 - **Container:** non-root user, read-only root file system and no capabilities in production ([containers → prod](../containers/README.md#prod-ready-images-network-policy-hardening)).
+
+## Account script
+
+There is no sign-up and no "forgot password" (decided 10 Dec 2026). Coach accounts are created and passwords reset by a command-line script that runs **inside the backend container**, with the backend's settings and database role (`kinetune_api` has INSERT/UPDATE on `app_user` and INSERT on `user_role`), and with the same password rule as Settings (10–256 characters, not only spaces; argon2id):
+
+```bash
+docker compose exec backend python -m app.cli.accounts list
+docker compose exec backend python -m app.cli.accounts create --email anna@example.com --name "Anna"
+docker compose exec backend python -m app.cli.accounts reset-password --email anna@example.com
+docker compose exec backend python -m app.cli.accounts deactivate --email anna@example.com
+docker compose exec backend python -m app.cli.accounts activate --email anna@example.com
+```
+
+Production (on the runner): `docker compose -p kinetune_prod exec backend python -m app.cli.accounts …` from `~/kinetune-prod`. The first coach account of a new production database is created this way (production has no test data).
+
+- The password is **never an argument** (it would stay in the shell history and the process list): the script asks twice on a terminal, or reads one line from standard input with `--password-stdin` (`docker compose exec -T backend … --password-stdin < file`).
+- `reset-password` and `deactivate` log out every session of the account at its next request (`password_changed_at` moves; `is_active` is read on every request).
+- E-mails are stored in lower case and must be unique; `list` shows id, e-mail, name, roles, active and last login. Exit codes: 0 done, 1 refused (rule, unknown or used e-mail), 2 wrong usage or no database.
+
+Why the backend container and not the db-tools image with `kinetune_admin` (considered first): one password rule and one hashing code for Settings and the script, tests in the backend suite, and no extra dependencies in the db-tools image; the backend role already has exactly the grants this needs.
 
 ## Database access
 
@@ -213,7 +238,7 @@ DB_PASSWORD=<API_PASSWORD from .env> DEV_COACH_ID=2 \
 
 ## Tests and code quality
 
-- 358 tests: unit (the plan check rule by rule with the edge cases decided by the author, services including the plan builder, Finish, the session rules and the public check-in, passwords, tokens and login, plan display status, settings including the development coach and the token key, logging, errors), API integration with fake repositories (NFR5 over every operation of the application, login, logout, the cookie flags, the origin check, status codes including 401, 403, 409, 412, validation of bodies, error body, database errors translated, metrics, the security scheme in OpenAPI), tests on the real database with the imported library and the test data (repositories, the plan builder and Finish with the triggers, sessions with the life cycle triggers, check-ins up to the limit of 30, login with the test accounts and the password-change trigger, the check of the test plans, the rule texts in the database, NFR2 timing; each test rolled back). Coverage **99 %** with the database, **90 %** without (threshold 70 %).
+- 402 tests: unit (the plan check rule by rule with the edge cases decided by the author, services including the plan builder, Finish, the session rules and the public check-in, passwords, tokens and login, Settings, the account script and the rate limiter, plan display status, settings including the development coach and the token key, logging, errors), API integration with fake repositories (NFR5 over every operation of the application, login, logout, the cookie flags, the origin check, Settings, password change logs out other sessions, 429 per coach and after failed logins, status codes including 401, 403, 409, 412, validation of bodies, error body, database errors translated, metrics, the security scheme in OpenAPI), tests on the real database with the imported library and the test data (repositories, the plan builder and Finish with the triggers, sessions with the life cycle triggers, check-ins up to the limit of 30, login with the test accounts and the password-change trigger, Settings and every account-script operation, the check of the test plans, the rule texts in the database, NFR2 timing; each test rolled back). Coverage **99 %** with the database, **90 %** without (threshold 70 %).
 - All suites run in containers with one command: `scripts/test-in-docker.sh`. Strategy and numbers: [`docs/testing.md`](../testing.md).
 - Linters: `ruff check`, `ruff format --check` (no errors, no warnings in the test output).
 

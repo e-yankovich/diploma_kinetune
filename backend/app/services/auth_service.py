@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from app.core.errors import InvalidCredentialsError, UnauthorizedError
 from app.core.security import (
     issue_token,
+    normalize_email,
     read_token,
     spend_password_check_time,
     verify_password,
@@ -27,7 +28,7 @@ class AuthService:
 
     async def login(self, email: str, password: str) -> tuple[Coach, str]:
         """The coach and a new access token. Any failure is the same InvalidCredentialsError."""
-        account = await self._accounts.find_login(email.strip().lower())
+        account = await self._accounts.find_login(normalize_email(email))
         if account is None:
             spend_password_check_time(password)
             raise InvalidCredentialsError()
@@ -49,8 +50,7 @@ class AuthService:
         coach = await self._accounts.get_active_coach(claims.coach_id)
         if coach is None:
             raise UnauthorizedError("The session is invalid or has expired; log in again")
-        # iat has whole seconds, so the change is compared to the second as well
         changed = coach.password_changed_at
-        if changed is not None and claims.issued_at < changed.replace(microsecond=0):
+        if changed is not None and claims.issued_at < changed:
             raise UnauthorizedError("The password was changed; log in again")
         return coach
