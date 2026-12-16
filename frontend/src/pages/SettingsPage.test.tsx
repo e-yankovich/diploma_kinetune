@@ -95,9 +95,12 @@ describe('SettingsPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Change password' }));
     const dialog = screen.getByRole('dialog', { name: 'Change password' });
     const submit = within(dialog).getByRole('button', { name: 'Change password' });
+    expect(within(dialog).getByText('At least 10 characters.')).toBeInTheDocument();
     await userEvent.click(submit);
     expect(within(dialog).getByText('Enter your current password.')).toBeInTheDocument();
     expect(within(dialog).getByText('Use at least 10 characters.')).toBeInTheDocument();
+    // the hint gives way to the error (the same rule is not shown twice)
+    expect(within(dialog).queryByText('At least 10 characters.')).not.toBeInTheDocument();
 
     await userEvent.type(within(dialog).getByLabelText('Current password'), 'Old-password-1');
     await userEvent.type(within(dialog).getByLabelText('New password'), 'New-password-1');

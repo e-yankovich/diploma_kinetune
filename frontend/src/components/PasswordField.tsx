@@ -1,4 +1,5 @@
-// Password field with a visible label, an optional hint and error, and a
+// Password field with a visible label, an optional hint (hidden while an
+// error is shown: the error says the same in other words) and error, and a
 // Show / Hide button (the text is hidden by default). Used by the login page
 // and the Change password dialog.
 import { useId, useState, type InputHTMLAttributes } from 'react';
@@ -20,7 +21,7 @@ export function PasswordField({ label, hint, error, invalid = false, ...input }:
   const [visible, setVisible] = useState(false);
   const describedBy = [
     error ? `${id}-error` : '',
-    hint ? `${id}-hint` : '',
+    hint && !error ? `${id}-hint` : '',
     input['aria-describedby'] ?? '',
   ]
     .filter(Boolean)
@@ -53,7 +54,7 @@ export function PasswordField({ label, hint, error, invalid = false, ...input }:
           {error}
         </p>
       )}
-      {hint && (
+      {hint && !error && (
         <p id={`${id}-hint`} className="field__hint">
           {hint}
         </p>

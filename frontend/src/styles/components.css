@@ -264,6 +264,11 @@
   font-size: var(--font-size-small);
 }
 
+/* inside a field the gap of .field spaces the lines, not the paragraph margin */
+.field .field__error {
+  margin: 0;
+}
+
 /* Tables: white card; on small screens the rows of the exercise table become
    cards (see .exercise-table), so there is no horizontal scroll at 360 px. */
 .table-wrap {
