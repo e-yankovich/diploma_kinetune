@@ -7,9 +7,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_session
 from app.repositories.account_repository import AccountRepository, SqlAlchemyAccountRepository
+from app.repositories.checkin_repository import SqlAlchemyCheckinRepository
 from app.repositories.exercise_repository import SqlAlchemyExerciseRepository
 from app.repositories.plan_repository import SqlAlchemyPlanRepository
 from app.repositories.session_repository import SqlAlchemySessionRepository
+from app.services.checkin_service import CheckinService
 from app.services.exercise_service import ExerciseService
 from app.services.plan_service import PlanService
 from app.services.session_service import SessionService
@@ -36,6 +38,13 @@ def get_session_service(session: SessionDep) -> SessionService:
 
 
 SessionServiceDep = Annotated[SessionService, Depends(get_session_service)]
+
+
+def get_checkin_service(session: SessionDep) -> CheckinService:
+    return CheckinService(SqlAlchemyCheckinRepository(session))
+
+
+CheckinServiceDep = Annotated[CheckinService, Depends(get_checkin_service)]
 
 
 def get_account_repository(session: SessionDep) -> AccountRepository:

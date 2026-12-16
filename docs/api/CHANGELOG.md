@@ -2,6 +2,13 @@
 
 All notable changes to the Kinetune API. Versions follow semantic versioning.
 
+## 0.7.0 — 2026-12-15
+
+Added (public check-in, US3.2, US3.3):
+- `GET /api/v1/checkin/{token}`: the participant's form (coach name, start, body parts in English and Russian, `open` or `closed`). Public.
+- `POST /api/v1/checkin/{token}`: one anonymous check-in, `204`. At most 30 per session. Public.
+- Error `409 checkin_full`; `409 checkin_closed` also for the public form (without the session id).
+
 ## 0.6.0 — 2026-12-15
 
 Added (sessions, US3.1, US3.4, US3.5):

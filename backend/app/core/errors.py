@@ -97,5 +97,18 @@ class SessionHasCheckinsError(ConflictError):
 class CheckinClosedError(ConflictError):
     code = "checkin_closed"
 
-    def __init__(self, session_id: int) -> None:
-        super().__init__(f"The check-in of session {session_id} is already closed")
+    def __init__(self, session_id: int | None = None) -> None:
+        # the public check-in form does not reveal the session id
+        if session_id is None:
+            super().__init__("This check-in is closed")
+        else:
+            super().__init__(f"The check-in of session {session_id} is already closed")
+
+
+class CheckinFullError(ConflictError):
+    """At most MAX_CHECKINS check-ins per session (decided 15 Dec 2026, as the NFR load target)."""
+
+    code = "checkin_full"
+
+    def __init__(self) -> None:
+        super().__init__("This check-in has received the maximum number of answers")

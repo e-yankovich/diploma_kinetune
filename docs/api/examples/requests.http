@@ -157,3 +157,19 @@ Content-Type: application/json
 
 ### Aggregated answers: 7 check-ins, 5 present -> base 7 and a warning
 GET {{base}}/api/v1/sessions/3/checkins/summary
+
+### Public check-in form: put the checkin_token of a session (GET /sessions/{id}) in the path
+@token = test_session_04_xxxxxxxxxxxxxxxxxxxxxxxxxxx
+GET {{base}}/api/v1/checkin/{{token}}
+
+### Send one anonymous check-in (204)
+POST {{base}}/api/v1/checkin/{{token}}
+Content-Type: application/json
+
+{"energy": "low", "poor_sleep": true, "discomfort": [9], "language": "ru"}
+
+### Error: a closed check-in (409 checkin_closed), session 3 of the test data
+POST {{base}}/api/v1/checkin/test_session_03_xxxxxxxxxxxxxxxxxxxxxxxxxxx
+Content-Type: application/json
+
+{"energy": "normal", "poor_sleep": false, "language": "en"}

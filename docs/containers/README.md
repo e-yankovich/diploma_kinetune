@@ -513,7 +513,7 @@ The application stores no uploaded files.
 
 ## Privacy in the containers
 
-Neither the backend nor nginx logs client IP addresses (NFR7): uvicorn runs with `--no-access-log` and the backend logs requests itself without the address; nginx uses its own `nginx.conf` (no access log with `$remote_addr` from the base image) with a JSON log format without the address, and keeps the error log at `crit` from the start. The Prometheus metrics have no URL parameters and no client address in their labels, and Fluent Bit removes address fields from the central log. All ports are bound to `127.0.0.1`.
+Neither the backend nor nginx logs client IP addresses (NFR7): uvicorn runs with `--no-access-log` and the backend logs requests itself without the address; nginx uses its own `nginx.conf` (no access log with `$remote_addr` from the base image) with a JSON log format without the address, and keeps the error log at `crit` from the start. The check-in token of a participant link (`/c/<token>`, `/api/v1/checkin/<token>`) is written as `***` by nginx and by the backend, so nobody who reads the logs can send answers to a session (checked on 15 Dec 2026 with 35 check-ins through nginx: no address and no token in either log). The Prometheus metrics have no URL parameters and no client address in their labels, and Fluent Bit removes address fields from the central log. All ports are bound to `127.0.0.1`.
 
 ## Metrics
 

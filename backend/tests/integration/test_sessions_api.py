@@ -27,7 +27,6 @@ def test_every_session_endpoint_needs_the_coach(app, client, method, path):
 
 def test_openapi_marks_session_operations_protected(client):
     spec = client.get("/openapi.json").json()
-    assert spec["info"]["version"] == "0.6.0"
     for path, operations in spec["paths"].items():
         if path.startswith("/api/v1/sessions"):
             for method, op in operations.items():

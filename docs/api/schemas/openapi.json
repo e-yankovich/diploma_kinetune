@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Kinetune API",
-    "description": "Hybrid recommendation system for adapting group training plans. Prototype slice: the exercise library (read-only) and the coach's plans (plan builder and plan check) and sessions (create, check-in link, close the check-in, aggregated check-in counts). Guides and examples: docs/api/ in the repository.",
-    "version": "0.6.0"
+    "description": "Hybrid recommendation system for adapting group training plans. Prototype slice: the exercise library (read-only) and the coach's plans (plan builder and plan check) and sessions (create, check-in link, close the check-in, aggregated check-in counts), and the public anonymous check-in form. Guides and examples: docs/api/ in the repository.",
+    "version": "0.7.0"
   },
   "paths": {
     "/health": {
@@ -2261,6 +2261,151 @@
           }
         }
       }
+    },
+    "/api/v1/checkin/{token}": {
+      "get": {
+        "tags": [
+          "Check-in"
+        ],
+        "summary": "The check-in form of a session",
+        "description": "The coach's name, the start of the class and the body parts the form asks about (names in English and Russian). `status` is `closed` when the coach has closed the check-in or the session already has 30 answers. No group name, no session id, no counts, no data of other participants.",
+        "operationId": "get_form_api_v1_checkin__token__get",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$",
+              "description": "The check-in token of the session (from the QR code)",
+              "title": "Token"
+            },
+            "description": "The check-in token of the session (from the QR code)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckinForm"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid parameter or request body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      },
+      "post": {
+        "tags": [
+          "Check-in"
+        ],
+        "summary": "Send one anonymous check-in",
+        "description": "Energy, poor sleep and the body parts with discomfort. Nothing identifies the participant; the answer cannot be read back or changed. A repeated answer from the same phone is prevented by the form (a flag in the browser), not by the server. `409 checkin_closed`: the coach has closed the check-in; `409 checkin_full`: the session already has 30 answers.",
+        "operationId": "submit_api_v1_checkin__token__post",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{43}$",
+              "description": "The check-in token of the session (from the QR code)",
+              "title": "Token"
+            },
+            "description": "The check-in token of the session (from the QR code)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckinCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "The resource does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid parameter or request body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The current state does not allow it (e.g. plan_locked)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
     }
   },
   "components": {
@@ -2300,6 +2445,34 @@
         ],
         "title": "BodyAreaOut"
       },
+      "CheckinBodyArea": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name_en": {
+            "type": "string",
+            "title": "Name En"
+          },
+          "name_ru": {
+            "type": "string",
+            "title": "Name Ru"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "name_en",
+          "name_ru"
+        ],
+        "title": "CheckinBodyArea"
+      },
       "CheckinCount": {
         "properties": {
           "count": {
@@ -2318,6 +2491,83 @@
         ],
         "title": "CheckinCount",
         "description": "What the live counter polls: only the number, never the answers."
+      },
+      "CheckinCreate": {
+        "properties": {
+          "energy": {
+            "$ref": "#/components/schemas/Energy"
+          },
+          "poor_sleep": {
+            "type": "boolean",
+            "title": "Poor Sleep"
+          },
+          "discomfort": {
+            "items": {
+              "type": "integer",
+              "exclusiveMinimum": 0.0
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Discomfort",
+            "description": "Ids of the body areas with discomfort; empty = none",
+            "default": []
+          },
+          "language": {
+            "$ref": "#/components/schemas/FormLanguage",
+            "description": "Language the form was filled in"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "energy",
+          "poor_sleep",
+          "language"
+        ],
+        "title": "CheckinCreate",
+        "description": "One anonymous answer. Repeated answers are prevented only in the browser (localStorage)."
+      },
+      "CheckinForm": {
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/CheckinFormStatus"
+          },
+          "coach_name": {
+            "type": "string",
+            "title": "Coach Name",
+            "description": "Display name of the coach"
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Starts At"
+          },
+          "body_areas": {
+            "items": {
+              "$ref": "#/components/schemas/CheckinBodyArea"
+            },
+            "type": "array",
+            "title": "Body Areas",
+            "description": "The body parts the form asks about, in body order"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "coach_name",
+          "starts_at",
+          "body_areas"
+        ],
+        "title": "CheckinForm",
+        "description": "What the participant's form shows: the coach and the start of the class.\nNo group name (decided 15 Dec 2026), no session id, no counts."
+      },
+      "CheckinFormStatus": {
+        "type": "string",
+        "enum": [
+          "open",
+          "closed"
+        ],
+        "title": "CheckinFormStatus"
       },
       "CheckinSummary": {
         "properties": {
@@ -2417,6 +2667,15 @@
           "count"
         ],
         "title": "DiscomfortCount"
+      },
+      "Energy": {
+        "type": "string",
+        "enum": [
+          "low",
+          "normal",
+          "high"
+        ],
+        "title": "Energy"
       },
       "ErrorBody": {
         "properties": {
@@ -2754,6 +3013,14 @@
           "first_exercises"
         ],
         "title": "FamilyOut"
+      },
+      "FormLanguage": {
+        "type": "string",
+        "enum": [
+          "en",
+          "ru"
+        ],
+        "title": "FormLanguage"
       },
       "JointLoad": {
         "properties": {
@@ -3951,6 +4218,10 @@
     {
       "name": "Sessions",
       "description": "Classes and their check-in (coach only)"
+    },
+    {
+      "name": "Check-in",
+      "description": "The participant's anonymous check-in form (public)"
     },
     {
       "name": "Health",

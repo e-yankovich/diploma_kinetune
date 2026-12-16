@@ -1,15 +1,23 @@
 # nginx for the Kinetune SPA. ${BACKEND_URL} is filled in at container start.
 # Privacy (NFR7): the access log has no client IP address; the error log is
-# kept at "crit" because lower levels include the client address.
+# kept at "crit" because lower levels include the client address. The
+# check-in token in a participant link (/c/<token>, /api/v1/checkin/<token>)
+# is replaced by *** in the log.
 
 # One JSON object per request (escape=json quotes values safely); the field
 # names match the backend's request log, so both can be joined by request_id.
 log_format kinetune_json escape=json
     '{"time":"$time_iso8601","level":"INFO","logger":"nginx.access",'
     '"message":"request","request_id":"$kinetune_request_id",'
-    '"method":"$request_method","path":"$request_uri","status":$status,'
+    '"method":"$request_method","path":"$kinetune_log_path","status":$status,'
     '"bytes":$body_bytes_sent,"duration_s":$request_time,'
     '"upstream_s":"$upstream_response_time"}';
+
+# the logged path, with a check-in token masked
+map $request_uri $kinetune_log_path {
+    "~^(?<kt_prefix>/c/|/api/v1/checkin/)[A-Za-z0-9_-]{43}(?<kt_rest>.*)$" "${kt_prefix}***${kt_rest}";
+    default $request_uri;
+}
 
 # pass the client's X-Request-ID on, or create one
 map $http_x_request_id $kinetune_request_id {

@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 from app.repositories.account_repository import Coach
+from app.repositories.checkin_repository import FormBodyArea, TokenSession
 from app.repositories.exercise_repository import BodyAreaRow, ExerciseFilter, FamilyCount
 from app.repositories.plan_repository import (
     ExerciseFlags,
@@ -535,3 +536,48 @@ def demo_sessions() -> FakeSessionRepository:
         summary=SummaryRow("closed", 3, 4, 4, True, 1, 2),
         discomfort=[DiscomfortRow(1, "lower_back", "Lower back", 2), DiscomfortRow(5, "knee", "Knee", 0)],
     )
+
+
+# ---------------------------------------------------------------------
+# The public check-in form
+# ---------------------------------------------------------------------
+
+OPEN_TOKEN = "o" * 43
+COACH_NAME = "Laura (demo coach)"
+T_CLASS = datetime(2026, 12, 15, 17, 0, tzinfo=UTC)
+CLOSED_TOKEN = "c" * 43
+FULL_TOKEN = "f" * 43
+FORM_AREAS = [
+    FormBodyArea(6, "lower_back", "Lower back", "Поясница"),
+    FormBodyArea(9, "knee", "Knee", "Колено"),
+]
+
+
+@dataclass
+class FakeCheckinRepository:
+    """Three sessions by token: open (2 answers), closed, and open with the maximum of answers."""
+
+    sessions: dict[str, TokenSession] = field(
+        default_factory=lambda: {
+            OPEN_TOKEN: TokenSession(1, "open", COACH_NAME, T_CLASS, 2),
+            CLOSED_TOKEN: TokenSession(2, "closed", COACH_NAME, T_CLASS - timedelta(hours=9), 5),
+            FULL_TOKEN: TokenSession(3, "open", COACH_NAME, T_CLASS + timedelta(hours=2), 30),
+        }
+    )
+    added: list[tuple[int, dict, list[int]]] = field(default_factory=list)
+    locked: list[str] = field(default_factory=list)
+    commits: int = 0
+
+    async def find_session(self, token, *, lock=False):
+        if lock:
+            self.locked.append(token)
+        return self.sessions.get(token)
+
+    async def form_body_areas(self):
+        return FORM_AREAS
+
+    async def add_checkin(self, session_id, values, body_area_ids):
+        self.added.append((session_id, values, body_area_ids))
+
+    async def commit(self):
+        self.commits += 1

@@ -7,6 +7,7 @@ logged by RequestLogMiddleware with method, path, status and duration only.
 
 import json
 import logging
+import re
 import sys
 import time
 import uuid
@@ -51,6 +52,15 @@ def configure_logging(level: str) -> None:
     logging.getLogger("uvicorn.access").disabled = True
 
 
+# a check-in token in a path (/api/v1/checkin/<token>) is the key of a session's form:
+# it is not written to the logs, so log readers cannot send answers
+_TOKEN_IN_PATH = re.compile(r"(?<=/checkin/)[A-Za-z0-9_-]{43}")
+
+
+def mask_token(path: str) -> str:
+    return _TOKEN_IN_PATH.sub("***", path)
+
+
 class RequestLogMiddleware(BaseHTTPMiddleware):
     """One log line per request; passes a request id to the client for support."""
 
@@ -64,7 +74,7 @@ class RequestLogMiddleware(BaseHTTPMiddleware):
             extra={
                 "request_id": request_id,
                 "method": request.method,
-                "path": request.url.path,
+                "path": mask_token(request.url.path),
                 "status": response.status_code,
                 "duration_ms": round((time.perf_counter() - started) * 1000, 1),
             },

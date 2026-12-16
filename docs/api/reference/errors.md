@@ -39,7 +39,8 @@ The API never returns `200` for an error, and never returns stack traces or SQL 
 | 409 | `session_not_editable` | The session status does not allow the change: details after the check-in is closed, participants present before it is closed, delete after it is closed | Reload the session |
 | 409 | `session_date_fixed` | A new day for a session that already has check-ins | Keep the day; only the time can move |
 | 409 | `session_has_checkins` | Delete of a session with check-ins | Keep the session |
-| 409 | `checkin_closed` | Closing a check-in that is already closed | Reload the session |
+| 409 | `checkin_closed` | Closing a check-in that is already closed; a participant's answer after the check-in was closed | Coach: reload the session. Participant: nothing to do |
+| 409 | `checkin_full` | A participant's answer to a session that already has 30 check-ins | Nothing to do; the form shows it as closed |
 | 409 | `conflict` | A rule of the database refused the change (message from the database rule), or a value is already used | Reload; the message says what is not allowed |
 | 412 | `plan_changed` | `If-Match` does not match the current plan version: another request changed the plan | Reload the plan and repeat the change |
 | 422 | `validation_error` | A parameter or body field is missing, of the wrong type, out of range or unknown; or a value a rule does not allow (inactive exercise, one side of a symmetric exercise, position after the end) | Fix the field named in `details[].location` |

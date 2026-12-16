@@ -18,6 +18,10 @@ from app.models.base import SCHEMA, Base
 SESSION_STATUS = ENUM(
     "open", "closed", "reviewed", "done", name="session_status", schema=SCHEMA, create_type=False
 )
+# at most this many check-ins per session (decided 15 Dec 2026: the same number as the
+# load target of the NFR, 30 check-ins per session); the next participant sees "closed"
+MAX_CHECKINS = 30
+
 ENERGY_LEVEL = ENUM("low", "normal", "high", name="energy_level", schema=SCHEMA, create_type=False)
 
 
@@ -47,6 +51,13 @@ class Checkin(Base):
     poor_sleep: Mapped[bool] = mapped_column(Boolean)
     language: Mapped[str] = mapped_column(String(2))
     submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class CheckinDiscomfort(Base):
+    __tablename__ = "checkin_discomfort"
+
+    checkin_id: Mapped[int] = mapped_column(ForeignKey(f"{SCHEMA}.checkin.id"), primary_key=True)
+    body_area_id: Mapped[int] = mapped_column(ForeignKey(f"{SCHEMA}.body_area.id"), primary_key=True)
 
 
 # Views of migration 0005: only aggregated counts of the check-ins (US3.4).

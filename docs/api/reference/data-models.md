@@ -165,6 +165,11 @@ All fields of SessionSummary, plus `checkin_token` (43 characters; the participa
 - **CheckinCount**: `count`, `status`.
 - **CheckinSummary**: `session_id`, `status`, `checkin_count`, `participants_present`, `base_count`, `checkins_exceed_present`, `low_energy_count`, `poor_sleep_count`, `discomfort` (`body_area_id`, `code`, `name`, `count` for every body part of the check-in form). Counts only, never a single answer.
 
+## CheckinForm, CheckinCreate (public)
+
+- **CheckinForm** (`GET /checkin/{token}`): `status` (`open`, `closed`), `coach_name`, `starts_at`, `body_areas` (`id`, `code`, `name_en`, `name_ru`). No group name, no session id, no counts.
+- **CheckinCreate** (`POST /checkin/{token}`): `energy` ([Energy](#energy)), `poor_sleep` (boolean), `discomfort` (body area ids, ≤ 10, default empty), `language` (`en`, `ru`). Unknown fields are refused.
+
 ## ErrorResponse
 
 See [errors](errors.md).
@@ -203,6 +208,9 @@ See [errors](errors.md).
 
 ### SessionScope
 `upcoming`, `past`
+
+### Energy
+`low`, `normal`, `high`
 
 ### Phase
 `warm_up`, `main`, `cool_down`
