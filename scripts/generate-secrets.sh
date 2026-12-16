@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Creates the Docker secrets of the prod environment (docker-compose.prod.yml):
-# one file per password in ./secrets/ (git-ignored).
+# one file per password in ./secrets/ (git-ignored), and the key that signs
+# the coach access tokens (jwt_secret.txt, 48 characters).
 #
 # Usage:
 #   scripts/generate-secrets.sh              # new random passwords
@@ -35,7 +36,8 @@ chmod 700 secrets
 
 # secret file name -> variable in .env
 pairs="postgres_password:POSTGRES_PASSWORD migrator_password:MIGRATOR_PASSWORD
-api_password:API_PASSWORD reader_password:READER_PASSWORD admin_password:ADMIN_PASSWORD"
+api_password:API_PASSWORD reader_password:READER_PASSWORD admin_password:ADMIN_PASSWORD
+jwt_secret:JWT_SECRET"
 
 for pair in $pairs; do
     name="${pair%%:*}" var="${pair##*:}" file="secrets/${pair%%:*}.txt"
@@ -43,18 +45,21 @@ for pair in $pairs; do
         echo "kept     $file (exists; --force to overwrite)"
         continue
     fi
+    # the token key is not a database password: random unless .env sets it
+    length=32; [ "$name" = "jwt_secret" ] && length=48
+    value=""
     if [ "$FROM_ENV" -eq 1 ]; then
         [ -f .env ] || { echo ".env not found" >&2; exit 1; }
         value="$(sed -n "s/^${var}=//p" .env | tail -1)"
-        [ -n "$value" ] || { echo "$var is empty in .env" >&2; exit 1; }
-    else
-        # 32 characters from [A-Za-z0-9]: no quoting problems anywhere
+        if [ -z "$value" ] && [ "$name" != "jwt_secret" ]; then echo "$var is empty in .env" >&2; exit 1; fi
+    fi
+    if [ -z "$value" ]; then
+        # characters from [A-Za-z0-9]: no quoting problems anywhere
         # (head reads a fixed amount, so no process is cut off by SIGPIPE)
-        value=""
-        while [ "${#value}" -lt 32 ]; do
+        while [ "${#value}" -lt "$length" ]; do
             value="$value$(head -c 256 /dev/urandom | LC_ALL=C tr -dc 'A-Za-z0-9')"
         done
-        value="${value:0:32}"
+        value="${value:0:$length}"
     fi
     case "$value" in change_me*) echo "$var still has the sample value; set a real password" >&2; exit 1 ;; esac
     printf '%s' "$value" > "$file"

@@ -1,37 +1,85 @@
 """The current coach of a request: one dependency for every coach endpoint (NFR5).
 
-Until authentication is built (development plan, step 6) this is a stub: it
-returns the coach account named by DEV_COACH_ID and ignores the token. In
-production DEV_COACH_ID cannot be set (app.core.config), so every coach
-endpoint answers 401 there. Step 6 replaces the body of get_current_coach
-with the token check; the routes do not change.
+The coach logs in with e-mail and password (POST /api/v1/auth/login) and gets
+an access token in an HttpOnly cookie, so page scripts can never read it.
+Every coach endpoint depends on CurrentCoach, which checks that cookie.
+
+CSRF: the cookie is SameSite=Strict, so browsers never send it with a request
+started by another site. As a second layer, a state-changing request that
+carries an Origin header must come from the same host (check_same_origin).
+
+Development only, until the login page is built (plan step 6.3): a request
+WITHOUT the cookie acts as the coach named by DEV_COACH_ID. Production refuses
+that setting (app.core.config). A request WITH a cookie is always checked;
+an invalid cookie is never replaced by the development coach.
 """
 
 from typing import Annotated
+from urllib.parse import urlsplit
 
-from fastapi import Depends, Security
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi import Depends, Request, Security
+from fastapi.security import APIKeyCookie
 
 from app.api.deps import AccountRepositoryDep
 from app.core.config import Settings, get_settings
-from app.core.errors import UnauthorizedError
+from app.core.errors import OriginNotAllowedError, UnauthorizedError
 from app.repositories.account_repository import Coach
+from app.services.auth_service import AuthService
 
-# Declares the bearer scheme in the OpenAPI document, so every coach
-# operation is marked as protected from the start.
-bearer = HTTPBearer(
-    scheme_name="bearerAuth",
-    description="Coach access token (login comes in a later version; the prototype uses a fixed coach)",
+SESSION_COOKIE = "kinetune_session"
+# the cookie is sent only to the API, not with the pages and assets
+SESSION_COOKIE_PATH = "/api"
+
+# Declares the cookie scheme in the OpenAPI document, so every coach
+# operation is marked as protected.
+session_cookie = APIKeyCookie(
+    name=SESSION_COOKIE,
+    scheme_name="cookieAuth",
+    description="Coach access token, set by POST /api/v1/auth/login (HttpOnly cookie, 7 days)",
     auto_error=False,
 )
 
+SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
+def check_same_origin(request: Request) -> None:
+    """Refuses a state-changing request whose Origin is another host (403).
+
+    Browsers send Origin with every POST, PATCH and DELETE; tools such as curl
+    send none, and they carry no browser cookie to abuse, so a missing Origin
+    is allowed. "null" (sandboxed pages, some redirects) is refused.
+    """
+    if request.method in SAFE_METHODS:
+        return
+    origin = request.headers.get("origin")
+    if origin is None:
+        return
+    if origin == "null" or urlsplit(origin).netloc != request.headers.get("host"):
+        raise OriginNotAllowedError()
+
+
+SameOrigin = Depends(check_same_origin)
+
+
+def get_auth_service(
+    accounts: AccountRepositoryDep, settings: Annotated[Settings, Depends(get_settings)]
+) -> AuthService:
+    return AuthService(accounts, settings.jwt_secret)
+
+
+AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
+
 
 async def get_current_coach(
+    request: Request,
+    auth: AuthServiceDep,
     accounts: AccountRepositoryDep,
     settings: Annotated[Settings, Depends(get_settings)],
-    credentials: Annotated[HTTPAuthorizationCredentials | None, Security(bearer)],
+    token: Annotated[str | None, Security(session_cookie)],
 ) -> Coach:
-    del credentials  # not checked by the stub (step 6)
+    check_same_origin(request)
+    if token:
+        return await auth.authenticate(token)
     if settings.dev_coach_id is not None:
         coach = await accounts.get_active_coach(settings.dev_coach_id)
         if coach is not None:

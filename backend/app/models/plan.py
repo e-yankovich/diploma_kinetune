@@ -19,13 +19,20 @@ SIDE = ENUM("left", "right", "both", name="side", schema=SCHEMA, create_type=Fal
 
 
 class AppUser(Base):
-    """Only the columns the backend reads for the current coach (no e-mail, no hash)."""
+    """The columns the backend reads for login and the current coach.
+
+    password_changed_at is set only by a database trigger (migration 0006).
+    """
 
     __tablename__ = "app_user"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    email: Mapped[str] = mapped_column(String(254))
+    password_hash: Mapped[str] = mapped_column(Text)
     display_name: Mapped[str] = mapped_column(String(80))
     is_active: Mapped[bool] = mapped_column(Boolean)
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    password_changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class Plan(Base):

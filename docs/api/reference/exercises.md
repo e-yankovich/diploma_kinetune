@@ -2,7 +2,7 @@
 
 Read-only endpoints over the coach's exercise library (US1.2). The library is loaded from the author's spreadsheet by the import script; the API never changes it.
 
-Base path: `/api/v1` · Authentication: none (prototype) · All responses are JSON.
+Base path: `/api/v1` · Authentication: **coach** ([session cookie](auth.md); without it `401`) · All responses are JSON.
 
 - [GET /api/v1/exercises](#get-apiv1exercises) — list exercises with filters, sorting and pagination
 - [GET /api/v1/exercises/{exercise_id}](#get-apiv1exercisesexercise_id) — one exercise with joints, muscles and graphs

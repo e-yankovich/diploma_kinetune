@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Kinetune API",
-    "description": "Hybrid recommendation system for adapting group training plans. Prototype slice: the exercise library (read-only) and the coach's plans (plan builder and plan check) and sessions (create, check-in link, close the check-in, aggregated check-in counts), and the public anonymous check-in form. Guides and examples: docs/api/ in the repository.",
-    "version": "0.8.0"
+    "description": "Hybrid recommendation system for adapting group training plans. Prototype slice: coach login, the exercise library (read-only) and the coach's plans (plan builder and plan check) and sessions (create, check-in link, close the check-in, aggregated check-in counts), and the public anonymous check-in form. Guides and examples: docs/api/ in the repository.",
+    "version": "0.9.0"
   },
   "paths": {
     "/health": {
@@ -42,6 +42,162 @@
         "security": []
       }
     },
+    "/api/v1/auth/login": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Log in as a coach",
+        "description": "Checks the e-mail (case is ignored) and the password. On success the access token is set as the HttpOnly cookie `kinetune_session` (path `/api`, SameSite=Strict, 7 days) and the body is the coach account. A wrong e-mail, a wrong password and an inactive account all answer the same 401 `invalid_credentials` (\"Wrong email or password\").",
+        "operationId": "login_api_v1_auth_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoachAccount"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sent by a page of another site (origin_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid parameter or request body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Log out",
+        "description": "Removes the session cookie of this browser. Works also without a valid session (always 204). Other devices stay logged in until their token expires or the password is changed.",
+        "operationId": "logout_api_v1_auth_logout_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "503": {
+            "description": "The database is not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sent by a page of another site (origin_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "The logged-in coach",
+        "description": "The frontend asks this on start to learn whether the coach is logged in (the cookie itself is not readable by scripts).",
+        "operationId": "me_api_v1_auth_me_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoachAccount"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
     "/api/v1/exercises": {
       "get": {
         "tags": [
@@ -50,6 +206,11 @@
         "summary": "List exercises (paginated)",
         "description": "All filters are combined with AND. `total` is the number of exercises that match the filters on all pages.",
         "operationId": "list_exercises_api_v1_exercises_get",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "parameters": [
           {
             "name": "q",
@@ -215,6 +376,16 @@
               }
             }
           },
+          "401": {
+            "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Invalid parameter or request body",
             "content": {
@@ -235,8 +406,7 @@
               }
             }
           }
-        },
-        "security": []
+        }
       }
     },
     "/api/v1/exercises/{exercise_id}": {
@@ -246,6 +416,11 @@
         ],
         "summary": "Get one exercise",
         "operationId": "get_exercise_api_v1_exercises__exercise_id__get",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
         "parameters": [
           {
             "name": "exercise_id",
@@ -265,6 +440,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ExerciseDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -299,8 +484,7 @@
               }
             }
           }
-        },
-        "security": []
+        }
       }
     },
     "/api/v1/families": {
@@ -321,6 +505,16 @@
                   },
                   "type": "array",
                   "title": "Response List Families Api V1 Families Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -346,7 +540,11 @@
             }
           }
         },
-        "security": []
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
       }
     },
     "/api/v1/body-areas": {
@@ -372,6 +570,16 @@
               }
             }
           },
+          "401": {
+            "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Invalid parameter or request body",
             "content": {
@@ -393,7 +601,11 @@
             }
           }
         },
-        "security": []
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
       }
     },
     "/api/v1/plans": {
@@ -406,7 +618,7 @@
         "operationId": "list_plans_api_v1_plans_get",
         "security": [
           {
-            "bearerAuth": []
+            "cookieAuth": []
           }
         ],
         "parameters": [
@@ -549,7 +761,7 @@
         "operationId": "create_plan_api_v1_plans_post",
         "security": [
           {
-            "bearerAuth": []
+            "cookieAuth": []
           }
         ],
         "requestBody": {
@@ -616,7 +828,7 @@
         "operationId": "get_plan_api_v1_plans__plan_id__get",
         "security": [
           {
-            "bearerAuth": []
+            "cookieAuth": []
           }
         ],
         "parameters": [
@@ -693,7 +905,7 @@
         "operationId": "update_plan_api_v1_plans__plan_id__patch",
         "security": [
           {
-            "bearerAuth": []
+            "cookieAuth": []
           }
         ],
         "parameters": [
@@ -820,7 +1032,7 @@
         "operationId": "add_item_api_v1_plans__plan_id__items_post",
         "security": [
           {
-            "bearerAuth": []
+            "cookieAuth": []
           }
         ],
         "parameters": [
@@ -947,7 +1159,7 @@
         "operationId": "update_item_api_v1_plans__plan_id__items__item_id__patch",
         "security": [
           {
-            "bearerAuth": []
+            "cookieAuth": []
           }
         ],
         "parameters": [
@@ -1082,7 +1294,7 @@
         "operationId": "delete_item_api_v1_plans__plan_id__items__item_id__delete",
         "security": [
           {
-            "bearerAuth": []
+            "cookieAuth": []
           }
         ],
         "parameters": [
@@ -1209,7 +1421,7 @@
         "operationId": "copy_plan_api_v1_plans__plan_id__copies_post",
         "security": [
           {
-            "bearerAuth": []
+            "cookieAuth": []
           }
         ],
         "parameters": [
@@ -1305,7 +1517,7 @@
         "operationId": "check_plan_api_v1_plans__plan_id__check_get",
         "security": [
           {
-            "bearerAuth": []
+            "cookieAuth": []
           }
         ],
         "parameters": [
@@ -1384,7 +1596,7 @@
         "operationId": "finish_plan_api_v1_plans__plan_id__finish_post",
         "security": [
           {
-            "bearerAuth": []
+            "cookieAuth": []
           }
         ],
         "parameters": [
@@ -1518,7 +1730,7 @@
         "operationId": "list_sessions_api_v1_sessions_get",
         "security": [
           {
-            "bearerAuth": []
+            "cookieAuth": []
           }
         ],
         "parameters": [
@@ -1611,7 +1823,7 @@
         "operationId": "create_session_api_v1_sessions_post",
         "security": [
           {
-            "bearerAuth": []
+            "cookieAuth": []
           }
         ],
         "requestBody": {
@@ -1688,7 +1900,7 @@
         "operationId": "group_names_api_v1_sessions_groups_get",
         "security": [
           {
-            "bearerAuth": []
+            "cookieAuth": []
           }
         ],
         "parameters": [
@@ -1771,7 +1983,7 @@
         "operationId": "get_session_api_v1_sessions__session_id__get",
         "security": [
           {
-            "bearerAuth": []
+            "cookieAuth": []
           }
         ],
         "parameters": [
@@ -1848,7 +2060,7 @@
         "operationId": "update_session_api_v1_sessions__session_id__patch",
         "security": [
           {
-            "bearerAuth": []
+            "cookieAuth": []
           }
         ],
         "parameters": [
@@ -1945,7 +2157,7 @@
         "operationId": "delete_session_api_v1_sessions__session_id__delete",
         "security": [
           {
-            "bearerAuth": []
+            "cookieAuth": []
           }
         ],
         "parameters": [
@@ -2027,7 +2239,7 @@
         "operationId": "close_checkin_api_v1_sessions__session_id__close_post",
         "security": [
           {
-            "bearerAuth": []
+            "cookieAuth": []
           }
         ],
         "parameters": [
@@ -2126,7 +2338,7 @@
         "operationId": "checkin_count_api_v1_sessions__session_id__checkins_count_get",
         "security": [
           {
-            "bearerAuth": []
+            "cookieAuth": []
           }
         ],
         "parameters": [
@@ -2205,7 +2417,7 @@
         "operationId": "checkin_summary_api_v1_sessions__session_id__checkins_summary_get",
         "security": [
           {
-            "bearerAuth": []
+            "cookieAuth": []
           }
         ],
         "parameters": [
@@ -2651,6 +2863,39 @@
         "title": "CheckinSummary",
         "description": "Aggregated answers of one session (US3.4): counts only, never an individual check-in."
       },
+      "CoachAccount": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "examples": [
+              2
+            ]
+          },
+          "email": {
+            "type": "string",
+            "title": "Email",
+            "examples": [
+              "laura@kinetune.test"
+            ]
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name",
+            "examples": [
+              "Laura"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "email",
+          "display_name"
+        ],
+        "title": "CoachAccount",
+        "description": "The logged-in coach. The e-mail is shown read-only in Settings."
+      },
       "DiscomfortCount": {
         "properties": {
           "body_area_id": {
@@ -3064,6 +3309,35 @@
           "high"
         ],
         "title": "LoadLevel"
+      },
+      "LoginRequest": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "minLength": 3,
+            "title": "Email",
+            "examples": [
+              "laura@kinetune.test"
+            ]
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Password",
+            "examples": [
+              "Test-Only-2026!"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "email",
+          "password"
+        ],
+        "title": "LoginRequest"
       },
       "MuscleRef": {
         "properties": {
@@ -4211,17 +4485,22 @@
       }
     },
     "securitySchemes": {
-      "bearerAuth": {
-        "type": "http",
-        "description": "Coach access token (login comes in a later version; the prototype uses a fixed coach)",
-        "scheme": "bearer"
+      "cookieAuth": {
+        "type": "apiKey",
+        "description": "Coach access token, set by POST /api/v1/auth/login (HttpOnly cookie, 7 days)",
+        "in": "cookie",
+        "name": "kinetune_session"
       }
     }
   },
   "tags": [
     {
+      "name": "Authentication",
+      "description": "Coach login and logout (session cookie)"
+    },
+    {
       "name": "Exercise library",
-      "description": "Exercises, families and the two exercise graphs"
+      "description": "Exercises, families and the two exercise graphs (coach only)"
     },
     {
       "name": "Plans",

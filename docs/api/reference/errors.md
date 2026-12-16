@@ -30,7 +30,9 @@ The API never returns `200` for an error, and never returns stack traces or SQL 
 
 | HTTP | `code` | Cause | Recovery |
 |---|---|---|---|
-| 401 | `unauthorized` | A coach endpoint without a current coach (development: `DEV_COACH_ID` empty or not an active coach) | Set `DEV_COACH_ID`; later: log in again |
+| 401 | `unauthorized` | A coach endpoint without a valid session cookie: none, invalid, expired (7 days), older than the last password change, or the account is inactive | Log in again (`POST /auth/login`) |
+| 401 | `invalid_credentials` | Login with a wrong e-mail or password (one message for both) | Check the e-mail and password |
+| 403 | `origin_not_allowed` | A `POST`, `PATCH` or `DELETE` whose `Origin` header names another site (CSRF protection) | Send the request from the app itself |
 | 404 | `not_found` | The resource does not exist, belongs to another coach, or the URL is unknown | Check the id or path; reload lists |
 | 405 | `http_error` | Method not allowed (e.g. `POST /api/v1/exercises`) | Use the documented method |
 | 409 | `plan_locked` | A change of a locked plan (a session that uses it has its check-in closed) | Copy the plan (`POST /plans/{id}/copies`) and change the copy |

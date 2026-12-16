@@ -2,6 +2,18 @@
 
 All notable changes to the Kinetune API. Versions follow semantic versioning.
 
+## 0.9.0 — 2026-12-16
+
+Added (coach login, NFR5):
+- `POST /api/v1/auth/login`: e-mail and password; sets the `HttpOnly`, `SameSite=Strict` cookie `kinetune_session` (JWT, 7 days). Error `401 invalid_credentials` ("Wrong email or password").
+- `POST /api/v1/auth/logout` (`204`, removes the cookie) and `GET /api/v1/auth/me` (the logged-in coach).
+- Error `403 origin_not_allowed`: a `POST`, `PATCH` or `DELETE` sent by a page of another site.
+
+Changed:
+- **Breaking:** the security scheme `bearerAuth` is replaced by `cookieAuth`; the `Authorization` header is not used.
+- **Breaking:** the exercise library (`/exercises`, `/exercises/{id}`, `/families`, `/body-areas`) needs a coach login (decided 10 Dec 2026).
+- A token issued before the last password change, or of an inactive account, answers `401`.
+
 ## 0.8.0 — 2026-12-16
 
 Added (plan picker of New session, US3.1):

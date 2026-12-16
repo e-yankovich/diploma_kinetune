@@ -1,5 +1,7 @@
 """Application settings. Every value comes from environment variables (no hard-coded configuration)."""
 
+import logging
+import secrets
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -27,11 +29,21 @@ class Settings(BaseSettings):
 
     # "production" refuses the development coach below (docker-compose.prod.yml sets it)
     app_env: Literal["development", "production"] = "development"
-    # Until authentication is built (plan step 6) every coach endpoint acts as this
-    # coach account (the CurrentCoach stub). Empty = coach endpoints answer 401.
+    # Development only, until the login page is built (plan step 6.3): a request
+    # without the session cookie acts as this coach account. Empty = 401.
     dev_coach_id: int | None = None
 
-    @field_validator("dev_coach_id", mode="before")
+    # Key that signs the coach access tokens (JWT, HS256): JWT_SECRET or, in
+    # production, a file named by JWT_SECRET_FILE (Docker secret). Required in
+    # production; in development an empty value means a random key per start
+    # (every coach is logged out when the backend restarts).
+    jwt_secret: str = ""
+    jwt_secret_file: Path | None = None
+    # Secure flag of the session cookie (sent only over HTTPS; browsers also
+    # accept it on http://localhost). Empty = on in production, off otherwise.
+    cookie_secure: bool | None = None
+
+    @field_validator("dev_coach_id", "cookie_secure", mode="before")
     @classmethod
     def _empty_means_none(cls, value: object) -> object:
         # Compose passes an unset variable as an empty string
@@ -41,6 +53,23 @@ class Settings(BaseSettings):
     def _no_dev_coach_in_production(self) -> "Settings":
         if self.app_env == "production" and self.dev_coach_id is not None:
             raise ValueError("DEV_COACH_ID must not be set in production")
+        return self
+
+    @model_validator(mode="after")
+    def _jwt_secret(self) -> "Settings":
+        if self.jwt_secret_file is not None:
+            if self.jwt_secret:
+                raise ValueError("set JWT_SECRET or JWT_SECRET_FILE, not both")
+            self.jwt_secret = self.jwt_secret_file.read_text(encoding="utf-8").strip()
+        if not self.jwt_secret:
+            if self.app_env == "production":
+                raise ValueError("JWT_SECRET or JWT_SECRET_FILE must be set in production")
+            logging.getLogger(__name__).warning("JWT_SECRET is not set: using a random key until restart")
+            self.jwt_secret = secrets.token_urlsafe(48)
+        if len(self.jwt_secret) < 32:
+            raise ValueError("JWT_SECRET must be at least 32 characters long")
+        if self.cookie_secure is None:
+            self.cookie_secure = self.app_env == "production"
         return self
 
     @model_validator(mode="after")

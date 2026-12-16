@@ -18,6 +18,29 @@ class UnauthorizedError(AppError):
     code = "unauthorized"
 
 
+class InvalidCredentialsError(UnauthorizedError):
+    """Login failed. One message for a wrong e-mail and a wrong password (no account enumeration)."""
+
+    code = "invalid_credentials"
+
+    def __init__(self) -> None:
+        super().__init__("Wrong email or password")
+
+
+class ForbiddenError(AppError):
+    status_code = 403
+    code = "forbidden"
+
+
+class OriginNotAllowedError(ForbiddenError):
+    """A state-changing request sent by a page of another site (CSRF protection)."""
+
+    code = "origin_not_allowed"
+
+    def __init__(self) -> None:
+        super().__init__("The request comes from another site")
+
+
 class NotFoundError(AppError):
     status_code = 404
     code = "not_found"

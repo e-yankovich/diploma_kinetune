@@ -112,7 +112,7 @@ The environments are separated by Compose project, volume and port, so they run 
 
 `scripts/deploy.sh --version sha-<commit>`, run by `deploy.yml` on the self-hosted runner:
 
-1. **Prepare:** copy the Compose files and mounted files of the tested commit to `~/kinetune-prod`; write `.env` (settings) and `secrets/*.txt` (passwords from the environment secrets).
+1. **Prepare:** copy the Compose files and mounted files of the tested commit to `~/kinetune-prod`; write `.env` (settings) and `secrets/*.txt` (passwords from the environment secrets); create `secrets/jwt_secret.txt` (the key that signs coach access tokens) once on the runner if it is missing — it never leaves that machine and is kept between deployments.
 2. **Pull** the images of the version from GHCR. If a pull fails (e.g. the tag does not exist), nothing is changed and the running version keeps working.
 3. **Start** the stack; the one-shot `migrate` service applies new migrations before the backend starts (automatic database migration).
 4. **Import** the exercise library if the database is new.

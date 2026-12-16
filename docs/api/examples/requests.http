@@ -6,6 +6,22 @@
 ### Health
 GET {{base}}/health
 
+### Log in as the demo coach of the test data (the clients keep the session cookie
+### for the following requests; every request below except the check-in needs it)
+POST {{base}}/api/v1/auth/login
+Content-Type: application/json
+
+{"email": "laura@kinetune.test", "password": "Test-Only-2026!"}
+
+### The logged-in coach
+GET {{base}}/api/v1/auth/me
+
+### Error: wrong password (401 invalid_credentials, the same as an unknown e-mail)
+POST {{base}}/api/v1/auth/login
+Content-Type: application/json
+
+{"email": "laura@kinetune.test", "password": "wrong password"}
+
 ### List active exercises, sorted by name (first page of 20)
 GET {{base}}/api/v1/exercises
 
@@ -40,7 +56,7 @@ GET {{base}}/api/v1/exercises?difficulty=7
 GET {{base}}/api/v1/exercises?mode=yoga
 X-Request-ID: my-test-request-1
 
-### Plans of the current coach (development: DEV_COACH_ID in .env), recently used first
+### Plans of the logged-in coach, recently used first
 GET {{base}}/api/v1/plans
 
 ### Plans: only ready ones, by title
@@ -173,3 +189,6 @@ POST {{base}}/api/v1/checkin/test_session_03_xxxxxxxxxxxxxxxxxxxxxxxxxxx
 Content-Type: application/json
 
 {"energy": "normal", "poor_sleep": false, "language": "en"}
+
+### Log out (204; the cookie is removed)
+POST {{base}}/api/v1/auth/logout

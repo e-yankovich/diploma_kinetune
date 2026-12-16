@@ -89,6 +89,13 @@ jobs:
             printf '%s' "$value" > "$deploy_dir/secrets/${name}_password.txt"
             chmod 644 "$deploy_dir/secrets/${name}_password.txt"
           done
+          # the key that signs coach access tokens never leaves this machine:
+          # created once, kept between deployments (a new key logs every coach out)
+          jwt="$deploy_dir/secrets/jwt_secret.txt"
+          if [ ! -s "$jwt" ]; then
+            head -c 36 /dev/urandom | base64 | tr -d '\n' > "$jwt"
+            chmod 644 "$jwt"
+          fi
           # settings without secrets
           cat > "$deploy_dir/.env" <<EOF
           POSTGRES_DB=kinetune

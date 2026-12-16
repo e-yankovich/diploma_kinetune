@@ -4,7 +4,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
-from app.repositories.account_repository import Coach
+from app.repositories.account_repository import Coach, LoginAccount
 from app.repositories.checkin_repository import FormBodyArea, TokenSession
 from app.repositories.exercise_repository import BodyAreaRow, ExerciseFilter, FamilyCount
 from app.repositories.plan_repository import (
@@ -162,7 +162,12 @@ RULE_TEMPLATES = {
     8: "The plan lasts {plan_minutes} min; the target is {target_minutes} min (allowed difference: 5 min).",
 }
 
-COACH = Coach(id=2, display_name="Laura (demo coach)")
+COACH = Coach(
+    id=2,
+    display_name="Laura (demo coach)",
+    email="laura@kinetune.test",
+    password_changed_at=datetime(2026, 12, 1, 9, 0, 0, 500_000, tzinfo=UTC),
+)
 T0 = datetime(2026, 12, 1, 18, 0, tzinfo=UTC)
 
 
@@ -365,10 +370,27 @@ class FakePlanRepository:
 
 @dataclass
 class FakeAccountRepository:
+    """Active coach accounts only, like the real repository. password_hashes: by coach id."""
+
     coaches: dict[int, Coach] = field(default_factory=lambda: {COACH.id: COACH})
+    password_hashes: dict[int, str] = field(default_factory=dict)
+    logins: list[int] = field(default_factory=list)
+    commits: int = 0
 
     async def get_active_coach(self, user_id: int) -> Coach | None:
         return self.coaches.get(user_id)
+
+    async def find_login(self, email: str) -> LoginAccount | None:
+        for coach in self.coaches.values():
+            if coach.email == email and coach.id in self.password_hashes:
+                return LoginAccount(id=coach.id, password_hash=self.password_hashes[coach.id])
+        return None
+
+    async def record_login(self, user_id: int) -> None:
+        self.logins.append(user_id)
+
+    async def commit(self) -> None:
+        self.commits += 1
 
 
 def demo_plans() -> FakePlanRepository:

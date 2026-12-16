@@ -35,18 +35,18 @@ class TestCurrentCoach:
         app.dependency_overrides[get_account_repository] = lambda: FakeAccountRepository(coaches={})
         assert client.get("/api/v1/plans").status_code == 401
 
-    def test_the_token_is_not_checked_yet(self, client):
+    def test_a_bearer_header_is_not_a_login(self, client):
+        # only the session cookie counts; here the development coach answers
         response = client.get("/api/v1/plans", headers={"Authorization": "Bearer anything"})
         assert response.status_code == 200
 
-    def test_openapi_marks_plan_operations_protected_and_library_public(self, client):
+    def test_openapi_marks_plan_and_library_operations_protected(self, client):
         spec = client.get("/openapi.json").json()
-        assert spec["components"]["securitySchemes"]["bearerAuth"]["scheme"] == "bearer"
-        for path in ("/api/v1/plans", "/api/v1/plans/{plan_id}"):
+        assert spec["components"]["securitySchemes"]["cookieAuth"]["in"] == "cookie"
+        for path in ("/api/v1/plans", "/api/v1/plans/{plan_id}", "/api/v1/exercises"):
             operation = spec["paths"][path]["get"]
-            assert operation["security"] == [{"bearerAuth": []}]
+            assert operation["security"] == [{"cookieAuth": []}]
             assert "401" in operation["responses"]
-        assert spec["paths"]["/api/v1/exercises"]["get"]["security"] == []
 
 
 class TestListPlans:
@@ -238,7 +238,7 @@ class TestPlanBuilderApi:
         ]
         assert len(operations) == 10
         for path, method, op in operations:
-            assert op["security"] == [{"bearerAuth": []}], (path, method)
+            assert op["security"] == [{"cookieAuth": []}], (path, method)
             assert "401" in op["responses"]
 
 

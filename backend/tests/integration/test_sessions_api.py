@@ -30,7 +30,7 @@ def test_openapi_marks_session_operations_protected(client):
     for path, operations in spec["paths"].items():
         if path.startswith("/api/v1/sessions"):
             for method, op in operations.items():
-                assert op["security"] == [{"bearerAuth": []}], (path, method)
+                assert op["security"] == [{"cookieAuth": []}], (path, method)
 
 
 class TestList:

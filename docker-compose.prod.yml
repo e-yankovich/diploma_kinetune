@@ -40,6 +40,8 @@ secrets:
     file: ./secrets/reader_password.txt
   admin_password:
     file: ./secrets/admin_password.txt
+  jwt_secret:
+    file: ./secrets/jwt_secret.txt
 
 services:
   python-base:
@@ -88,9 +90,12 @@ services:
       DB_USER: kinetune_api
       DB_PASSWORD_FILE: /run/secrets/api_password
       LOG_LEVEL: INFO
-      # refuses DEV_COACH_ID: without login every coach endpoint answers 401
+      # refuses DEV_COACH_ID, requires the token key, Secure session cookie
       APP_ENV: production
-    secrets: [api_password]
+      JWT_SECRET_FILE: /run/secrets/jwt_secret
+      # empty = on; set false in .env only for a plain-http test outside localhost
+      COOKIE_SECURE: ${COOKIE_SECURE:-}
+    secrets: [api_password, jwt_secret]
     ports: !reset []
     <<: *hardened
     tmpfs:

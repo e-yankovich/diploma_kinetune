@@ -25,6 +25,9 @@ class ErrorResponse(BaseModel):
 NOT_FOUND = {404: {"model": ErrorResponse, "description": "The resource does not exist"}}
 VALIDATION = {422: {"model": ErrorResponse, "description": "Invalid parameter or request body"}}
 UNAUTHORIZED = {401: {"model": ErrorResponse, "description": "No valid coach authentication"}}
+FORBIDDEN = {
+    403: {"model": ErrorResponse, "description": "Sent by a page of another site (origin_not_allowed)"}
+}
 CONFLICT = {
     409: {"model": ErrorResponse, "description": "The current state does not allow it (e.g. plan_locked)"}
 }
@@ -34,5 +37,5 @@ PRECONDITION_FAILED = {
 UNAVAILABLE = {503: {"model": ErrorResponse, "description": "The database is not available"}}
 
 # Public operations are marked so explicitly in the specification. Coach
-# operations get the bearer scheme from their CurrentCoach dependency (app.api.auth).
+# operations get the cookie scheme from their CurrentCoach dependency (app.api.auth).
 PUBLIC = {"security": []}

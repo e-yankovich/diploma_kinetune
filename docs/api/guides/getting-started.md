@@ -91,10 +91,18 @@ Read `error.code` in your client, not the message text. All codes: [errors](../r
 
 ## Security note
 
-- The exercise library has **no authentication yet**: it is reference data with no personal data. The specification marks these operations as public (`security: []`); they will need a coach login too.
-- **Coach endpoints** (plans) are marked with the `bearerAuth` scheme. Until login is built, a development stub acts as the coach account named by `DEV_COACH_ID` in `.env` (`2` = the demo coach of the test data) and does not check the token; with the variable empty they answer `401`. Production refuses the variable ([plans → authentication](../reference/plans.md#authentication)).
+- **Coach endpoints** (library, plans, sessions) need a login: `POST /api/v1/auth/login` sets an `HttpOnly` session cookie for 7 days, and the specification marks these operations with the `cookieAuth` scheme. With curl, keep the cookie in a file:
+
+  ```bash
+  curl -c cookies.txt -X POST http://localhost:8000/api/v1/auth/login \
+    -H 'Content-Type: application/json' \
+    -d '{"email": "laura@kinetune.test", "password": "Test-Only-2026!"}'
+  curl -b cookies.txt 'http://localhost:8000/api/v1/exercises?limit=2'
+  ```
+
+  In development, a request without the cookie acts as the coach `DEV_COACH_ID` of `.env` until the login page is built; production refuses it ([authentication](../reference/auth.md)).
+- Passwords are stored only as argon2id hashes; the token is a JWT from a library, never readable by page scripts. Participant check-ins stay anonymous: no account, no IP address stored or logged.
 - **Do not expose the prototype on a public network.** The Compose stack binds the ports to `127.0.0.1` only.
-- Planned: coach endpoints will check a bearer token (`Authorization: Bearer <JWT>`), obtained by logging in; passwords are stored only as argon2id hashes. Participant check-ins stay anonymous: no account, no IP address stored or logged.
 - Never put tokens or passwords into URLs, logs or the repository.
 
 ## Next steps

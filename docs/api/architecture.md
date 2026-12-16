@@ -43,18 +43,19 @@ sequenceDiagram
 
 | Module | Responsibility |
 |---|---|
-| `app/api/` | HTTP layer: routers, parameter validation, dependency wiring (`deps.py`), the current coach of a request (`auth.py`, one dependency for every coach endpoint) |
+| `app/api/` | HTTP layer: routers, parameter validation, dependency wiring (`deps.py`), the current coach of a request (`auth.py`: the session cookie checked by one dependency for every coach endpoint, plus the same-origin check) |
 | `app/services/` | Business logic (e.g. variation levels from the two graphs) |
 | `app/repositories/` | Data access; the service depends on a protocol, so tests use an in-memory fake |
 | `app/models/` | SQLAlchemy ORM models over the existing schema (created by Alembic migrations in `db/`) |
 | `app/schemas/` | Pydantic request/response models and enumerations; the OpenAPI schemas come from here |
-| `app/core/` | Settings from environment variables, JSON logging, Prometheus metrics (`metrics.py`: `GET /metrics`, an operational endpoint hidden from the OpenAPI document and not proxied by nginx), error classes and global handlers |
+| `app/core/` | Settings from environment variables, passwords and access tokens (`security.py`: argon2id, JWT through libraries), JSON logging, Prometheus metrics (`metrics.py`: `GET /metrics`, an operational endpoint hidden from the OpenAPI document and not proxied by nginx), error classes and global handlers |
 
 ## Resources
 
 | Resource | Endpoints | Notes |
 |---|---|---|
-| Exercise | `/api/v1/exercises`, `/api/v1/exercises/{id}` | Read-only |
+| Coach account | `/api/v1/auth/login`, `/api/v1/auth/logout`, `/api/v1/auth/me` | Login sets the session cookie; login and logout are public |
+| Exercise | `/api/v1/exercises`, `/api/v1/exercises/{id}` | Read-only, coach only |
 | Plan | `/api/v1/plans`, `/api/v1/plans/{id}`, `/api/v1/plans/{id}/items/{item_id}`, `/api/v1/plans/{id}/copies`, `/api/v1/plans/{id}/check`, `/api/v1/plans/{id}/finish` | Coach only; the builder saves one action per request; the check BR1–BR8 is read only |
 | Family | `/api/v1/families` | Read-only; families are the hubs of the variation graph |
 | Body area | `/api/v1/body-areas` | Read-only reference data for the body-area filter |

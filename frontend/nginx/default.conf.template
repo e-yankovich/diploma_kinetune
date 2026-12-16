@@ -37,7 +37,8 @@ server {
     # API: same origin for the browser, so no CORS is needed
     location /api/ {
         proxy_pass ${BACKEND_URL};
-        proxy_set_header Host $host;
+        # with the port: the backend compares it with the Origin header (CSRF check)
+        proxy_set_header Host $http_host;
         proxy_set_header X-Request-ID $kinetune_request_id;
         proxy_read_timeout 15s;
     }

@@ -17,9 +17,7 @@ Base path: `/api/v1` · Authentication: **coach** (see [below](#authentication))
 
 ## Authentication
 
-Plan endpoints are **coach endpoints**: the specification marks them with the `bearerAuth` scheme, and every request acts for one coach account. A coach only ever sees their own plans.
-
-Until coach login is built, the backend uses a development stub: every coach request acts as the account named by the `DEV_COACH_ID` variable (in `.env`; `2` is the demo coach of the test data), and the `Authorization` header is not checked yet. When `DEV_COACH_ID` is empty, or names an account that is not an active coach, every coach endpoint answers `401 unauthorized`. In production the variable is refused, so there the coach endpoints answer `401` until login exists.
+Plan endpoints are **coach endpoints**: the specification marks them with the `cookieAuth` scheme, and every request acts for the logged-in coach (session cookie from `POST /api/v1/auth/login`; without it `401 unauthorized`). A coach only ever sees their own plans; another coach's plan answers `404`. Details, also the development fallback `DEV_COACH_ID`: [authentication](auth.md).
 
 ## Plan statuses
 

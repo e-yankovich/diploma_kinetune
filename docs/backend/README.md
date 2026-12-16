@@ -17,7 +17,7 @@ How to run it and its tests: [README → Quick start](../../README.md#quick-star
 | Global error handling | one JSON error body, correct status codes | `app/core/error_handlers.py`, [Errors](#global-error-handling) |
 | Structured logging | JSON to stdout, request id, central collector | `app/core/logging.py`, [Logging](#logging) |
 | Production deployment | Docker image, prod Compose file with secrets and hardening, automatic deployment by CD | [Deployment](#deployment) — **not yet reachable from the internet** |
-| Test coverage ≥ 70 % | 308 tests, **99 %** with the database, 90 % without | [`docs/testing.md`](../testing.md) |
+| Test coverage ≥ 70 % | 358 tests, **99 %** with the database, 90 % without | [`docs/testing.md`](../testing.md) |
 
 ## Stack
 
@@ -76,8 +76,8 @@ flowchart TB
 
 | Layer / module | Responsibility | Files |
 |---|---|---|
-| Presentation | HTTP routes, parameter validation, response models, status codes | `app/api/v1/exercises.py`, `app/api/v1/plans.py`, `app/api/v1/sessions.py`, `app/api/v1/checkin.py`, `app/api/health.py` |
-| Current coach | one dependency, `CurrentCoach`, for every coach endpoint; a development stub until login is built ([Configuration](#configuration-secrets-and-security)) | `app/api/auth.py` |
+| Presentation | HTTP routes, parameter validation, response models, status codes | `app/api/v1/auth.py`, `app/api/v1/exercises.py`, `app/api/v1/plans.py`, `app/api/v1/sessions.py`, `app/api/v1/checkin.py`, `app/api/health.py` |
+| Current coach | one dependency, `CurrentCoach`, for every coach endpoint: checks the session cookie and the request origin ([Configuration](#configuration-secrets-and-security)) | `app/api/auth.py`, `app/services/auth_service.py`, `app/core/security.py` |
 | Composition root | builds service → repository → session for each request | `app/api/deps.py` |
 | Business logic | rules of the library read side (e.g. the level of a variation from the two graphs); the plan builder: positions without gaps, paired sides, lock and version checks, the display status, Finish; not-found handling (also for another coach's plan) | `app/services/exercise_service.py`, `app/services/plan_service.py` |
 | Training rules | the plan check BR1–BR8 as pure functions over a list of items (no database, no framework), so the same code can later check the concrete plan of a session and the recommendation candidates; message texts from the `rule` table | `app/services/plan_check.py` |
@@ -107,10 +107,13 @@ REST over JSON, versioned under `/api/v1`; resources are nouns.
 
 | Method | Path | What | Access |
 |---|---|---|---|
-| GET | `/api/v1/exercises` | Exercise list: search, filters, sorting; paginated (`limit`, `offset`, `total`) | public for now (closed in step 6) |
-| GET | `/api/v1/exercises/{id}` | One exercise: joints, muscles, compensations, variations, regressions, progressions | public for now |
-| GET | `/api/v1/families` | Exercise families with the number of exercises (not paginated, about 20) | public for now |
-| GET | `/api/v1/body-areas` | Body areas for the body-part filter | public for now |
+| POST | `/api/v1/auth/login` | Log in with e-mail and password; sets the session cookie | public |
+| POST | `/api/v1/auth/logout` | Remove the session cookie | public |
+| GET | `/api/v1/auth/me` | The logged-in coach | coach |
+| GET | `/api/v1/exercises` | Exercise list: search, filters, sorting; paginated (`limit`, `offset`, `total`) | coach |
+| GET | `/api/v1/exercises/{id}` | One exercise: joints, muscles, compensations, variations, regressions, progressions | coach |
+| GET | `/api/v1/families` | Exercise families with the number of exercises (not paginated, about 20) | coach |
+| GET | `/api/v1/body-areas` | Body areas for the body-part filter | coach |
 | GET | `/api/v1/plans` | The coach's plans: search, status filter, sorting; paginated | coach |
 | POST | `/api/v1/plans` | Create a plan (draft) | coach |
 | GET | `/api/v1/plans/{id}` | One plan with its items in class order | coach |
@@ -135,7 +138,7 @@ REST over JSON, versioned under `/api/v1`; resources are nouns.
 | GET | `/health` | Service and database status | public |
 | GET | `/metrics` | Prometheus metrics (operational, hidden from the public API) | internal |
 
-- The builder saves one action per request and every write answers with the whole plan; optimistic locking with `ETag` / `If-Match`. Coach endpoints take the coach from the `CurrentCoach` dependency (a development stub until login, step 6).
+- The builder saves one action per request and every write answers with the whole plan; optimistic locking with `ETag` / `If-Match`. Coach endpoints take the coach from the `CurrentCoach` dependency (session cookie, [API → authentication](../api/reference/auth.md)).
 - The OpenAPI 3.1 document is generated from the code and linted (`docs/api/schemas/openapi.json`); Swagger UI at `http://localhost:8000/docs`.
 - Full documentation (guides, reference with examples, error taxonomy, strategy): [`docs/api/`](../api/README.md).
 
@@ -176,12 +179,14 @@ The application never answers 200 to an error and never crashes on an exception;
 ## Configuration, secrets and security
 
 - **No hard-coded configuration:** all settings come from environment variables (`app/core/config.py`, pydantic-settings); a missing required value or an empty database password stops the application with a clear validation error on the first database access (the healthcheck, so the container never becomes healthy).
-- **Secrets:** the database password from `DB_PASSWORD` (local) or from a Docker secret file (`DB_PASSWORD_FILE`, production); `.env` and `secrets/` are git-ignored. Details: [containers → secrets](../containers/README.md#secrets-management).
+- **Secrets:** the database password from `DB_PASSWORD` (local) or from a Docker secret file (`DB_PASSWORD_FILE`, production); the key that signs access tokens from `JWT_SECRET` or `JWT_SECRET_FILE` (at least 32 characters; required in production, in development an empty value means a random key per start); `.env` and `secrets/` are git-ignored. Details: [containers → secrets](../containers/README.md#secrets-management).
 - **Input validation:** every query and path parameter has a type and limits (e.g. `difficulty` 1–3, `q` 2–100 characters, enums for `mode`, `sort`); invalid input → 422.
 - **SQL injection:** queries are built with the ORM and bound parameters only (no string concatenation).
-- **Current coach (NFR5):** every coach endpoint takes the coach from one dependency, `CurrentCoach` (`app/api/auth.py`), and the OpenAPI document marks these operations with the `bearerAuth` scheme. Until login is built (development plan, step 6) the dependency is a stub: it returns the account named by `DEV_COACH_ID` if that account is active and holds the coach role, and does not check the token; otherwise `401`. With `APP_ENV=production` (set by `docker-compose.prod.yml`) the settings refuse `DEV_COACH_ID`, so production answers `401` on every coach endpoint until login exists. Step 6 replaces the body of the dependency; the routes stay the same.
+- **Login and the current coach (NFR5):** `POST /auth/login` checks the argon2id hash and sets the access token (JWT, HS256, 7 days, PyJWT) as an `HttpOnly`, `SameSite=Strict` cookie on `/api` (`Secure` in production). Every coach endpoint, the library included, takes the coach from one dependency, `CurrentCoach` (`app/api/auth.py`), which reads the account on every request: active, coach role, token issued after `password_changed_at`. The OpenAPI document marks these operations with the `cookieAuth` scheme and the public ones with `security: []`; a test walks all routes of the application and expects `401` without a valid cookie on every operation that is not listed as public (`tests/integration/test_auth_api.py`). A wrong e-mail and a wrong password give the same `401 invalid_credentials`, with the same hashing work. Why JWT and not a session table: [API → authentication](../api/reference/auth.md#how-it-works).
+- **CSRF:** `SameSite=Strict`, plus an Origin check: a `POST`, `PATCH` or `DELETE` with an `Origin` of another host answers `403 origin_not_allowed` (nginx passes the `Host` header with the port).
+- **Development coach:** until the login page is built (plan step 6.3), a request without the cookie acts as `DEV_COACH_ID`; a request with an invalid cookie never does. `APP_ENV=production` (set by `docker-compose.prod.yml`) refuses `DEV_COACH_ID`.
 - **Ownership:** every plan query is limited to the current coach; a plan of another coach answers `404`, like a missing one, so plan ids of other coaches cannot be discovered.
-- **Passwords:** the database accepts only argon2id hashes in `app_user.password_hash` (CHECK constraint, migration 0004). Login comes in step 6; it will use proven libraries (argon2-cffi, a standard JWT library) — no own crypto, no home-made JWT.
+- **Passwords:** the database accepts only argon2id hashes in `app_user.password_hash` (CHECK constraint, migration 0004); the backend hashes and checks them with argon2-cffi and signs tokens with PyJWT (both MIT) — no own crypto, no home-made JWT.
 - **Container:** non-root user, read-only root file system and no capabilities in production ([containers → prod](../containers/README.md#prod-ready-images-network-policy-hardening)).
 
 ## Database access
@@ -204,11 +209,11 @@ DB_PASSWORD=<API_PASSWORD from .env> DEV_COACH_ID=2 \
   uvicorn app.main:app --reload            # http://localhost:8000/docs
 ```
 
-`DB_PORT` is the `DB_PORT` of `.env` (default 5432). `DEV_COACH_ID` is needed only for the coach endpoints (plans). Alternative inside Docker with auto-reload and a debugger: `docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d` ([containers → environments](../containers/README.md#environments-dev--test--prod)).
+`DB_PORT` is the `DB_PORT` of `.env` (default 5432). `DEV_COACH_ID` lets the frontend call the coach endpoints without logging in (development only); with a login (`POST /api/v1/auth/login`) it is not needed. Without `JWT_SECRET` the tokens are signed with a random key, so a restart logs the coach out. Alternative inside Docker with auto-reload and a debugger: `docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d` ([containers → environments](../containers/README.md#environments-dev--test--prod)).
 
 ## Tests and code quality
 
-- 308 tests: unit (the plan check rule by rule with the edge cases decided by the author, services including the plan builder, Finish, the session rules and the public check-in, plan display status, settings including the development coach, logging, errors), API integration with fake repositories (status codes including 401, 409, 412, validation of bodies, error body, database errors translated, metrics, the security scheme in OpenAPI), tests on the real database with the imported library and the test data (repositories, the plan builder and Finish with the triggers, sessions with the life cycle triggers, check-ins up to the limit of 30, the check of the test plans, the rule texts in the database, NFR2 timing; each test rolled back). Coverage **99 %** with the database, **90 %** without (threshold 70 %).
+- 358 tests: unit (the plan check rule by rule with the edge cases decided by the author, services including the plan builder, Finish, the session rules and the public check-in, passwords, tokens and login, plan display status, settings including the development coach and the token key, logging, errors), API integration with fake repositories (NFR5 over every operation of the application, login, logout, the cookie flags, the origin check, status codes including 401, 403, 409, 412, validation of bodies, error body, database errors translated, metrics, the security scheme in OpenAPI), tests on the real database with the imported library and the test data (repositories, the plan builder and Finish with the triggers, sessions with the life cycle triggers, check-ins up to the limit of 30, login with the test accounts and the password-change trigger, the check of the test plans, the rule texts in the database, NFR2 timing; each test rolled back). Coverage **99 %** with the database, **90 %** without (threshold 70 %).
 - All suites run in containers with one command: `scripts/test-in-docker.sh`. Strategy and numbers: [`docs/testing.md`](../testing.md).
 - Linters: `ruff check`, `ruff format --check` (no errors, no warnings in the test output).
 

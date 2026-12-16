@@ -33,6 +33,8 @@ class TestSettings:
         monkeypatch.setenv("DB_USER", "kinetune_api")
         monkeypatch.delenv("DB_PASSWORD", raising=False)
         monkeypatch.delenv("DB_PASSWORD_FILE", raising=False)
+        for name in ("APP_ENV", "DEV_COACH_ID", "JWT_SECRET", "JWT_SECRET_FILE", "COOKIE_SECURE"):
+            monkeypatch.delenv(name, raising=False)
 
     def test_reads_the_password_from_a_secret_file(self, monkeypatch, tmp_path):
         self.set_connection(monkeypatch)
@@ -68,10 +70,49 @@ class TestSettings:
         self.set_connection(monkeypatch)
         monkeypatch.setenv("DB_PASSWORD", "x")
         monkeypatch.setenv("APP_ENV", "production")
-        monkeypatch.delenv("DEV_COACH_ID", raising=False)
+        monkeypatch.setenv("JWT_SECRET", "p" * 32)
         assert Settings().dev_coach_id is None
         monkeypatch.setenv("DEV_COACH_ID", "2")
         with pytest.raises(ValidationError, match="must not be set in production"):
+            Settings()
+
+    def test_jwt_secret_is_required_in_production(self, monkeypatch):
+        self.set_connection(monkeypatch)
+        monkeypatch.setenv("DB_PASSWORD", "x")
+        monkeypatch.setenv("APP_ENV", "production")
+        with pytest.raises(ValidationError, match="JWT_SECRET or JWT_SECRET_FILE must be set"):
+            Settings()
+
+    def test_development_without_jwt_secret_gets_a_random_key(self, monkeypatch):
+        self.set_connection(monkeypatch)
+        monkeypatch.setenv("DB_PASSWORD", "x")
+        first, second = Settings(), Settings()
+        assert len(first.jwt_secret) >= 32 and first.jwt_secret != second.jwt_secret
+        assert first.cookie_secure is False
+
+    def test_jwt_secret_from_a_secret_file_and_secure_cookie_in_production(self, monkeypatch, tmp_path):
+        self.set_connection(monkeypatch)
+        monkeypatch.setenv("DB_PASSWORD", "x")
+        monkeypatch.setenv("APP_ENV", "production")
+        secret = tmp_path / "jwt_secret"
+        secret.write_text("k" * 40 + "\n", encoding="utf-8")
+        monkeypatch.setenv("JWT_SECRET_FILE", str(secret))
+        settings = Settings()
+        assert settings.jwt_secret == "k" * 40
+        assert settings.cookie_secure is True
+        monkeypatch.setenv("COOKIE_SECURE", "false")
+        assert Settings().cookie_secure is False
+
+    def test_short_or_doubled_jwt_secret_is_refused(self, monkeypatch, tmp_path):
+        self.set_connection(monkeypatch)
+        monkeypatch.setenv("DB_PASSWORD", "x")
+        monkeypatch.setenv("JWT_SECRET", "short")
+        with pytest.raises(ValidationError, match="at least 32 characters"):
+            Settings()
+        secret = tmp_path / "jwt_secret"
+        secret.write_text("k" * 40, encoding="utf-8")
+        monkeypatch.setenv("JWT_SECRET_FILE", str(secret))
+        with pytest.raises(ValidationError, match="not both"):
             Settings()
 
 
