@@ -1,5 +1,6 @@
 // API data taken from the real library (docs/api/reference/exercises.md).
 import type {
+  CoachAccount,
   BodyArea,
   CheckinSummary,
   ExerciseDetail,
@@ -260,3 +261,9 @@ export function checkinSummary(overrides: Partial<CheckinSummary> = {}): Checkin
     ...overrides,
   };
 }
+
+export const coachAccount: CoachAccount = {
+  id: 2,
+  email: 'laura@kinetune.test',
+  display_name: 'Laura',
+};

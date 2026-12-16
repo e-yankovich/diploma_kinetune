@@ -1,11 +1,10 @@
-"""API tests of the plan endpoints and the current-coach stub (fake repositories)."""
+"""API tests of the plan endpoints and the current coach (fake repositories)."""
 
 import pytest
 from sqlalchemy.exc import DBAPIError
 
+from app.api.auth import SESSION_COOKIE
 from app.api.deps import get_account_repository
-from app.core.config import get_settings
-from tests.conftest import make_settings
 from tests.fakes import FakeAccountRepository
 
 PROTECTED = [
@@ -24,8 +23,8 @@ PROTECTED = [
 
 class TestCurrentCoach:
     @pytest.mark.parametrize("method, path", PROTECTED)
-    def test_without_a_development_coach_every_plan_endpoint_answers_401(self, app, client, method, path):
-        app.dependency_overrides[get_settings] = lambda: make_settings(dev_coach_id=None)
+    def test_without_a_session_every_plan_endpoint_answers_401(self, client, method, path):
+        client.cookies.clear()
         response = client.request(method, path)
         assert response.status_code == 401
         assert response.json()["error"]["code"] == "unauthorized"
@@ -36,9 +35,11 @@ class TestCurrentCoach:
         assert client.get("/api/v1/plans").status_code == 401
 
     def test_a_bearer_header_is_not_a_login(self, client):
-        # only the session cookie counts; here the development coach answers
-        response = client.get("/api/v1/plans", headers={"Authorization": "Bearer anything"})
-        assert response.status_code == 200
+        # only the session cookie counts
+        token = client.cookies[SESSION_COOKIE]
+        client.cookies.clear()
+        response = client.get("/api/v1/plans", headers={"Authorization": f"Bearer {token}"})
+        assert response.status_code == 401
 
     def test_openapi_marks_plan_and_library_operations_protected(self, client):
         spec = client.get("/openapi.json").json()

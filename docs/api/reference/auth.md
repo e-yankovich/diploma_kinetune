@@ -48,7 +48,9 @@ The counters live in the memory of the backend process (one process serves the p
 
 ### Development
 
-Until the login page of the frontend is built (plan step 6.3), a request **without** the cookie acts as the coach account named by `DEV_COACH_ID` (`.env`; `2` = the demo coach of the test data). A request **with** a cookie is always checked: an invalid cookie answers `401` and never falls back to that coach. Production refuses `DEV_COACH_ID`.
+There is no development shortcut: the local stack also needs a login. The test data has coach accounts (`laura@kinetune.test` is the demo coach, password `Test-Only-2026!`, [test data](../../database/test_data.md)); a real account is made with the account script ([backend → account script](../../backend/README.md#account-script)). The development fallback `DEV_COACH_ID` of API 0.9.0 was removed with the login page of the frontend (plan step 6.3); an old `.env` that still sets it is ignored.
+
+The frontend logs in through `POST /auth/login` on its login page, learns on start whether a session exists from `GET /auth/me`, and goes back to the login page on any `401` ([frontend → authentication](../../frontend/architecture.md#authentication)).
 
 ## POST /api/v1/auth/login
 

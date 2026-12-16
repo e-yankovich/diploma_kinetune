@@ -17,7 +17,7 @@ Base path: `/api/v1` · Authentication: **coach** (see [below](#authentication))
 
 ## Authentication
 
-Plan endpoints are **coach endpoints**: the specification marks them with the `cookieAuth` scheme, and every request acts for the logged-in coach (session cookie from `POST /api/v1/auth/login`; without it `401 unauthorized`). A coach only ever sees their own plans; another coach's plan answers `404`. Details, also the development fallback `DEV_COACH_ID`: [authentication](auth.md).
+Plan endpoints are **coach endpoints**: the specification marks them with the `cookieAuth` scheme, and every request acts for the logged-in coach (session cookie from `POST /api/v1/auth/login`; without it `401 unauthorized`). A coach only ever sees their own plans; another coach's plan answers `404`. Details: [authentication](auth.md).
 
 ## Plan statuses
 

@@ -34,7 +34,7 @@ compose up -d --build --wait db backend frontend
 echo "== import the exercise library"
 compose --profile import run --rm import-library >/dev/null
 echo "== load the test data (coach accounts, plans in every status, sessions)"
-# the plan tests need the coach of DEV_COACH_ID (.env) and a locked plan
+# the tests log in as the demo coach (laura@kinetune.test) and need a locked plan
 compose --profile test run --rm --no-deps seed-test >/dev/null
 
 echo "== Playwright $PLAYWRIGHT_IMAGE"

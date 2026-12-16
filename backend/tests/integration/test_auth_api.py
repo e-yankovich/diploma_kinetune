@@ -43,10 +43,11 @@ def accounts() -> FakeAccountRepository:
 
 
 @pytest.fixture(autouse=True)
-def real_login(app, accounts):
-    """The production configuration: no development coach, a fixed signing key."""
-    app.dependency_overrides[get_settings] = lambda: make_settings(dev_coach_id=None, jwt_secret=SECRET)
+def real_login(app, accounts, client):
+    """No session at the start (the shared client fixture is logged in), a fixed signing key."""
+    app.dependency_overrides[get_settings] = lambda: make_settings(jwt_secret=SECRET)
     app.dependency_overrides[get_account_repository] = lambda: accounts
+    client.cookies.clear()
 
 
 def operations(app) -> list[tuple[str, str]]:
@@ -95,13 +96,6 @@ class TestNfr5:
         for method, path in operations(app):
             if (method, path) not in PUBLIC_OPERATIONS:
                 assert client.request(method, concrete(path), json={}).status_code == 401, (method, path)
-
-    def test_an_invalid_cookie_never_falls_back_to_the_development_coach(self, app, client):
-        development = make_settings(dev_coach_id=COACH.id, jwt_secret=SECRET)
-        app.dependency_overrides[get_settings] = lambda: development
-        assert client.get("/api/v1/plans").status_code == 200  # no cookie: development coach
-        client.cookies.set(SESSION_COOKIE, "garbage")
-        assert client.get("/api/v1/plans").status_code == 401
 
     def test_openapi_marks_exactly_the_public_operations_public(self, app, client):
         spec = client.get("/openapi.json").json()

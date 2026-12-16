@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { jsonResponse, mockFetch } from '../test/utils';
-import { ApiError, apiGet, buildQuery } from './client';
+import { ApiError, apiGet, apiPut, buildQuery, onUnauthorized } from './client';
 
 describe('buildQuery', () => {
   it('skips empty, null and undefined values', () => {
@@ -70,5 +70,36 @@ describe('apiGet', () => {
     [503, 'The service is temporarily unavailable. Please try again in a moment.'],
   ])('maps status %i to a user message', (status, message) => {
     expect(new ApiError(status, 'x', 'raw').userMessage).toBe(message);
+  });
+});
+
+describe('session handling', () => {
+  it('sends PUT with a JSON body and returns nothing for 204', async () => {
+    const fetchMock = mockFetch([[/PUT /, () => new Response(null, { status: 204 })]]);
+    await expect(apiPut('/auth/me/password', { a: 1 })).resolves.toBeUndefined();
+    const [, init] = fetchMock.mock.calls[0];
+    expect(init?.body).toBe('{"a":1}');
+    expect((init?.headers as Record<string, string>)['Content-Type']).toBe('application/json');
+  });
+
+  it('tells the listener about a 401 and still throws the error', async () => {
+    const listener = vi.fn();
+    const stop = onUnauthorized(listener);
+    mockFetch([
+      [/\/plans/, () => jsonResponse({ error: { code: 'unauthorized', message: 'No' } }, 401)],
+      [/\/families/, () => jsonResponse({ error: { code: 'not_found', message: 'No' } }, 404)],
+    ]);
+    await expect(apiGet('/plans')).rejects.toMatchObject({ status: 401 });
+    await expect(apiGet('/families')).rejects.toMatchObject({ status: 404 });
+    expect(listener).toHaveBeenCalledTimes(1);
+    stop();
+    await expect(apiGet('/plans')).rejects.toMatchObject({ status: 401 });
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the API message for 429', () => {
+    expect(new ApiError(429, 'too_many_requests', 'Try again in 15 min').userMessage).toBe(
+      'Try again in 15 min',
+    );
   });
 });

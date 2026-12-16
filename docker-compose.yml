@@ -149,9 +149,6 @@ services:
       DB_USER: kinetune_api
       DB_PASSWORD: ${API_PASSWORD:-}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
-      # development only, until the login page (plan step 6.3): a request without
-      # the session cookie acts as this coach account; empty = 401
-      DEV_COACH_ID: ${DEV_COACH_ID:-}
       # signs the coach access tokens; empty = a random key per start (development)
       JWT_SECRET: ${JWT_SECRET:-}
       # Secure flag of the session cookie; empty = off (on in production)

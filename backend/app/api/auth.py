@@ -11,10 +11,8 @@ carries an Origin header must come from the same host (check_same_origin).
 Rate limit: every authenticated coach request counts for its account
 (app.core.rate_limit); over the limit -> 429 with Retry-After.
 
-Development only, until the login page is built (plan step 6.3): a request
-WITHOUT the cookie acts as the coach named by DEV_COACH_ID. Production refuses
-that setting (app.core.config). A request WITH a cookie is always checked;
-an invalid cookie is never replaced by the development coach.
+There is no development shortcut: every environment, the local one too, logs
+in (the development coach DEV_COACH_ID was removed with the login page, 6.3).
 """
 
 from typing import Annotated
@@ -27,7 +25,7 @@ from app.api.deps import AccountRepositoryDep
 from app.core.config import Settings, get_settings
 from app.core.errors import OriginNotAllowedError, TooManyRequestsError, UnauthorizedError
 from app.core.rate_limit import RateLimits
-from app.repositories.account_repository import AccountRepository, Coach
+from app.repositories.account_repository import Coach
 from app.services.auth_service import AuthService
 
 SESSION_COOKIE = "kinetune_session"
@@ -84,29 +82,17 @@ AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
 async def get_current_coach(
     request: Request,
     auth: AuthServiceDep,
-    accounts: AccountRepositoryDep,
-    settings: Annotated[Settings, Depends(get_settings)],
     limits: RateLimitsDep,
     token: Annotated[str | None, Security(session_cookie)],
 ) -> Coach:
     check_same_origin(request)
-    coach = await _coach_of(token, auth, accounts, settings)
+    if not token:
+        raise UnauthorizedError("Authentication required")
+    coach = await auth.authenticate(token)
     wait = limits.coach.hit(f"coach:{coach.id}")
     if wait is not None:
         raise TooManyRequestsError("Too many requests; try again in a moment", wait)
     return coach
-
-
-async def _coach_of(
-    token: str | None, auth: AuthService, accounts: AccountRepository, settings: Settings
-) -> Coach:
-    if token:
-        return await auth.authenticate(token)
-    if settings.dev_coach_id is not None:
-        coach = await accounts.get_active_coach(settings.dev_coach_id)
-        if coach is not None:
-            return coach
-    raise UnauthorizedError("Authentication required")
 
 
 CurrentCoach = Annotated[Coach, Depends(get_current_coach)]

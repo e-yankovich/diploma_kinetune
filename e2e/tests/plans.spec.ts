@@ -1,5 +1,5 @@
 // End-to-end: plans through the browser, with the real backend and the test
-// data in PostgreSQL (coach of DEV_COACH_ID, plan 1 "Hips and hamstrings" is
+// data in PostgreSQL (the demo coach laura@kinetune.test, plan 1 "Hips and hamstrings" is
 // locked by its closed sessions). Each project (desktop, phone) builds its own
 // plan, so the two runs do not meet.
 import { expect, test, type Page } from '@playwright/test';

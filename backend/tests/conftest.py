@@ -1,8 +1,11 @@
 """Shared fixtures: the app wired to the fake repository (no database needed)."""
 
+from datetime import UTC, datetime
+
 import pytest
 from fastapi.testclient import TestClient
 
+from app.api.auth import SESSION_COOKIE
 from app.api.deps import (
     get_account_repository,
     get_checkin_service,
@@ -11,6 +14,7 @@ from app.api.deps import (
     get_session_service,
 )
 from app.core.config import Settings, get_settings
+from app.core.security import issue_token
 from app.db.session import get_session
 from app.main import create_app
 from app.services.checkin_service import CheckinService
@@ -30,11 +34,13 @@ from tests.fakes import (
     demo_sessions,
 )
 
+TEST_JWT_SECRET = "test-only-signing-key-of-forty-chars-...."
+
 
 def make_settings(**values) -> Settings:
-    """Settings without the environment's database variables."""
+    """Settings without the environment's database variables, with a fixed token key."""
     connection = {"db_host": "db", "db_name": "kinetune", "db_user": "kinetune_api", "db_password": "x"}
-    return Settings(**{**connection, **values})
+    return Settings(**{**connection, "jwt_secret": TEST_JWT_SECRET, **values})
 
 
 class FakeSession:
@@ -71,8 +77,7 @@ def checkins() -> FakeCheckinRepository:
 
 @pytest.fixture
 def settings() -> Settings:
-    """The development coach stub acts as the demo coach (id 2)."""
-    return make_settings(dev_coach_id=COACH.id)
+    return make_settings()
 
 
 @pytest.fixture
@@ -92,5 +97,9 @@ def app(repository, plans, sessions, checkins, settings):
 
 @pytest.fixture
 def client(app) -> TestClient:
+    """Logged in as the demo coach (id 2): a valid session cookie, as after POST /auth/login.
+    Tests of a request without a session call client.cookies.clear()."""
     # raise_server_exceptions=False: unhandled errors are returned as 500 like in production
-    return TestClient(app, raise_server_exceptions=False)
+    test_client = TestClient(app, raise_server_exceptions=False)
+    test_client.cookies.set(SESSION_COOKIE, issue_token(COACH.id, TEST_JWT_SECRET, datetime.now(UTC)))
+    return test_client

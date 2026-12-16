@@ -3157,3 +3157,190 @@ input:checked + .area-chip__box {
   margin: 0;
   font-weight: var(--font-weight-medium);
 }
+
+/* ---- login and Settings (step 6.3) ---- */
+
+/* empty page while the first GET /auth/me runs, or its network error */
+.auth-wait {
+  min-height: 100vh;
+  padding: var(--space-8) var(--space-4);
+}
+
+/* Login: on phones the form sits on the canvas below the brand; from 48em it
+   is a white card in the middle of the screen, the brand in the corner. */
+.login-page {
+  min-height: 100vh;
+  padding: var(--space-6) var(--space-5) var(--space-8);
+}
+
+.login-page__brand {
+  margin: 0 0 var(--space-8);
+  font-size: var(--font-size-card-title);
+  font-weight: var(--font-weight-semibold);
+}
+
+.login-card {
+  max-width: 27.5rem;
+}
+
+.login-card__title {
+  margin: 0 0 var(--space-3);
+}
+
+.login-card__lead {
+  margin: 0 0 var(--space-5);
+  color: var(--text-secondary);
+}
+
+.login-card__note {
+  margin: var(--space-4) 0 0;
+  font-size: var(--font-size-small);
+  color: var(--text-secondary);
+}
+
+.login-card__note + .login-card__note {
+  margin-top: var(--space-2);
+}
+
+.login-form,
+.password-form,
+.profile-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.login-form input,
+.password-form input {
+  min-height: 3.25rem;
+}
+
+@media (min-width: 48em) {
+  .login-page {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-8);
+  }
+
+  .login-page__brand {
+    position: absolute;
+    top: var(--space-6);
+    left: var(--space-8);
+    margin: 0;
+  }
+
+  .login-card {
+    width: 100%;
+    padding: 2.25rem;
+    border-radius: var(--radius-card);
+    background: var(--bg-surface);
+  }
+}
+
+/* an error of the whole form (wrong e-mail or password, too many attempts) */
+.form-error {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-input);
+  background: var(--error-bg);
+  color: var(--status-error);
+}
+
+.field__hint {
+  margin: 0;
+  font-size: var(--font-size-small);
+  color: var(--text-secondary);
+}
+
+/* password with the Show / Hide button inside the field */
+.password-input {
+  position: relative;
+  display: flex;
+}
+
+.field .password-input input {
+  flex: 1;
+  min-width: 0;
+  padding-right: calc(var(--touch-target) + var(--space-2));
+}
+
+.password-input__toggle {
+  position: absolute;
+  top: 50%;
+  right: var(--space-1);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--touch-target);
+  height: var(--touch-target);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.password-input__toggle:hover {
+  background: var(--bg-muted);
+}
+
+/* Settings */
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.settings .page-header,
+.page-narrow.settings > .card + .card {
+  margin: 0;
+}
+
+.readonly-input {
+  position: relative;
+  display: flex;
+}
+
+.field .readonly-input input {
+  flex: 1;
+  min-width: 0;
+  padding-right: var(--space-8);
+  border-color: var(--bg-muted);
+  background: var(--bg-muted);
+  color: var(--text-secondary);
+}
+
+.readonly-input img {
+  position: absolute;
+  top: 50%;
+  right: var(--space-4);
+  opacity: 0.6;
+  transform: translateY(-50%);
+}
+
+/* a whole row that is a button (Settings: "Change password") */
+.row-button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: var(--touch-target);
+  margin-top: var(--space-3);
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-input);
+  background: var(--bg-canvas);
+  font: inherit;
+  font-weight: var(--font-weight-medium);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.row-button:hover {
+  background: var(--bg-muted);
+}
+
+.password-form__note {
+  margin: 0;
+}

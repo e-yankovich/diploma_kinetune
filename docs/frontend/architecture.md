@@ -1,6 +1,6 @@
 # Frontend architecture
 
-Single Page Application for the coach. **Prototype slice (v0.1.0):** the coach UI shell (navigation, Settings, About) the exercise library (list with search, instant filters, sorting and "Show more"; exercise card; families) the plans list (search, status filter, sort, "Show more", Duplicate) and the plan builder (autosave, exercise picker, drag-and-drop, live plan check, Finish). the locked plan view (read only, "Duplicate to edit", "Schedule a session") and the sessions (list, New session with a plan picker, session page with the live check-in counter, QR code and link, Close check-in, edit and delete, full-screen QR). Participants have the anonymous check-in form `/c/:token` in English and Russian (no account, no coach navigation). Login comes later (plan step 6). Code: `frontend/`.
+Single Page Application for the coach. **Prototype slice (v0.1.0):** the coach UI shell (navigation, Settings, About) the exercise library (list with search, instant filters, sorting and "Show more"; exercise card; families) the plans list (search, status filter, sort, "Show more", Duplicate) and the plan builder (autosave, exercise picker, drag-and-drop, live plan check, Finish). the locked plan view (read only, "Duplicate to edit", "Schedule a session") and the sessions (list, New session with a plan picker, session page with the live check-in counter, QR code and link, Close check-in, edit and delete, full-screen QR). Participants have the anonymous check-in form `/c/:token` in English and Russian (no account, no coach navigation). The coach logs in on `/login`; every coach screen needs the login; Settings changes the name and the password and logs out. Code: `frontend/`.
 
 How to run it and its tests: [README → Quick start](../../README.md#quick-start), [Commands](#commands) below, [testing](../testing.md).
 
@@ -13,16 +13,16 @@ Where each item of the frontend criterion (`front-requirements.md`, Minimum) is 
 | SPA with a modern framework | React 18 + TypeScript | `frontend/`, [Tech stack](#tech-stack) |
 | Documentation: architecture diagram, approach, API used, user flows, stack justification | this document | [Architecture diagram](#architecture-diagram), [Approach](#approach), [API used](#api-used), [User flows](#user-flows), [Tech stack](#tech-stack) |
 | Components / pages / hooks and services | reusable UI components, route containers, data hooks, API services | `src/components/`, `src/pages/`, `src/hooks/`, `src/api/` |
-| Routing (3–4+ routes) | 10 routes and the redirects of old addresses | `src/App.tsx`, [Navigation](#navigation) |
-| Local + global state | global: library filters, plans filters, toasts (Context + `useReducer`, why no Redux: see Approach); local: search text, open menu, loading and error | `src/state/`, [Approach](#approach) |
+| Routing (3–4+ routes) | 14 routes (also login, Settings, check-in, 404), protected coach routes, the redirects of old addresses | `src/App.tsx`, [Navigation](#navigation) |
+| Local + global state | global: library filters, plans filters, toasts (Context + `useReducer`, why no Redux: see Approach) and the auth state (who is logged in, `AuthProvider`); local: search text, open menu, loading and error | `src/state/`, [Approach](#approach) |
 | Project structure | folders for components, pages, hooks, api, state, types, utils, styles | [Project structure](#project-structure) |
 | Real API, typed data | the interfaces mirror the API models; no `any` (ESLint error) | `src/types/api.ts` |
-| Centralised requests | one fetch wrapper (`apiGet`, `apiPost`): base URL, JSON, `ApiError` with status, code and request id | `src/api/client.ts` |
+| Centralised requests | one fetch wrapper (`apiGet`, `apiPost`, `apiPut`, `apiPatch`, `apiDelete`): base URL, JSON, `ApiError` with status, code and request id; every 401 goes to one listener (back to the login page) | `src/api/client.ts` |
 | Error handling and loading states | skeletons, error state with retry, empty states | `src/hooks/useAsync.ts`, `src/hooks/usePagedList.ts`, `src/components/Skeleton.tsx`, `StateMessage.tsx` |
 | Bundler | Vite 6 | `vite.config.ts` |
 | Reusable and layout components | `Layout`, `PageHeader`, `Card`, `Button`, `Chip`, `SearchBox`, `PillSelect`, `RowMenu`, `ExerciseTable`, `PlanTable`, skeletons, toasts | `src/components/` |
 | UI library or custom components | custom components on design tokens (no UI kit) | `src/components/`, `src/styles/tokens.css`, [Visual style](#visual-style) |
-| Forms and validation | controlled search and filter forms; search 2–100 characters with an inline error; plan builder: plan name 1–120 characters, reps 1–200 (whole number), target duration from a list, each with an inline error and no request for invalid input | `src/components/SearchBox.tsx`, `ExerciseFilterBar.tsx`, `PlanItemRow.tsx`, `src/pages/PlanBuilderPage.tsx`, `src/utils/validation.ts`, `src/utils/planBuilder.ts` |
+| Forms and validation | login (both fields required, one message for a wrong e-mail or password); Settings: name 1–80 characters, Change password (current required, new at least 10 characters, repeat must match, must differ), API field errors shown at their fields; controlled search and filter forms; search 2–100 characters with an inline error; plan builder: plan name 1–120 characters, reps 1–200 (whole number), target duration from a list, each with an inline error and no request for invalid input | `src/components/SearchBox.tsx`, `ExerciseFilterBar.tsx`, `PlanItemRow.tsx`, `src/pages/PlanBuilderPage.tsx`, `src/utils/validation.ts`, `src/utils/planBuilder.ts` |
 | Data tables / lists | exercise table and plans table, cards on phones; "Show more" pagination | `ExerciseTable.tsx`, `PlanTable.tsx` |
 | Filtering, search, sorting | library: search, five filters, sort; plans: search, status filter, sort | `ExerciseFilterBar.tsx`, `src/pages/PlansPage.tsx` |
 | Responsive layout | phone / tablet / desktop, no horizontal scroll at 360 px, 44 px touch targets, WCAG AA contrast | `src/styles/`, [Responsive and accessible UI](#responsive-and-accessible-ui) |
@@ -30,11 +30,11 @@ Where each item of the frontend criterion (`front-requirements.md`, Minimum) is 
 | Basic logging | API and render errors logged to the console with context | `src/utils/logger.ts` |
 | Global error handler | error boundary with a fallback and "Reload" | `src/components/ErrorBoundary.tsx` |
 | Clear messages | toasts for server and network errors and for results (a copy created) | `src/components/Toasts.tsx`, `src/state/` |
-| 401 / 403 / 404 / 500 | status-specific messages; 404 shows "not found" | `src/api/client.ts`, [Error handling and loading](#error-handling-and-loading) |
+| 401 / 403 / 404 / 500 | 401 → the login page (and back after the login); status-specific messages; 404 shows "not found" | `src/api/client.ts`, [Error handling and loading](#error-handling-and-loading) |
 | Skeleton / loading for all async operations | list and card skeletons, "Loading…" on "Show more" | `src/components/Skeleton.tsx` |
 | Unit tests (≥ 3 components or services) | API client, reducer, validation, plan texts, filter bar, tables, error boundary, buttons, chips, shell | `src/**/*.test.ts(x)` |
 | Integration / e2e tests | pages with hooks, API client and state (`fetch` stubbed); Playwright flows in a real browser | `src/pages/*.test.tsx`, `src/App.test.tsx`, `e2e/tests/` |
-| Result | **69 tests, 96 % coverage**; 6 end-to-end runs (3 flows × desktop and phone) | [`docs/testing.md`](../testing.md) |
+| Result | **139 tests, 92 % coverage**; 15 end-to-end runs (7 flows × desktop and phone, plus the setup login) | [`docs/testing.md`](../testing.md) |
 
 ## Architecture diagram
 
@@ -114,6 +114,7 @@ flowchart TB
 - **Studio time.** Session dates and times are entered and shown in the studio time zone Europe/Vilnius (`utils/sessionTime.ts`, offsets from `Intl`), whatever the zone of the coach's device.
 - **Participant form languages (i18n).** `i18n/checkin.ts` holds one dictionary per form language (EN, RU) with the same keys; TypeScript refuses a language with a missing key, and a unit test checks that no text is empty. A language is added by adding its code, dictionary and label; the coach screens can use the same pattern later without rework (coach UI: English only in the MVP). No i18n library: two short dictionaries do not need one. The first language is the one chosen before on this browser (`localStorage`), else the browser's first language when it is Russian, else English; the switch keeps the answers (US3.3 AC3) and sets `<html lang>`. Body part names come from the API in both languages. Dates follow the language ("Tue, 22 Dec" / "вт, 22 дек.") in the studio time zone.
 - **Repeated check-ins: a browser flag only** (`utils/checkinFlag.ts`, LR1). After a sent answer the browser keeps `kinetune.checkin.<token> = sent`; the next visit shows "You have already checked in" (US3.3 AC2). Nothing about it is sent to the server. Without storage (blocked) there is no flag; the server still takes at most 30 answers per session.
+- <a id="authentication"></a>**Authentication: an HttpOnly cookie, the state from the API.** The login (`POST /auth/login`) sets the session cookie; the browser sends it by itself, and page scripts never see the token, so a script injected into the page cannot steal it (no token in `localStorage`). The app therefore learns the state from the API: `AuthProvider` asks `GET /auth/me` once on start (`checking` → `in` / `out`; a network error shows "Cannot reach the server" with "Try again"), and `api/client.ts` reports every `401` to one listener, which sets the state to `out` (session expired, password changed on another device). `RequireAuth` is the layout route around every coach screen: `out` → `/login`, keeping the address in the router state; after the login the coach returns to it (only an address inside the app is used). `/login` and `/about` are public; the participant check-in `/c/:token` is outside `AuthProvider`, so it never asks for the coach. Logout calls `POST /auth/logout` (the API deletes the cookie) and opens `/login`. A password change answers with a new cookie for this browser, so the coach stays logged in; other devices get `401` and go to their login page.
 - **Types:** `types/api.ts` mirrors the API data models ([docs/api/reference/data-models.md](../api/reference/data-models.md)); no `any` (ESLint rule `no-explicit-any` is an error).
 
 ## Project structure
@@ -123,8 +124,8 @@ flowchart TB
 | `src/pages/` | Route containers |
 | `src/components/` | Reusable UI: layout, buttons, chips, cards, page header, form, table, lists, skeletons, state messages, toasts, error boundary |
 | `src/hooks/` | `useAsync`, `usePagedList`, the library and plans data hooks, `usePlanBuilder` (plan state, write queue, plan check), `useSessions` and `useCheckinCount` (live counter), `useMediaQuery` |
-| `src/api/` | HTTP client (GET, POST, PATCH, DELETE, `If-Match`, field details of 422 errors) and the exercise, plan and session services |
-| `src/state/` | Global state (context, reducer, provider) |
+| `src/api/` | HTTP client (GET, POST, PUT, PATCH, DELETE, `If-Match`, field details of 422 errors, the 401 listener) and the auth, exercise, plan and session services |
+| `src/state/` | Global state (context, reducer, provider) and the auth state (`auth.ts`, `AuthProvider.tsx`) |
 | `src/types/` | API data interfaces and enumerations |
 | `src/utils/` | Labels, validation rules, date, plan and session texts, studio time, plan builder helpers (phase times, local move, target state, reps check, rule titles), logger |
 | `src/styles/` | `tokens.css` (palette, type, spacing) → `base.css` → `layout.css` → `components.css` |
@@ -135,6 +136,8 @@ The client uses the endpoints documented in [docs/api](../api/README.md):
 
 | Screen | Endpoint |
 |---|---|
+| Login, start of the app | `POST /api/v1/auth/login`, `GET /api/v1/auth/me` (is there a session?) |
+| Settings | `PATCH /api/v1/auth/me` (name), `PUT /api/v1/auth/me/password`, `POST /api/v1/auth/logout` |
 | Exercise library | `GET /api/v1/exercises` (filters `q`, `mode`, `difficulty`, `family_id`, `sort`), `GET /api/v1/families` (filter options) |
 | Exercise card | `GET /api/v1/exercises/{id}` |
 | Families | `GET /api/v1/families` |
@@ -155,8 +158,11 @@ The shell (`components/Layout.tsx`) is the same on every screen; the main sectio
 |---|---|---|
 | Main sections (Sessions, Plans, Library) | Top bar: Kinetune · Sessions · Plans · Library · gear (Settings) | Top bar: Kinetune · gear; floating bottom tab bar Sessions · Plans · Library |
 | Inner screens (exercise card, Settings, About, 404) | Same top bar | Only a Back button in the top bar, no tab bar |
+| Login | No shell: "Kinetune" in the corner, the form in a white card in the middle | No shell: "Kinetune" above the form |
 
-Back returns to the previous page of the app; when the screen was opened directly, it goes to the parent screen (exercise card → library, a plan → plans list, About → Settings, others → Sessions). The active section is marked with `aria-current="page"`; a "Skip to content" link is the first focusable element. The Library section has two tabs, Exercises and Families, which are routes (`/library/exercises`, `/library/families`); the old addresses `/exercises`, `/exercises/:id` and `/families` redirect to them. About is not in the main navigation: it is linked from Settings (and later from the login page). It is one text card: what the platform does, how a class works, families and easier/harder versions, privacy of check-ins. It shows no version number and no build status.
+Back returns to the previous page of the app; when the screen was opened directly, it goes to the parent screen (exercise card → library, a plan → plans list, About → Settings, others → Sessions). The active section is marked with `aria-current="page"`; a "Skip to content" link is the first focusable element. The Library section has two tabs, Exercises and Families, which are routes (`/library/exercises`, `/library/families`); the old addresses `/exercises`, `/exercises/:id` and `/families` redirect to them. About is not in the main navigation: it is linked from Settings and from the login page, and it is readable without a login.
+
+The **login page** (`/login`) has e-mail, password (with a Show / Hide button), "Log in" and two notes: participants need no account, and "No account or forgot the password? Ask the studio admin." (no sign-up and no reset: the account script makes accounts and resets passwords). A wrong e-mail or password shows one message, "Wrong email or password. Check them and try again.", and marks both fields, so the page never tells which e-mail has an account; after 5 failed attempts the API locks the e-mail for 15 minutes and the page shows its message. **Settings** (`/settings`, 640 px wide) has Profile (the name, which participants see on the check-in page, with Save, enabled only when the name changed; the e-mail read-only with a lock: "Your login. Only the admin can change it."), Password ("Change password" opens a dialog, a bottom sheet on phones: current, new with "At least 10 characters.", repeat; "You stay logged in on this device. Other devices will need the new password."), the About link and "Log out". English is the only coach language in the MVP, so there is no language switch. It is one text card: what the platform does, how a class works, families and easier/harder versions, privacy of check-ins. It shows no version number and no build status.
 
 The **plans list** (`/plans`, Figma "3 · Plans list") shows the coach's plans 20 at a time with "Show more": search by name (the same `SearchBox` as the library: 300 ms pause, 2–100 characters), status filter All / Draft / Ready / Locked (a segmented control, buttons with `aria-pressed`), sort Recently used (default) / Last edited / Name / Duration, and the count next to the title. Status, duration, "used in N classes" and "last used" come from the API (`display_status`, `duration_sec`, `used_count`, `last_used_at`; decided 10 Dec 2026); dates are shown in the studio time zone (Europe/Vilnius) as "Tue, 15 Dec", edits as "edited today / yesterday / N days ago". Desktop: a table; the name opens the plan, a draft has "Continue", the "…" menu has Duplicate (the copy is a new draft; a toast names it and the list reloads). Mobile (from 360 px): one card per plan with the status chip and one line "45 min · 16 exercises · last used Tue, 15 Dec"; the card opens the plan; no row buttons, as in the design. Ready and locked plans have "Schedule" (desktop), which opens New session with that plan chosen (`/sessions?new=1&plan=ID`).
 
@@ -171,7 +177,8 @@ The **participant check-in** (`/c/:token`, Figma "12 · Check-in") opens from th
 
 ```mermaid
 flowchart LR
-    start((Open app)) --> sessions["/sessions<br/>next session + list"]
+    start((Open app)) -- no session --> login["/login"] -- Log in --> sessions
+    start -- logged in --> sessions["/sessions<br/>next session + list"]
     sessions -- New session<br/>(plan picker) --> session["/sessions/:id<br/>session page"]
     sessions -- a session, Open session --> session
     session -- Show QR --> qr["/sessions/:id/qr<br/>full-screen QR"] -- × / Escape --> session
@@ -189,6 +196,9 @@ flowchart LR
     locked -- Schedule a session --> sessions
     sessions -- tab Library --> list["/library/exercises<br/>list + filters"]
     sessions -- gear --> settings["/settings"] -- About Kinetune --> about["/about"]
+    settings -- name / Change password --> settings
+    settings -- Log out --> login
+    login -- About --> about
     list -- filter / search / sort /<br/>Show more --> list
     list -- click a row --> detail["/library/exercises/:id<br/>exercise card"]
     detail -- click a variation,<br/>regression, progression --> detail
@@ -211,7 +221,9 @@ The **Families** tab loads all families at once (about 20, the endpoint is not p
 | Rendering error | `ErrorBoundary` shows a fallback with "Reload"; the error is logged |
 | 404 (unknown exercise, bad id) | The page shows "Exercise not found" (no request for an invalid id) |
 | 422 | The form validates first (search 2–100 characters), so the API does not see invalid input |
-| 401 / 403 | Mapped to "Please sign in" / "No access" messages (ready for authentication) |
+| 401 | The auth state becomes `out` and the login page opens; after the login the coach returns to the same screen |
+| 403 | "No access" message (`origin_not_allowed` only comes from a page of another site) |
+| 429 | The API message ("Too many failed attempts; try again in 15 min", or a short wait for too many requests) |
 | 500 / 503 / network | Toast with a clear message + error state with "Try again" |
 | Loading | Skeletons for lists and the card |
 

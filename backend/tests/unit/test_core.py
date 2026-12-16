@@ -58,23 +58,12 @@ class TestSettings:
         with pytest.raises(ValidationError, match="not both"):
             Settings()
 
-    def test_empty_dev_coach_means_no_coach(self, monkeypatch):
+    def test_an_old_dev_coach_variable_is_ignored(self, monkeypatch):
+        # the development coach was removed with the login page (6.3); an old .env still works
         self.set_connection(monkeypatch)
         monkeypatch.setenv("DB_PASSWORD", "x")
-        monkeypatch.setenv("DEV_COACH_ID", "")
-        assert Settings().dev_coach_id is None
         monkeypatch.setenv("DEV_COACH_ID", "2")
-        assert Settings().dev_coach_id == 2
-
-    def test_dev_coach_is_refused_in_production(self, monkeypatch):
-        self.set_connection(monkeypatch)
-        monkeypatch.setenv("DB_PASSWORD", "x")
-        monkeypatch.setenv("APP_ENV", "production")
-        monkeypatch.setenv("JWT_SECRET", "p" * 32)
-        assert Settings().dev_coach_id is None
-        monkeypatch.setenv("DEV_COACH_ID", "2")
-        with pytest.raises(ValidationError, match="must not be set in production"):
-            Settings()
+        assert not hasattr(Settings(), "dev_coach_id")
 
     def test_jwt_secret_is_required_in_production(self, monkeypatch):
         self.set_connection(monkeypatch)

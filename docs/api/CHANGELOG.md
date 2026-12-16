@@ -2,6 +2,11 @@
 
 All notable changes to the Kinetune API. Versions follow semantic versioning.
 
+## Unreleased
+
+Changed (no change of the specification):
+- The development fallback `DEV_COACH_ID` is removed: a coach request without the session cookie answers `401` in every environment, the local one too. The frontend now has a login page.
+
 ## 0.10.0 — 2026-12-16
 
 Added (coach Settings and rate limits):

@@ -1,5 +1,5 @@
 // /about — what Kinetune does. Not in the main navigation: linked from Settings
-// (and later from the login page, readable without login).
+// and from the login page; readable without login.
 import { Card } from '../components/Card';
 import { PageHeader } from '../components/PageHeader';
 

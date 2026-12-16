@@ -27,11 +27,8 @@ class Settings(BaseSettings):
     db_password: str = ""
     db_password_file: Path | None = None
 
-    # "production" refuses the development coach below (docker-compose.prod.yml sets it)
+    # "production" requires the token key and sets the Secure cookie (docker-compose.prod.yml)
     app_env: Literal["development", "production"] = "development"
-    # Development only, until the login page is built (plan step 6.3): a request
-    # without the session cookie acts as this coach account. Empty = 401.
-    dev_coach_id: int | None = None
 
     # Key that signs the coach access tokens (JWT, HS256): JWT_SECRET or, in
     # production, a file named by JWT_SECRET_FILE (Docker secret). Required in
@@ -43,17 +40,11 @@ class Settings(BaseSettings):
     # accept it on http://localhost). Empty = on in production, off otherwise.
     cookie_secure: bool | None = None
 
-    @field_validator("dev_coach_id", "cookie_secure", mode="before")
+    @field_validator("cookie_secure", mode="before")
     @classmethod
     def _empty_means_none(cls, value: object) -> object:
         # Compose passes an unset variable as an empty string
         return None if value == "" else value
-
-    @model_validator(mode="after")
-    def _no_dev_coach_in_production(self) -> "Settings":
-        if self.app_env == "production" and self.dev_coach_id is not None:
-            raise ValueError("DEV_COACH_ID must not be set in production")
-        return self
 
     @model_validator(mode="after")
     def _jwt_secret(self) -> "Settings":

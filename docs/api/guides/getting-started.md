@@ -100,7 +100,7 @@ Read `error.code` in your client, not the message text. All codes: [errors](../r
   curl -b cookies.txt 'http://localhost:8000/api/v1/exercises?limit=2'
   ```
 
-  In development, a request without the cookie acts as the coach `DEV_COACH_ID` of `.env` until the login page is built; production refuses it ([authentication](../reference/auth.md)).
+  Every environment needs the login, the local one too; the test data has the demo coach `laura@kinetune.test` with the password `Test-Only-2026!` ([authentication](../reference/auth.md)).
 - Passwords are stored only as argon2id hashes; the token is a JWT from a library, never readable by page scripts. Participant check-ins stay anonymous: no account, no IP address stored or logged.
 - **Do not expose the prototype on a public network.** The Compose stack binds the ports to `127.0.0.1` only.
 - Never put tokens or passwords into URLs, logs or the repository.

@@ -299,3 +299,10 @@ export interface CheckinSummary {
   poor_sleep_count: number;
   discomfort: DiscomfortCount[];
 }
+
+/** The logged-in coach (GET /auth/me, login answer). */
+export interface CoachAccount {
+  id: number;
+  email: string;
+  display_name: string;
+}

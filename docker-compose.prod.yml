@@ -90,7 +90,7 @@ services:
       DB_USER: kinetune_api
       DB_PASSWORD_FILE: /run/secrets/api_password
       LOG_LEVEL: INFO
-      # refuses DEV_COACH_ID, requires the token key, Secure session cookie
+      # requires the token key, Secure session cookie
       APP_ENV: production
       JWT_SECRET_FILE: /run/secrets/jwt_secret
       # empty = on; set false in .env only for a plain-http test outside localhost

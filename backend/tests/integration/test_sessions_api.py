@@ -2,9 +2,6 @@
 
 import pytest
 
-from app.core.config import get_settings
-from tests.conftest import make_settings
-
 PROTECTED = [
     ("GET", "/api/v1/sessions"),
     ("GET", "/api/v1/sessions/groups"),
@@ -20,8 +17,8 @@ NEW = {"plan_id": 3, "group_name": "Evening flow", "starts_at": "2026-12-22T19:0
 
 
 @pytest.mark.parametrize("method, path", PROTECTED)
-def test_every_session_endpoint_needs_the_coach(app, client, method, path):
-    app.dependency_overrides[get_settings] = lambda: make_settings(dev_coach_id=None)
+def test_every_session_endpoint_needs_the_coach(client, method, path):
+    client.cookies.clear()
     assert client.request(method, path).status_code == 401
 
 

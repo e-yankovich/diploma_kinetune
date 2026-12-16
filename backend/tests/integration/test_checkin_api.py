@@ -4,15 +4,13 @@ import logging
 
 import pytest
 
-from app.core.config import get_settings
-from tests.conftest import make_settings
 from tests.fakes import CLOSED_TOKEN, FULL_TOKEN, OPEN_TOKEN
 
 ANSWER = {"energy": "normal", "poor_sleep": False, "discomfort": [9], "language": "en"}
 
 
-def test_public_no_coach_needed_and_marked_public(app, client):
-    app.dependency_overrides[get_settings] = lambda: make_settings(dev_coach_id=None)
+def test_public_no_coach_needed_and_marked_public(client):
+    client.cookies.clear()
     assert client.get(f"/api/v1/checkin/{OPEN_TOKEN}").status_code == 200
     assert client.post(f"/api/v1/checkin/{OPEN_TOKEN}", json=ANSWER).status_code == 204
     spec = client.get("/openapi.json").json()
