@@ -1,10 +1,11 @@
 // Routes of the SPA. Main sections use the shell with the tab bar on mobile;
 // inner screens (exercise card, plan, session, Settings, About, 404) use the shell with a Back
-// button; the full-screen QR code has no shell.
+// button; the full-screen QR code and the participant's check-in (/c/:token) have no shell.
 // The library tabs are routes under /library; the old addresses redirect.
 import { Navigate, Route, Routes, useParams } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { AboutPage } from './pages/AboutPage';
+import { CheckinPage } from './pages/CheckinPage';
 import { ExerciseDetailPage } from './pages/ExerciseDetailPage';
 import { ExerciseListPage } from './pages/ExerciseListPage';
 import { FamiliesPage } from './pages/FamiliesPage';
@@ -25,6 +26,8 @@ function OldExerciseRedirect() {
 export function App() {
   return (
     <Routes>
+      {/* the participant's anonymous check-in: public, no coach navigation */}
+      <Route path="/c/:token" element={<CheckinPage />} />
       {/* full screen for a projector: no navigation */}
       <Route path="/sessions/:id/qr" element={<SessionQrPage />} />
       <Route element={<Layout />}>

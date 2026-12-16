@@ -251,3 +251,30 @@ export interface CheckinCount {
   count: number;
   status: SessionStatus;
 }
+
+// ---- public check-in (docs/api/reference/checkin.md) ----
+
+export type Energy = 'low' | 'normal' | 'high';
+
+export interface CheckinBodyArea {
+  id: number;
+  code: string;
+  name_en: string;
+  name_ru: string;
+}
+
+/** The participant's form: no group name, no session id, no counts. */
+export interface CheckinForm {
+  status: 'open' | 'closed';
+  coach_name: string;
+  starts_at: string;
+  body_areas: CheckinBodyArea[];
+}
+
+/** One anonymous answer: no name, no contact, no free text. */
+export interface CheckinAnswer {
+  energy: Energy;
+  poor_sleep: boolean;
+  discomfort: number[];
+  language: 'en' | 'ru';
+}

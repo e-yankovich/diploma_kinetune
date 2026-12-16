@@ -1,6 +1,6 @@
 # Frontend architecture
 
-Single Page Application for the coach. **Prototype slice (v0.1.0):** the coach UI shell (navigation, Settings, About) the exercise library (list with search, instant filters, sorting and "Show more"; exercise card; families) the plans list (search, status filter, sort, "Show more", Duplicate) and the plan builder (autosave, exercise picker, drag-and-drop, live plan check, Finish). the locked plan view (read only, "Duplicate to edit", "Schedule a session") and the sessions (list, New session with a plan picker, session page with the live check-in counter, QR code and link, Close check-in, edit and delete, full-screen QR). The participant check-in form comes next (step 5.4); login comes later (plan step 6). Code: `frontend/`.
+Single Page Application for the coach. **Prototype slice (v0.1.0):** the coach UI shell (navigation, Settings, About) the exercise library (list with search, instant filters, sorting and "Show more"; exercise card; families) the plans list (search, status filter, sort, "Show more", Duplicate) and the plan builder (autosave, exercise picker, drag-and-drop, live plan check, Finish). the locked plan view (read only, "Duplicate to edit", "Schedule a session") and the sessions (list, New session with a plan picker, session page with the live check-in counter, QR code and link, Close check-in, edit and delete, full-screen QR). Participants have the anonymous check-in form `/c/:token` in English and Russian (no account, no coach navigation). Login comes later (plan step 6). Code: `frontend/`.
 
 How to run it and its tests: [README → Quick start](../../README.md#quick-start), [Commands](#commands) below, [testing](../testing.md).
 
@@ -61,6 +61,7 @@ flowchart TB
     end
     subgraph Bare[full screen, no navigation]
         R12["/sessions/:id/qr<br/>SessionQrPage"]
+        R13["/c/:token (public)<br/>CheckinPage EN/RU"]
     end
     subgraph Components[components/ — reusable UI]
         Layout[Layout: top bar, top nav,<br/>tab bar, Back button]
@@ -111,6 +112,8 @@ flowchart TB
 - **Live check-in counter: polling.** `useCheckinCount` asks `GET /sessions/{id}/checkins/count` every 5 s while the check-in is open and the tab is visible (Page Visibility API), asks once more when the tab becomes visible again, stops when the status leaves `open` and keeps the last number on a network error (decided 10 Dec 2026). The session page loads the session again when the live status changes. No SSE or WebSocket: a number that changes a few times before a class does not need a push channel, and polling works through nginx and any proxy without extra setup.
 - **QR code in the browser.** `QrCode` draws the check-in link with `qrcode` (MIT) as one SVG path (no canvas, no `innerHTML`, no image request to a third party); the link is `<origin>/c/<token>`. The full-screen QR page shows only the date and time of the class, never the group name (participants do not see it, decided 16 Dec 2026).
 - **Studio time.** Session dates and times are entered and shown in the studio time zone Europe/Vilnius (`utils/sessionTime.ts`, offsets from `Intl`), whatever the zone of the coach's device.
+- **Participant form languages (i18n).** `i18n/checkin.ts` holds one dictionary per form language (EN, RU) with the same keys; TypeScript refuses a language with a missing key, and a unit test checks that no text is empty. A language is added by adding its code, dictionary and label; the coach screens can use the same pattern later without rework (coach UI: English only in the MVP). No i18n library: two short dictionaries do not need one. The first language is the one chosen before on this browser (`localStorage`), else the browser's first language when it is Russian, else English; the switch keeps the answers (US3.3 AC3) and sets `<html lang>`. Body part names come from the API in both languages. Dates follow the language ("Tue, 22 Dec" / "вт, 22 дек.") in the studio time zone.
+- **Repeated check-ins: a browser flag only** (`utils/checkinFlag.ts`, LR1). After a sent answer the browser keeps `kinetune.checkin.<token> = sent`; the next visit shows "You have already checked in" (US3.3 AC2). Nothing about it is sent to the server. Without storage (blocked) there is no flag; the server still takes at most 30 answers per session.
 - **Types:** `types/api.ts` mirrors the API data models ([docs/api/reference/data-models.md](../api/reference/data-models.md)); no `any` (ESLint rule `no-explicit-any` is an error).
 
 ## Project structure
@@ -139,6 +142,7 @@ The client uses the endpoints documented in [docs/api](../api/README.md):
 | Plan builder | `GET /api/v1/plans/{id}`, `POST /api/v1/plans`, `PATCH /api/v1/plans/{id}`, `POST /api/v1/plans/{id}/items`, `PATCH` and `DELETE /api/v1/plans/{id}/items/{item_id}`, `GET /api/v1/plans/{id}/check`, `POST /api/v1/plans/{id}/finish`; exercise picker: `GET /api/v1/exercises` (active only), `GET /api/v1/families` |
 | Sessions | `GET /api/v1/sessions` (`scope` upcoming / past, `limit`, `offset`), `POST /api/v1/sessions`, `GET /api/v1/sessions/groups` (group suggestions) |
 | Plan picker | `GET /api/v1/plans?schedulable=true` (ready and locked plans; `q`, `sort`) |
+| Participant check-in (public) | `GET /api/v1/checkin/{token}` (coach name, start, body parts EN/RU, open or closed), `POST /api/v1/checkin/{token}` (one anonymous answer, `204`) |
 | Session page | `GET`, `PATCH`, `DELETE /api/v1/sessions/{id}`, `POST /api/v1/sessions/{id}/close`, `PATCH` participants present, `GET /api/v1/sessions/{id}/checkins/count` (every 5 s) |
 
 In development Vite proxies `/api` to the backend (`API_PROXY_TARGET`, default `http://localhost:8000`); in the container nginx serves the build and proxies `/api` to the backend service, so the browser talks to one origin (no CORS).
@@ -161,6 +165,8 @@ The **plan builder** (`/plans/new`, `/plans/:id`, Figma "4 · Plan builder") sho
 
 The **sessions** home (`/sessions`, Figma "1 · Sessions") shows "New session", the next session as a large card and the tabs Upcoming / Past (20 at a time, "Show more"; the next session is not repeated in the list). The next session card has "Show QR" and "Close check-in" while the check-in is open, otherwise "Open session". Desktop: a table (date, time, group, plan, status); mobile: cards with a date tile. Status chips: Scheduled, Check-in open (with a dot), Check-in closed, Ready to teach, Completed, Not completed. **New session** is a dialog (a bottom sheet on phones): date, start time, group (suggestions from earlier sessions as chips and a list), plan; the plan field opens the plan picker as the second step of the same dialog (search, sort A–Z / Duration, "Recently used", all ready and locked plans, "+ New plan"; drafts are not listed, a hint says so). A summary line shows the date, time range and length. Field errors of the API are shown at their fields. After creating, the session page opens. The **session page** (`/sessions/:id`) shows the date and time, the group, the plan and the status; the check-in count (live while open); the share card (QR code, link, "Copy link", "Show QR") right after the count on phones and in its own column on desktop; the class plan link; "Close check-in" with a stepper dialog (default = the check-ins, 1–200, a warning when fewer people than check-ins); after closing, the number present with "Change" while the session is closed. "Edit session" uses the same dialog (after check-ins the date is fixed, only changed fields are sent); "Delete session" asks first and is disabled once anyone has checked in. The check-in summary and the recommendations come with steps 5.5 and 7. The **full-screen QR** (`/sessions/:id/qr`, no navigation) shows "Scan to check in", the date and time, the QR code, the live count and the link; × or Escape goes back.
 
+The **participant check-in** (`/c/:token`, Figma "12 · Check-in") opens from the QR code or the link, without an account and without the coach navigation: "Kinetune" and the RU / EN switch on top, then one line with the coach's name and the date and time of the class (never the group name), "How are you today?" and three questions: energy (Low / Normal / High, required, radio buttons), where there is discomfort (the body parts of the form as chips, several allowed, or "No discomfort", which clears the others; at least one choice) and "Poor sleep last night" (optional switch). A note says the check-in is anonymous and voluntary, that the coach sees only group totals, that it is not medical advice, that the browser only remembers that the participant answered and that group totals are used in a study of this platform (LR3, LR4). "Submit" stays disabled until the form is complete; a hint linked to it says what is missing. States: thanks after sending, "You have already checked in" (browser flag), "The check-in is closed" (closed by the coach or 30 answers; also when it closes while the form is open), "This link does not work" (unknown or malformed token, no request for a malformed one) and a load error with "Try again". A failed send keeps the answers and shows an error. Phones: one column of cards from 360 px; from 48em one 520 px panel in the middle. Inputs are native (radio, checkbox, a checkbox with `role="switch"`) inside fieldsets with legends, so the form works with the keyboard and screen readers; the language buttons are `aria-pressed` toggles named "RU Русский" / "EN English" (the name starts with the visible text).
+
 ## User flows
 
 ```mermaid
@@ -169,6 +175,7 @@ flowchart LR
     sessions -- New session<br/>(plan picker) --> session["/sessions/:id<br/>session page"]
     sessions -- a session, Open session --> session
     session -- Show QR --> qr["/sessions/:id/qr<br/>full-screen QR"] -- × / Escape --> session
+    qr -. participant scans .-> checkin["/c/:token<br/>check-in EN/RU"] -- Submit --> thanks["thanks; next visit:<br/>already checked in"]
     session -- Close check-in / Change /<br/>Edit / Delete --> session
     plans -- Schedule --> sessions
     sessions -- tab Plans --> plans["/plans<br/>plans list"]
@@ -217,6 +224,7 @@ All API errors are logged to the console by `utils/logger.ts` with status, code 
 - Relative units everywhere (`rem`, `em`, `%`, `clamp()` for the H1), so browser zoom and system font size scale the interface.
 - Touch targets ≥ 44 px (`--touch-target`): buttons, links in lists, form fields, navigation, the toast close button.
 - Contrast ≥ 4.5:1 for all text colours (values in `tokens.css`), visible focus outline, labels on every field, `aria-live` for the result count and toasts, `prefers-reduced-motion` respected.
+- The participant check-in (WCAG 2.1 AA, LR9) was checked with axe-core (rules WCAG 2.0/2.1 A and AA) in Chromium at 360 px and 1440 px, in English and Russian, empty, filled and closed: no violations. The radio circles and the switch, which show the state, have the 3:1 control outline.
 - Contrast was checked for every colour pair of the design; two design colours were changed in the design file too: the error colour `status/error` is `#ad3c19` (5.0:1 on the error background) and text fields have their own outline `border/control` `#87857d` (3.7:1; WCAG 1.4.11 asks 3:1 for the boundary of a control).
 - The navigation is always reachable: the top navigation on desktop, the floating tab bar on mobile main sections (the content has room below it, so the tab bar never hides the last lines), a Back button on mobile inner screens.
 
