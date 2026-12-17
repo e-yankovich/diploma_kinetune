@@ -6,8 +6,8 @@ results are warnings: the coach decides, nothing is blocked. The function
 needs no database, so it can also check the concrete plan of a session and
 the candidates of the recommendations later.
 
-Details the rule texts leave open, decided by the author on 15 Dec 2026
-(to be added to the thesis):
+Details decided by the author on 15 Dec 2026, written into the rule texts by
+migration 0007 (17 Dec 2026):
 - BR1: an empty plan gets one warning and no other rule runs; an empty phase
   is named, and the other rules run on the rest.
 - BR4: the body parts of the static exercise's MAIN joints and muscles; at
@@ -18,8 +18,9 @@ Details the rule texts leave open, decided by the author on 15 Dec 2026
   warming up.
 - BR5: a left/right pair of one exercise counts as one exercise, like one
   item with side `both`. More than 40 % gives the warning.
-- BR6: the distance is counted in plan items (class order), from the second
-  item of a left/right pair to the nearest compensating exercise after it.
+- BR6: one of the compensating exercises follows, however far (the distance
+  hint was removed on 17 Dec 2026); for a left/right pair it follows the
+  second item.
 - BR7: `left` in a phase needs `right` of the same exercise in that phase and
   the other way round; `both` satisfies the rule by itself; reps and the
   number of items are not compared.
@@ -30,7 +31,6 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 
 STATIC_SHARE_LIMIT = 0.40  # BR5
-COMPENSATION_DISTANCE = 5  # BR6: "more than five exercises later"
 DURATION_TOLERANCE_SEC = 5 * 60  # BR8: ±5 minutes
 RELAXATION_FAMILY = "relaxation"  # BR4 is not checked for its members
 
@@ -159,23 +159,17 @@ def check_plan(
             share=round(100 * len(static) / len(main)),
         )
 
-    # BR6: a compensating exercise follows, at most five items later
+    # BR6: one of the compensating exercises follows, however far
     for group in groups:
         ex = group[0].exercise
         if not ex.compensations:
             continue
         anchor = group[-1]  # the second item of a pair
         options = {cid for cid, _ in ex.compensations}
-        following = [i for i in items if i.seq > anchor.seq and i.exercise.id in options]
+        if any(i.seq > anchor.seq and i.exercise.id in options for i in items):
+            continue
         names = ", ".join(f'"{name}"' for _, name in sorted(ex.compensations, key=lambda c: c[1]))
-        if not following:
-            problem = "none follows"
-        else:
-            distance = following[0].seq - anchor.seq
-            if distance <= COMPENSATION_DISTANCE:
-                continue
-            problem = f'the nearest one, "{following[0].exercise.name}", comes {distance} exercises later'
-        out.add(6, (anchor.id,), [i.id for i in group], exercise=ex.name, problem=problem, options=names)
+        out.add(6, (anchor.id,), [i.id for i in group], exercise=ex.name, options=names)
 
     # BR7: an asymmetric exercise on both sides within the same phase
     sides: dict[tuple[int, str], set[str]] = defaultdict(set)

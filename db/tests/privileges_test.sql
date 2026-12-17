@@ -158,9 +158,9 @@ INSERT INTO checkin (id, session_id, energy, poor_sleep, language) OVERRIDING SY
   (9001, 9001, 'low', true, 'en');
 UPDATE session SET status = 'closed', participants_present = 5 WHERE id = 9001;
 INSERT INTO feedback (session_id, rating) VALUES (9001, 5);
-INSERT INTO recommendation (id, session_id, plan_item_id, rule_id, form, candidate_exercise_id,
+INSERT INTO recommendation (id, session_id, plan_item_id, rule_id, form, candidate_exercise_id, candidate_reps_count,
                             affected_count, explanation, explanation_source) OVERRIDING SYSTEM VALUE VALUES
-  (9001, 9001, 9001, 10, 'replacement', 9002, 3, 'Template text', 'template');
+  (9001, 9001, 9001, 10, 'replacement', 9002, 2, 3, 'Template text', 'template');
 INSERT INTO recommendation (id, session_id, plan_item_id, rule_id, form, is_warning,
                             affected_count, explanation, explanation_source) OVERRIDING SYSTEM VALUE VALUES
   (9002, 9001, 9002, 11, 'alternative', true, 1, 'Fewer repetitions', 'template');
@@ -176,7 +176,11 @@ SELECT pg_temp.expect_ok  ('LLM enrichment of an explanation',      $q$UPDATE re
 SELECT pg_temp.expect_ok  ('record a decision',                     $q$INSERT INTO recommendation_decision (recommendation_id, decision) VALUES (9001, 'declined')$q$);
 SELECT pg_temp.expect_ok  ('undo a decision (session closed)',      $q$DELETE FROM recommendation_decision WHERE recommendation_id = 9001$q$);
 SELECT pg_temp.expect_ok  ('record the decision again',             $q$INSERT INTO recommendation_decision (recommendation_id, decision) VALUES (9001, 'accepted')$q$);
-SELECT pg_temp.expect_ok  ('add a recommendation (to recalculate)', $q$INSERT INTO recommendation (session_id, plan_item_id, rule_id, form, candidate_exercise_id, affected_count, explanation, explanation_source) VALUES (9001, 9001, 9, 'alternative', 9002, 1, 'Recalculate me', 'template')$q$);
+SELECT pg_temp.expect_ok  ('add a recommendation (to recalculate)', $q$INSERT INTO recommendation (session_id, plan_item_id, rule_id, form, candidate_exercise_id, candidate_reps_count, affected_count, explanation, explanation_source) VALUES (9001, 9001, 9, 'alternative', 9002, 2, 1, 'Recalculate me', 'template')$q$);
+SELECT pg_temp.expect_ok  ('add the factors of a recommendation',  $q$INSERT INTO recommendation_factor (recommendation_id, factor, affected_count) SELECT id, 'low_energy', 1 FROM recommendation WHERE explanation = 'Recalculate me'$q$);
+SELECT pg_temp.expect_ok  ('read the factors of a recommendation', $q$SELECT * FROM recommendation_factor$q$);
+SELECT pg_temp.expect_fail('delete a factor directly (only with its recommendation)', $q$DELETE FROM recommendation_factor$q$);
+SELECT pg_temp.expect_fail('change a factor',                       $q$UPDATE recommendation_factor SET affected_count = 9$q$);
 SELECT pg_temp.expect_ok  ('recalculate: delete a recommendation (session closed)', $q$DELETE FROM recommendation WHERE session_id = 9001 AND explanation = 'Recalculate me'$q$);
 SELECT pg_temp.expect_ok  ('create a plan',                         $q$INSERT INTO plan (coach_id, title) VALUES (9001, 'New plan')$q$);
 SELECT pg_temp.expect_ok  ('set the target duration',               $q$UPDATE plan SET target_duration_min = 40 WHERE id = 9002$q$);
@@ -212,6 +216,7 @@ SELECT pg_temp.expect_fail('edit a participant''s check-in',        $q$UPDATE ch
 SELECT pg_temp.expect_fail('delete feedback',                       $q$DELETE FROM feedback$q$);
 SELECT pg_temp.expect_fail('change a decision',                     $q$UPDATE recommendation_decision SET decision = 'declined' WHERE recommendation_id = 9001$q$);
 SELECT pg_temp.expect_fail('change affected_count (column not granted)', $q$UPDATE recommendation SET affected_count = 99 WHERE id = 9001$q$);
+SELECT pg_temp.expect_fail('change the candidate''s repetitions (column not granted)', $q$UPDATE recommendation SET candidate_reps_count = 9 WHERE id = 9001$q$);
 SELECT pg_temp.expect_fail('edit the exercise library',             $q$INSERT INTO exercise (name, mode, starting_pose, difficulty, rep_duration_sec) VALUES ('X','dynamic','supine',1,4)$q$);
 SELECT pg_temp.expect_fail('change a joint load level',             $q$UPDATE exercise_joint SET load_level = 'high' WHERE exercise_id = 9001$q$);
 SELECT pg_temp.expect_fail('create an exercise family',             $q$INSERT INTO exercise_family (name) VALUES ('priv family')$q$);

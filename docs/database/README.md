@@ -1,6 +1,6 @@
 # Database
 
-Report on the database criteria (`db-requirements.md`, transactional database, OLTP). PostgreSQL 18, one schema `kinetune`, structure created only by Alembic migrations 0001–0006. This page maps every requirement to the document or file that covers it; the details are in the documents of this folder.
+Report on the database criteria (`db-requirements.md`, transactional database, OLTP). PostgreSQL 18, one schema `kinetune`, structure created only by Alembic migrations 0001–0007. This page maps every requirement to the document or file that covers it; the details are in the documents of this folder.
 
 How to start the database, import the library, load the test data and run the database tests: [README → Quick start](../../README.md#quick-start), [How a startup works](../../README.md#how-a-startup-works), [Running the tests](../../README.md#running-the-tests).
 
@@ -14,7 +14,7 @@ How to start the database, import the library, load the test data and run the da
 | [`test_data.md`](test_data.md) | Reference data (migration 0002) and the test dataset: accounts, plans, sessions in every status, recommendations, edge cases, expected data-quality results |
 | [`library_import.md`](library_import.md) | Import of the exercise library from the author's workbook: modes, sheet format, validation, graph derivation |
 | [`kinetune_schema.dbml`](kinetune_schema.dbml) | Logical schema as code: all tables, keys, relationships, notes and six coloured subject-area groups (render at dbdiagram.io) |
-| [`kinetune-logical-schema.png`](kinetune-logical-schema.png) | Logical schema image exported from the DBML at dbdiagram.io: all 24 tables with columns, types, keys and relationships |
+| [`kinetune-logical-schema.png`](kinetune-logical-schema.png) | Logical schema image exported from the DBML at dbdiagram.io: all 24 tables of migrations 0001–0006 with columns, types, keys and relationships |
 
 ## Logical schema
 
@@ -26,17 +26,17 @@ Exported from [`kinetune_schema.dbml`](kinetune_schema.dbml); after a schema cha
 
 | Object | Count | Where |
 |---|---|---|
-| Tables | 24 in 6 subject areas (reference, exercise library, access control, planning, sessions and participant input, recommendations) | `db/01_schema.sql`, [data dictionary §2, §4](data_dictionary.md) |
-| Enumerated types | 12 | [data dictionary §3](data_dictionary.md) |
-| Foreign keys / CHECK / UNIQUE | 31 / 39 / 13 | `db/01_schema.sql` |
-| Explicit indexes (besides PK and UNIQUE constraints) | 11 (1 of them unique: one progression per exercise pair) | `db/01_schema.sql`, per table in the [data dictionary](data_dictionary.md) |
-| Triggers / functions | 24 / 26 | `db/02_triggers.sql`, `db/06_reporting_views.sql`, `db/07_lifecycle_rules.sql`, [integrity §2.3](data_integrity_and_transactions.md) |
+| Tables | 25 in 6 subject areas (reference, exercise library, access control, planning, sessions and participant input, recommendations) | `db/01_schema.sql`, [data dictionary §2, §4](data_dictionary.md) |
+| Enumerated types | 13 | [data dictionary §3](data_dictionary.md) |
+| Foreign keys / CHECK / UNIQUE | 34 / 45 / 13 | `db/01_schema.sql`, `db/08_recommendation_rules.sql` |
+| Explicit indexes (besides PK and UNIQUE constraints) | 12 (2 of them unique: one progression per exercise pair, one row per factor of a recommendation) | `db/01_schema.sql`, `db/08_recommendation_rules.sql`, per table in the [data dictionary](data_dictionary.md) |
+| Triggers / functions | 24 / 26 | `db/02_triggers.sql`, `db/06_reporting_views.sql`, `db/07_lifecycle_rules.sql`, `db/08_recommendation_rules.sql` (0007 replaces two trigger functions and the view `v_session_plan`), [integrity §2.3](data_integrity_and_transactions.md) |
 | Views | 8: plan items, concrete plan of a session, variation pairs (0001); check-in summary, discomfort per body part, KPIs per session and per coach, masked accounts (0005) | `db/02_triggers.sql`, `db/06_reporting_views.sql`, [data dictionary §7](data_dictionary.md) |
 | Group roles | `app_read`, `app_write`, `app_admin` (+ 4 login roles) | `db/04_roles_privileges.sql`, `db/init/` |
-| Data-quality rules with a check query | 16 (rules guaranteed by constraints have no query) | `db/checks/data_quality_checks.sql` |
-| Comments on objects | 43 `COMMENT ON` | `db/01_schema.sql` |
+| Data-quality rules with a check query | 17 (rules guaranteed by constraints have no query) | `db/checks/data_quality_checks.sql` |
+| Comments on objects | 43 `COMMENT ON` + 13 in 0007 | `db/01_schema.sql`, `db/08_recommendation_rules.sql` |
 
-Relationship types: 1:N (e.g. `session` → `checkin`), M:N through junction tables (`exercise_muscle`, `exercise_joint`, `exercise_family_member`, `exercise_compensation`, `role_permission`, `user_role`), 1:1 (`recommendation` → `recommendation_decision`, PK = FK), and a self-referencing directed graph (`exercise_relation`: exercise → harder exercise).
+Relationship types: 1:N (e.g. `session` → `checkin`), M:N through junction tables (`exercise_muscle`, `exercise_joint`, `exercise_family_member`, `exercise_compensation`, `role_permission`, `user_role`), 1:1 (`recommendation` → `recommendation_decision`, PK = FK), 1:N with an optional second link (`recommendation` → two items of a left/right pair), and a self-referencing directed graph (`exercise_relation`: exercise → harder exercise).
 
 ## Minimum requirements
 
@@ -47,14 +47,14 @@ Relationship types: 1:N (e.g. `session` → `checkin`), M:N through junction tab
 | How integrity is maintained and transactions are handled | Done | [`data_integrity_and_transactions.md`](data_integrity_and_transactions.md) |
 | ER diagram (optional) | Done | the logical schema image shows every table with its keys and the relationships with their cardinality |
 | Logical schema: clear, main blocks and relationships, colour allowed | Done | [Logical schema](#logical-schema) image [`kinetune-logical-schema.png`](kinetune-logical-schema.png), exported from [`kinetune_schema.dbml`](kinetune_schema.dbml) (all tables, keys, relationships, notes, six subject-area groups) |
-| DDL script | Done | `db/01_schema.sql` (types, tables, constraints, indexes, comments), `db/02_triggers.sql` (triggers, functions, views), `db/03`–`05` (reference data, roles, password policy), `db/06_reporting_views.sql` (reporting views, masking) |
+| DDL script | Done | `db/01_schema.sql` (types, tables, constraints, indexes, comments), `db/02_triggers.sql` (triggers, functions, views), `db/03`–`05` (reference data, roles, password policy), `db/06_reporting_views.sql` (reporting views, masking), `db/07`–`08` (life cycle rules, recommendation rules) |
 | **Design** | | |
 | Modern relational DBMS | Done | PostgreSQL 18 |
 | Normalised to 3NF | Done | [data dictionary §9](data_dictionary.md): 1NF, 2NF and 3NF checked with examples; derived values are calculated, not stored |
-| Enough tables and different relationship types | Done | 24 tables; 1:N, M:N, 1:1, self-referencing graph (above) |
+| Enough tables and different relationship types | Done | 25 tables; 1:N, M:N, 1:1, self-referencing graph (above) |
 | PK and FK, constraints, meaningful types for all tables | Done | every table in the [data dictionary §4](data_dictionary.md); `timestamptz` for times, `smallint`/`integer` with CHECK ranges, enums for fixed value sets, `varchar(254)` e-mail that is UNIQUE and stored in lower case (CHECK) |
 | **Deployment** | | |
-| Structure created by scripts or migrations, not by hand | Done | Alembic migrations 0001–0006 (`db/migrations/`), run by the one-shot `migrate` container on every start |
+| Structure created by scripts or migrations, not by hand | Done | Alembic migrations 0001–0007 (`db/migrations/`), run by the one-shot `migrate` container on every start |
 | Scripts and migrations in Git | Done | `db/` |
 | **Test data** | | |
 | Enough test records, edge cases | Done | `db/seed/test_data.sql`, [`test_data.md`](test_data.md) §2 (sessions in every status, rule edge cases) |
@@ -62,9 +62,9 @@ Relationship types: 1:N (e.g. `session` → `checkin`), M:N through junction tab
 | **Usage** | | |
 | Roles: `app_read`, `app_write`, admin | Done | `app_read` ⊂ `app_write` ⊂ `app_admin`, [`security_and_access.md`](security_and_access.md) |
 | The application does not run as superuser | Done | backend = `kinetune_api` (`app_write`); migrations = `kinetune_migrator` (owner, not superuser); import = `kinetune_admin` |
-| Permissions checked when objects are added | Done | checklist in [`security_and_access.md`](security_and_access.md) §3.3; `db/tests/privileges_test.sql` (106 checks) fails if a new table has no explicit write grant or a new function is executable by `PUBLIC` |
+| Permissions checked when objects are added | Done | checklist in [`security_and_access.md`](security_and_access.md) §3.3; `db/tests/privileges_test.sql` (111 checks) fails if a new table has no explicit write grant or a new function is executable by `PUBLIC` |
 | Passwords only hashed with a modern method | Done | `app_user.password_hash` must be an argon2id PHC string (CHECK, migration 0004); role passwords stored as SCRAM-SHA-256 |
-| Integrity through constraints and transactions | Done | [`data_integrity_and_transactions.md`](data_integrity_and_transactions.md); `db/tests/ddl_smoke_test.sql` (115 checks: every constraint and trigger rejects bad data) |
+| Integrity through constraints and transactions | Done | [`data_integrity_and_transactions.md`](data_integrity_and_transactions.md); `db/tests/ddl_smoke_test.sql` (131 checks: every constraint and trigger rejects bad data) |
 | **Restrictions** | | |
 | No plain-text passwords | Done | argon2id CHECK; secrets outside Git |
 | No CSV/Excel as the only storage | Done | the workbook is only the input of the import; the data lives in PostgreSQL |
@@ -87,12 +87,12 @@ Relationship types: 1:N (e.g. `session` → `checkin`), M:N through junction tab
 
 | Test | What it proves | Result |
 |---|---|---|
-| `db/tests/ddl_smoke_test.sql` | a valid flow works; every constraint and trigger rejects bad data | 115 PASS |
-| `db/tests/privileges_test.sql` | each role can do exactly what it should; the reporting views return the expected KPIs and masked e-mail | 106 PASS |
+| `db/tests/ddl_smoke_test.sql` | a valid flow works; every constraint and trigger rejects bad data | 131 PASS |
+| `db/tests/privileges_test.sql` | each role can do exactly what it should; the reporting views return the expected KPIs and masked e-mail | 111 PASS |
 | `db/checks/data_quality_checks.sql` | data-quality rules on the library and the test data | 0 errors, 7 intended warnings ([test_data.md §2.6](test_data.md)) |
 
 All three run in containers with `scripts/test-in-docker.sh` (service `db-tests`), also from the README commands.
 
 ## Open items
 
-1. `get_candidates()` with `WITH RECURSIVE` (candidate search for the recommendations): waits for the decisions on the open business rules (several factors on one exercise, ranking inside a cascade step, reps and duration of a replacing exercise, a candidate already in the plan).
+1. The candidate search for the recommendations (plan step 7.2). The open business rules were decided on 17 Dec 2026 and written into the rule texts by migration 0007: the search takes one graph step (family members and direct regressions), so it needs no `WITH RECURSIVE`; the recursion stays in the cycle check of the progression graph (DQ12).

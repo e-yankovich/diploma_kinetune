@@ -81,6 +81,12 @@ Enum decision_type {
   declined
 }
 
+Enum checkin_factor {
+  discomfort  // in one body part (body_area_id)
+  low_energy
+  poor_sleep
+}
+
 // ───────────── Reference data ─────────────
 
 Table body_area {
@@ -328,19 +334,35 @@ Table feedback {
 Table recommendation {
   id integer [pk, increment]
   session_id integer [not null]
-  plan_item_id integer [not null]
-  rule_id smallint [not null]
-  form recommendation_form [not null, note: 'what the rule called for']
+  plan_item_id integer [not null, note: 'the item; the first item of a left/right pair']
+  pair_plan_item_id integer [note: 'second item of a left/right pair of one exercise in one phase (trigger, DQ43)']
+  rule_id smallint [not null, note: 'BR10 replacement, BR9 alternative, BR11 warning']
+  form recommendation_form [not null, note: 'what the strongest factor called for']
   is_warning boolean [not null, default: false, note: 'no suitable substitute found -> general advice']
-  candidate_exercise_id integer [note: 'NULL when is_warning']
-  affected_count smallint [not null, note: 'check-ins reporting the issue; CHECK >= 0']
+  candidate_exercise_id integer [note: 'NULL when is_warning; asymmetric for one side or a pair (DQ43)']
+  candidate_reps_count smallint [note: 'reps of the candidate; set exactly with a candidate; CHECK > 0']
+  pair_candidate_reps_count smallint [note: 'reps on the second item of a pair; CHECK > 0']
+  affected_count smallint [not null, note: 'count of the strongest factor = max of recommendation_factor (DQ44); CHECK >= 0']
   explanation text [not null, note: "CHECK btrim <> ''"]
   explanation_source explanation_source [not null]
   created_at timestamptz [not null, default: `now()`]
   indexes {
     session_id
   }
-  Note: 'CHECK is_warning = (candidate_exercise_id IS NULL)'
+  Note: '''One recommendation per place of the plan (an item or a left/right pair), with all its factors.
+CHECK is_warning = (candidate_exercise_id IS NULL); pair_plan_item_id <> plan_item_id.'''
+}
+
+Table recommendation_factor {
+  id integer [pk, increment]
+  recommendation_id integer [not null]
+  factor checkin_factor [not null]
+  body_area_id smallint [note: 'set exactly for discomfort (CHECK)']
+  affected_count smallint [not null, note: 'participants who reported it; CHECK > 0']
+  indexes {
+    (recommendation_id, factor, `COALESCE(body_area_id, 0)`) [unique]
+  }
+  Note: 'Check-in factors behind a recommendation (0007); the base follows from the session'
 }
 
 Table recommendation_decision {
@@ -348,7 +370,7 @@ Table recommendation_decision {
   decision decision_type [not null]
   decided_at timestamptz [not null, default: `now()`]
   Note: '''Warnings are decided too. K3 = accepted / decided.
-Trigger: at most one accepted replacement per plan item and session.
+Trigger: at most one accepted replacement per plan item and session (both items of a pair count).
 Never edited; deleted (Undo) only while the session is closed.'''
 }
 
@@ -361,7 +383,8 @@ Never edited; deleted (Undo) only while the session is closed.'''
 // v_session_plan: session_id, plan_id, plan_item_id, seq, phase, position,
 //                 exercise_id (effective, after accepted replacement), original_exercise_id, is_replaced,
 //                 replacement_recommendation_id, alternative_exercise_ids (accepted alternatives),
-//                 side, reps_count, duration_sec
+//                 side, reps_count (the candidate's after a replacement), duration_sec,
+//                 original_reps_count, alternative_reps_counts
 
 
 // ───────────── Relationships (ON DELETE behaviour) ─────────────
@@ -394,6 +417,9 @@ Ref: checkin_discomfort.body_area_id > body_area.id [delete: restrict]
 Ref: feedback.session_id > session.id [delete: cascade]
 Ref: recommendation.session_id > session.id [delete: cascade]
 Ref: recommendation.plan_item_id > plan_item.id [delete: restrict]
+Ref: recommendation.pair_plan_item_id > plan_item.id [delete: restrict]
+Ref: recommendation_factor.recommendation_id > recommendation.id [delete: cascade]
+Ref: recommendation_factor.body_area_id > body_area.id [delete: restrict]
 Ref: recommendation.rule_id > rule.id [delete: restrict]
 Ref: recommendation.candidate_exercise_id > exercise.id [delete: restrict]
 Ref: recommendation_decision.recommendation_id - recommendation.id [delete: cascade]
@@ -447,6 +473,7 @@ TableGroup sessions_and_input [color: #EF6C00] {
 
 TableGroup recommendations [color: #C62828] {
   recommendation
+  recommendation_factor
   recommendation_decision
   Note: 'Recommendations of the rule engine and the coach decisions'
 }

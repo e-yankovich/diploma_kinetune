@@ -14,7 +14,7 @@ const WARNINGS: PlanWarning[] = [
   {
     rule_id: 6,
     message:
-      '"Half Split Hamstring Stretch – Static" needs a compensating exercise later in the class: none follows.',
+      '"Half Split Hamstring Stretch – Static" needs a compensating exercise later in the class, but none follows.',
     item_ids: [702, 703],
   },
   {

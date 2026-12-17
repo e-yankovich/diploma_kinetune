@@ -272,39 +272,53 @@ UPDATE session SET checkin_closed_at = starts_at - interval '10 minutes' WHERE i
 --    muscle with the original and is not a progression (harder version) of it.
 -- ---------------------------------------------------------------------
 INSERT INTO recommendation (id, session_id, plan_item_id, rule_id, form, is_warning, candidate_exercise_id,
-                            affected_count, explanation, explanation_source, created_at) OVERRIDING SYSTEM VALUE VALUES
+                            candidate_reps_count, affected_count, explanation, explanation_source, created_at)
+                            OVERRIDING SYSTEM VALUE VALUES
   -- S1: knee 4 of 8 = 50 % and >= 2 -> BR10 replacement; cascade step 2 (lower knee load), same-level variation
-  (1, 1, 111, 10, 'replacement', false, pg_temp.ex('Quadriceps Stretch – Standing – Static'), 4,
+  (1, 1, 111, 10, 'replacement', false, pg_temp.ex('Quadriceps Stretch – Standing – Static'), 6, 4,
       'Four of eight participants (50%) reported discomfort in the knee. Replacing the half-kneeling quadriceps stretch with the standing version for the whole group keeps the same quads stretch with a lower load on the knee. (AI-generated)',
       'llm', pg_temp.t(-14, '16:50')),
-  (2, 1, 110, 10, 'replacement', false, pg_temp.ex('Quadriceps Stretch – Standing – Dynamic'), 4,
+  (2, 1, 110, 10, 'replacement', false, pg_temp.ex('Quadriceps Stretch – Standing – Dynamic'), 20, 4,
       '4 of 8 participants (50%) reported discomfort in the knee. Replacing "Quadriceps Stretch – Half-Kneeling – Dynamic" with "Quadriceps Stretch – Standing – Dynamic" for the whole group is suggested: same level, another execution, a lower load on the knee.',
       'template', pg_temp.t(-14, '16:50')),
   -- S1: pelvis/hips 1 of 8 -> BR9 alternative; step 2 has no same-level variation, so a regression
-  (3, 1, 113,  9, 'alternative', false, pg_temp.ex('Supine Figure-Four Stretch – Static'), 1,
+  (3, 1, 113,  9, 'alternative', false, pg_temp.ex('Supine Figure-Four Stretch – Static'), 6, 1,
       '1 of 8 participants (13%) reported discomfort in the pelvis and hips. "Supine Figure-Four Stretch – Static" is offered next to "Pigeon Stretch – Static" for those who need it: a gentler version of the same stretch.',
       'template', pg_temp.t(-14, '16:50')),
-  (4, 1, 112,  9, 'alternative', false, pg_temp.ex('Supine Figure-Four Stretch – Dynamic'), 1,
+  (4, 1, 112,  9, 'alternative', false, pg_temp.ex('Supine Figure-Four Stretch – Dynamic'), 30, 1,
       '1 of 8 participants (13%) reported discomfort in the pelvis and hips. "Supine Figure-Four Stretch – Dynamic" is offered next to "Pigeon Stretch – Dynamic" for those who need it: a gentler version of the same stretch.',
       'template', pg_temp.t(-14, '16:50')),
   -- S2: knee 1 of 2 = 50 % but only one person -> BR9 alternative, not BR10
-  (5, 2, 111,  9, 'alternative', false, pg_temp.ex('Quadriceps Stretch – Standing – Static'), 1,
+  (5, 2, 111,  9, 'alternative', false, pg_temp.ex('Quadriceps Stretch – Standing – Static'), 6, 1,
       '1 of 2 participants (50%) reported discomfort in the knee. "Quadriceps Stretch – Standing – Static" is offered next to "Quadriceps Stretch – Half-Kneeling – Static" for those who need it: same level, another execution, a lower load on the knee.',
       'template', now()),
-  (6, 2, 110,  9, 'alternative', false, pg_temp.ex('Quadriceps Stretch – Standing – Dynamic'), 1,
+  (6, 2, 110,  9, 'alternative', false, pg_temp.ex('Quadriceps Stretch – Standing – Dynamic'), 20, 1,
       '1 of 2 participants (50%) reported discomfort in the knee. "Quadriceps Stretch – Standing – Dynamic" is offered next to "Quadriceps Stretch – Half-Kneeling – Dynamic" for those who need it: same level, another execution, a lower load on the knee.',
       'template', now()),
   -- S3: lower back 3 of 7 (base = check-ins, more than present) -> BR9; step 1 (no load on the lumbar spine)
-  (7, 3, 210,  9, 'alternative', false, pg_temp.ex('Thoracic Extension – Prone on Forearms – Static'), 3,
+  (7, 3, 210,  9, 'alternative', false, pg_temp.ex('Thoracic Extension – Prone on Forearms – Static'), 4, 3,
       '3 of 7 participants (43%) reported discomfort in the lower back. "Thoracic Extension – Prone on Forearms – Static" is offered next to "Bow Pose – Prone – Static" for those who need it: no load on the lower back.',
       'template', now()),
-  (8, 3, 209,  9, 'alternative', false, pg_temp.ex('Thoracic Extension – Prone on Forearms – Dynamic'), 3,
+  (8, 3, 209,  9, 'alternative', false, pg_temp.ex('Thoracic Extension – Prone on Forearms – Dynamic'), 10, 3,
       '3 of 7 participants (43%) reported discomfort in the lower back. "Thoracic Extension – Prone on Forearms – Dynamic" is offered next to "Bow Pose – Prone – Dynamic" for those who need it: no load on the lower back.',
       'template', now()),
   -- S5: poor sleep 2 of 6 on a difficulty-3 exercise; it has no regression -> BR11 warning
-  (9, 5, 309, 11, 'alternative', true, NULL, 2,
+  (9, 5, 309, 11, 'alternative', true, NULL, NULL, 2,
       'No suitable substitute for "Quadriceps Stretch – Half-Kneeling – Dynamic" was found in the library (poor sleep). Consider fewer repetitions, a smaller amplitude or a slower pace.',
       'template', pg_temp.t(-7, '16:50'));
+
+-- the check-in factors behind each recommendation (one factor each here);
+-- the candidates keep the repetitions of their items
+INSERT INTO recommendation_factor (recommendation_id, factor, body_area_id, affected_count) VALUES
+  (1, 'discomfort', (SELECT id FROM body_area WHERE code = 'knee'),        4),
+  (2, 'discomfort', (SELECT id FROM body_area WHERE code = 'knee'),        4),
+  (3, 'discomfort', (SELECT id FROM body_area WHERE code = 'pelvis_hips'), 1),
+  (4, 'discomfort', (SELECT id FROM body_area WHERE code = 'pelvis_hips'), 1),
+  (5, 'discomfort', (SELECT id FROM body_area WHERE code = 'knee'),        1),
+  (6, 'discomfort', (SELECT id FROM body_area WHERE code = 'knee'),        1),
+  (7, 'discomfort', (SELECT id FROM body_area WHERE code = 'lower_back'),  3),
+  (8, 'discomfort', (SELECT id FROM body_area WHERE code = 'lower_back'),  3),
+  (9, 'poor_sleep', NULL,                                                  2);
 
 INSERT INTO recommendation_decision (recommendation_id, decision, decided_at) VALUES
   (1, 'accepted', pg_temp.t(-14, '16:53')),

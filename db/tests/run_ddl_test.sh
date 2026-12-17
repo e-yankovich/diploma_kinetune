@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Recreates a scratch database, applies the DDL and runs the smoke test.
 # 03 (reference data) and 05 (password policy) are left out: the test
-# inserts its own reference rows and short placeholder hashes.
+# inserts its own reference rows and short placeholder hashes. 08 updates
+# rule rows only when they exist, so it runs on the empty rule table too.
 # Usage: PGHOST=... PGPORT=... PGUSER=... tests/run_ddl_test.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -11,5 +12,6 @@ psql -q -d $DB -v ON_ERROR_STOP=1 --single-transaction -f 01_schema.sql
 psql -q -d $DB -v ON_ERROR_STOP=1 --single-transaction -f 02_triggers.sql
 PGOPTIONS="-c client_min_messages=warning" psql -q -d $DB -v ON_ERROR_STOP=1 --single-transaction -f 04_roles_privileges.sql
 psql -q -d $DB -v ON_ERROR_STOP=1 --single-transaction -f 07_lifecycle_rules.sql
+psql -q -d $DB -v ON_ERROR_STOP=1 --single-transaction -f 08_recommendation_rules.sql
 psql -q -d $DB -v ON_ERROR_STOP=1 -o /dev/null -f tests/ddl_smoke_test.sql 2>&1 | sed 's/^psql:[^ ]* //'
 psql -q -d postgres -c "DROP DATABASE $DB"

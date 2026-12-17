@@ -120,6 +120,24 @@ SELECT check_id, severity, detail FROM (
        AND EXISTS (SELECT 1 FROM session s WHERE s.plan_id = p.id AND s.status <> 'open')
 
     UNION ALL
+    -- every recommendation names its check-in factors; affected_count is the
+    -- count of the strongest one (the highest count: the base is the same)
+    SELECT 'DQ44', 'error',
+           format('recommendation %s: affected_count %s, factors %s', r.id, r.affected_count,
+                  coalesce(max(f.affected_count)::text, 'none'))
+      FROM recommendation r
+      LEFT JOIN recommendation_factor f ON f.recommendation_id = r.id
+     GROUP BY r.id, r.affected_count
+    HAVING max(f.affected_count) IS DISTINCT FROM r.affected_count
+
+    UNION ALL
+    -- only the body parts of the check-in form can be reported
+    SELECT 'DQ44', 'error', format('recommendation %s: discomfort in body area "%s", which is not in the check-in', f.recommendation_id, b.code)
+      FROM recommendation_factor f
+      JOIN body_area b ON b.id = f.body_area_id
+     WHERE NOT b.is_in_checkin
+
+    UNION ALL
     SELECT 'DQ34', 'error', format('body area "%s" is shown in the check-in but has no joint', b.code)
       FROM body_area b
      WHERE b.is_in_checkin

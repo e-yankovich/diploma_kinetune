@@ -194,6 +194,10 @@ def test_check_of_the_test_plans():
                 for w in (await service.check_plan(COACH_ID, plan_id)).warnings
             }
 
+        hips = await warnings(1)
+        # Child's Pose follows both quadriceps stretches 6-7 items later: since migration 0007
+        # the distance no longer matters (BR6)
+        assert hips == {}
         back_care = await warnings(2)
         # compensation missing for Supine Spinal Twist – Static (item 214): none of its options follows
         assert "none follows" in back_care[(6, (214,))]
@@ -212,7 +216,7 @@ def test_check_of_the_test_plans():
 def test_finish_steps_through_the_statuses_allowed_by_the_trigger():
     async def test(session):
         service = PlanService(SqlAlchemyPlanRepository(session))
-        copy = await service.copy_plan(COACH_ID, 1, None)  # a draft with BR6 warnings
+        copy = await service.copy_plan(COACH_ID, 2, None)  # a draft with a BR6 warning
         result = await service.finish_plan(COACH_ID, copy.id, False, None)
         assert result.plan.status == "completed" and result.warnings
         result = await service.finish_plan(COACH_ID, copy.id, True, None)

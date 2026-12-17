@@ -189,8 +189,9 @@ BEGIN;
   -- trigger trg_session_close_plan_reviewed: plan must be 'reviewed' (DQ37),
   --   locks the plan row FOR SHARE; from now on the plan is locked (DQ31)
   -- read check-in aggregates (now stable: no new check-ins can arrive, §3.4)
-  -- run rules BR9–BR11 in the backend, candidate search via WITH RECURSIVE
+  -- run rules BR9–BR11 in the backend: one graph step from the original
   INSERT INTO recommendation (...) VALUES (...), (...);  -- template explanations
+  INSERT INTO recommendation_factor (...) VALUES (...);  -- the factors of each (0007)
 COMMIT;
 ```
 

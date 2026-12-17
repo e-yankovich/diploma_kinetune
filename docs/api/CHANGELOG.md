@@ -6,6 +6,7 @@ All notable changes to the Kinetune API. Versions follow semantic versioning.
 
 Changed (no change of the specification):
 - The development fallback `DEV_COACH_ID` is removed: a coach request without the session cookie answers `401` in every environment, the local one too. The frontend now has a login page.
+- Plan check BR6 (`GET /plans/{id}/check`, `POST /plans/{id}/finish`): only "none follows" is reported now; a compensating exercise more than five items later is no longer a warning. The message reads `"…" needs a compensating exercise later in the class, but none follows. Options: ….` (rule texts updated by database migration 0007).
 
 ## 0.10.0 — 2026-12-16
 

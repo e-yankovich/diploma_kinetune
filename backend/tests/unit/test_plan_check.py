@@ -190,14 +190,14 @@ class TestBR5:
 
 
 class TestBR6:
-    def test_any_one_compensating_exercise_within_five_items_is_enough(self):
+    def test_any_one_compensating_exercise_that_follows_is_enough(self):
         assert 6 not in rules(check_plan(GOOD, 11, TEMPLATES))
 
     def test_none_follows_lists_the_options(self):
         rows = plan(("warm_up", CAT), ("main", BRIDGE), ("cool_down", CAT))
         [br6] = [w for w in check_plan(rows, None, TEMPLATES) if w.rule_id == 6]
         assert br6.message == (
-            '"Wheel" needs a compensating exercise later in the class: none follows. '
+            '"Wheel" needs a compensating exercise later in the class, but none follows. '
             'Options: "Child\'s Pose", "Knees to Chest".'
         )
         assert br6.item_ids == [102]
@@ -206,28 +206,26 @@ class TestBR6:
         rows = plan(("warm_up", KNEES), ("main", BRIDGE), ("cool_down", CAT))
         assert 6 in rules(check_plan(rows, None, TEMPLATES))
 
-    def test_more_than_five_items_later_suggests_moving_it_closer(self):
-        filler = [("main", ex(50 + n, f"Filler {n}")) for n in range(5)]
-        five_later = plan(("warm_up", CAT), ("main", BRIDGE), *filler[:4], ("cool_down", KNEES))
-        assert 6 not in rules(check_plan(five_later, None, TEMPLATES))  # 5 items later: fine
-        six_later = plan(("warm_up", CAT), ("main", BRIDGE), *filler, ("cool_down", KNEES))
-        [br6] = [w for w in check_plan(six_later, None, TEMPLATES) if w.rule_id == 6]
-        assert 'the nearest one, "Knees to Chest", comes 6 exercises later' in br6.message
+    def test_the_distance_does_not_matter(self):
+        # until 17 Dec 2026 more than five items later gave a warning
+        filler = [("main", ex(50 + n, f"Filler {n}")) for n in range(8)]
+        far = plan(("warm_up", CAT), ("main", BRIDGE), *filler, ("cool_down", KNEES))
+        assert 6 not in rules(check_plan(far, None, TEMPLATES))
 
     def test_a_pair_counts_from_its_second_item(self):
         twisted = ex(
             60, "Twist – Static", mode="static", symmetric=False, main=(BACK,), comp=((8, "Knees to Chest"),)
         )
-        filler = [("main", ex(70 + n, f"Filler {n}")) for n in range(4)]
-        rows = plan(
-            ("warm_up", CAT),
-            ("main", twisted, "left"),
-            ("main", twisted, "right"),
-            *filler,
-            ("cool_down", KNEES),
+        between = plan(
+            ("warm_up", CAT), ("main", twisted, "left"), ("main", KNEES), ("main", twisted, "right")
         )
-        # from the right item: 5 items later -> fine (from the left item it would be 6)
-        assert 6 not in rules(check_plan(rows, None, TEMPLATES))
+        # Knees to Chest comes after the left side only: the right side is not compensated
+        [br6] = [w for w in check_plan(between, None, TEMPLATES) if w.rule_id == 6]
+        assert len(br6.item_ids) == 2
+        after = plan(
+            ("warm_up", CAT), ("main", twisted, "left"), ("main", twisted, "right"), ("cool_down", KNEES)
+        )
+        assert 6 not in rules(check_plan(after, None, TEMPLATES))
 
 
 class TestBR7:

@@ -27,7 +27,7 @@ DBMS: PostgreSQL 18 · OLTP · normalised to 3NF · all objects in schema `kinet
 - All reporting (KPIs K1–K4) can be computed from the same tables with views, so a separate analytical layer is not justified.
 - Reference data is loaded by a migration (SQL in Git). The exercise library is loaded from the author's spreadsheet export by the library import script (`db/library/`, see `library_import.md`), which validates every row before it writes anything. These files act as the "source" layer outside the database.
 
-**One DBMS.** PostgreSQL alone covers the transactional part and the reporting: the KPIs and the check-in summaries are views over the same tables (§7), the two exercise graphs are relations queried with joins and `WITH RECURSIVE`, and there are no documents, full-text search or time series that would need another store. A second DBMS (an analytical store, a graph database, a cache) would add a second copy of the data, a sync job and more to secure and run, for a data volume of a few thousand rows a year. If the reporting ever outgrows views, a materialized view or a read replica of the same PostgreSQL is the next step.
+**One DBMS.** PostgreSQL alone covers the transactional part and the reporting: the KPIs and the check-in summaries are views over the same tables (§7), the two exercise graphs are relations queried with joins (the candidate search takes one graph step; `WITH RECURSIVE` checks the progression graph for cycles), and there are no documents, full-text search or time series that would need another store. A second DBMS (an analytical store, a graph database, a cache) would add a second copy of the data, a sync job and more to secure and run, for a data volume of a few thousand rows a year. If the reporting ever outgrows views, a materialized view or a read replica of the same PostgreSQL is the next step.
 
 **Subject areas** (logical grouping within the core):
 
@@ -38,7 +38,7 @@ DBMS: PostgreSQL 18 · OLTP · normalised to 3NF · all objects in schema `kinet
 | Access control | `app_user`, `role`, `permission`, `role_permission`, `user_role` | Seed files and maintenance (MVP); admin UI later | `app_user`: **personal data** (e-mail, password hash) |
 | Planning | `plan`, `plan_item`; views `v_plan_item`, `v_session_plan` (§7) | Coach UI | None |
 | Sessions and participant input | `session`, `checkin`, `checkin_discomfort`, `feedback` | Coach UI; participant forms (anonymous) | Check-ins: **anonymous health-related answers** (no identifiers stored) |
-| Recommendations | `recommendation`, `recommendation_decision` | Recommendation engine; coach UI | Derived from aggregated check-ins |
+| Recommendations | `recommendation`, `recommendation_factor`, `recommendation_decision` | Recommendation engine; coach UI | Derived from aggregated check-ins |
 
 ### Expected volumes
 
@@ -66,6 +66,7 @@ DBMS: PostgreSQL 18 · OLTP · normalised to 3NF · all objects in schema `kinet
 | `checkin_discomfort` | 0–3 per check-in |
 | `feedback` | 0–8 per session |
 | `recommendation` | 0–5 per session |
+| `recommendation_factor` | 1–3 per recommendation |
 
 ---
 
@@ -84,6 +85,7 @@ DBMS: PostgreSQL 18 · OLTP · normalised to 3NF · all objects in schema `kinet
 | `session_status` | `open`, `closed`, `reviewed`, `done` | `open`: check-in link accepts answers. `closed`: the coach closed the check-in (US3.2), entered the number of participants present, and recommendations are generated. `reviewed`: the coach has decided on every recommendation and the concrete plan was checked again with BR1–BR8. `done`: the class took place and attendance has been entered. Allowed transitions: open → closed → reviewed → done. Details in §4.5. |
 | `recommendation_form` | `alternative`, `replacement` | What the triggered rule called for: BR9 alternative (shown next to the original), BR10 replacement |
 | `explanation_source` | `template`, `llm` | Where the explanation text came from. `template` is also the fallback when the LLM fails (NFR9). |
+| `checkin_factor` | `discomfort`, `low_energy`, `poor_sleep` | A check-in factor counted by BR9/BR10, stored per recommendation in `recommendation_factor` (0007). Discomfort is counted per body part. |
 | `decision_type` | `accepted`, `declined` | The coach's response to a recommendation. Warnings (BR11) are decided too: `accepted` = the coach applies the general advice, `declined` = not. |
 
 ---
@@ -130,7 +132,7 @@ The business rules BR1–BR11 from thesis Table 2.7. Recommendations refer to th
 | `description` | text | no | | | The rule's logic (business rules v2) |
 | `explanation` | text | no | | | Template explanation shown to the coach with a recommendation, with placeholders the backend fills (e.g. `{exercise}`, `{body_area}`, `{share}`). Also used as the fallback when the LLM fails. |
 
-Data quality: exactly 11 rows, ids 1–11 (**Q**, DQ14). The texts are loaded by migration 0002; the full list is in `test_data.md` §1.
+Data quality: exactly 11 rows, ids 1–11 (**Q**, DQ14). The texts are loaded by migration 0002 and updated by 0007; the full list is in `test_data.md` §1. **The texts of this table are the source of truth for the rules** (author, 17 Dec 2026): the backend follows them, and the thesis table is aligned to them.
 
 **Placeholders in `explanation`.** The backend replaces them; a template never contains participant data, only counts and names from the library.
 
@@ -138,16 +140,16 @@ Data quality: exactly 11 rows, ids 1–11 (**Q**, DQ14). The texts are loaded by
 |---|---|---|
 | `{exercise}` | Name of the exercise in the plan | BR2–BR7, BR9–BR11 |
 | `{phase}` | warm-up / main part / cool-down | BR3, BR7 |
-| `{problem}` | Short description of what is wrong (e.g. "the cool-down is missing", "none follows", "the nearest one comes 7 exercises later") | BR1, BR6 |
+| `{problem}` | Short description of what is wrong (e.g. "the cool-down is missing") | BR1 |
 | `{mode}` | static / stato-dynamic | BR2 |
-| `{share}` | Percentage, rounded to a whole number | BR5, BR9, BR10 |
+| `{share}` | Percentage, rounded to a whole number | BR5 |
 | `{options}` | Names of the acceptable compensating exercises | BR6 |
 | `{side}` | left / right | BR7 |
 | `{plan_minutes}`, `{target_minutes}` | Calculated plan duration and `plan.target_duration_min` | BR8 |
-| `{affected}`, `{base}` | Participants who reported the factor; the base (participants present, or check-ins if higher) | BR9, BR10 |
-| `{factor}` | "discomfort in the {body area}", "low energy" or "poor sleep" | BR9–BR11 |
+| `{factors}` | Every factor of the place with its count and share, strongest first, e.g. "5 of 8 participants (63%) reported discomfort in the pelvis and hips, 1 of 8 (13%) low energy"; the base is participants present, or check-ins if higher | BR9, BR10 |
+| `{factor}` | The factors without counts: "discomfort in the knee", "low energy", "poor sleep", joined with "and" | BR11 |
 | `{candidate}` | Name of the proposed exercise | BR9, BR10 |
-| `{reason}` | Why the candidate fits, from the cascade step: e.g. "same level, another execution", "a gentler version of the same stretch", "no load on the knee", "no balance needed" | BR9, BR10 |
+| `{reason}` | Why the candidate fits, from the cascade step: e.g. "same level, another execution", "a gentler version of the same stretch", "no load on the knee", "no balance needed"; with changed repetitions also "8 repetitions instead of 10 to keep the class length" | BR9, BR10 |
 
 ### 4.2 Exercise library
 
@@ -229,7 +231,7 @@ Index: (`compensation_exercise_id`), for "which exercises does X compensate" and
 Data quality: no two-exercise loop, i.e. A compensated by B and B compensated by A (**Q**, DQ26); a compensating exercise is active (**Q**, DQ27). In the sheet: columns "Compensation exercise 1–4" (exercise names); the import writes one row per filled cell.
 
 #### `exercise_relation`
-The **progression graph**: directed edges easier → harder, used to find regressions (`WITH RECURSIVE`, depth ≤ 2). It is one of the two exercise graphs of the thesis; they describe two **independent** relations over the same exercises and are stored in two different structures:
+The **progression graph**: directed edges easier → harder, used to find regressions (one edge followed backwards; since 17 Dec 2026 no chains). It is one of the two exercise graphs of the thesis; they describe two **independent** relations over the same exercises and are stored in two different structures:
 - **Variation graph** (similarity, undirected): "another execution of the same movement", at any level. Stored as a star around each family (`exercise_family` + `exercise_family_member`), not in this table.
 - **Progression graph** (difficulty, directed): "B is a harder version of A". Stored here. Followed backwards it gives regressions; steps along it are levels.
 
@@ -254,9 +256,10 @@ Every edge is directed.
 
 **Candidate search** (BR11; implemented by the backend):
 - **variations** = members of the original's families: one hop through the family, no recursion;
-- **regressions** = progressions followed backwards, up to 2 steps, with a cycle guard;
+- **regressions** = direct progression edges into the original (one edge; decided 17 Dec 2026, no chains of two steps);
+- a **same-level variation** = a family member with no progression edge to the original in either direction;
 - a candidate is **never a progression of the original** (a harder version), even if it is also a variation;
-- **no bridges**: a candidate shares a family with the original or is linked to it by manual progressions. With the star storage this holds by construction for variations (one step through the hub, never two); the recursion is needed only for chains of progressions.
+- **no bridges**: a candidate shares a family with the original or is linked to it by a direct manual progression. Both hold by construction: the search takes one step from the family hubs and one edge from the exercise itself.
 
 Keys and indexes: unique index `uq_exercise_relation_pair_type` on (`LEAST(from_exercise_id, to_exercise_id)`, `GREATEST(from_exercise_id, to_exercise_id)`, `type`): at most one progression per pair, whatever the direction (DQ36); it includes UNIQUE (`from_exercise_id`, `to_exercise_id`, `type`). Index (`to_exercise_id`) for the backward search (regressions); index (`from_exercise_id`, `type`) for the forward direction (future "harder alternatives").
 
@@ -452,24 +455,40 @@ Voluntary, anonymous feedback after class (E6, Should). The base for K4. The fee
 ### 4.6 Recommendations
 
 #### `recommendation`
-A suggestion generated for one plan item when the check-in is closed.
+A suggestion for one **place** of the plan, generated when the check-in is closed: one item, or a left/right pair of the same exercise in one phase (one card and one decision for both items, 0007). All factors of the place are on one recommendation (`recommendation_factor`); the strongest sets the form.
 
 | Column | Type | Null | Key | Default | Description and rules |
 |---|---|---|---|---|---|
 | `id` | integer | no | PK | identity | |
 | `session_id` | integer | no | FK → `session` | | |
-| `plan_item_id` | integer | no | FK → `plan_item` | | Must belong to the session's plan (**T**, DQ01) |
-| `rule_id` | smallint | no | FK → `rule` | | The BR that fired |
+| `plan_item_id` | integer | no | FK → `plan_item` | | The item; for a pair its first item. Must belong to the session's plan (**T**, DQ01) |
+| `pair_plan_item_id` | integer | yes | FK → `plan_item` | | The second item of a left/right pair (0007): the same exercise and phase, the other side (**T**, DQ43); differs from `plan_item_id` (CHECK). NULL for a single item. |
+| `rule_id` | smallint | no | FK → `rule` | | BR10 for a replacement, BR9 for an alternative, BR11 for a warning |
 | `form` | recommendation_form | no | | | What the rule called for: alternative or replacement |
 | `is_warning` | boolean | no | | `false` | `true` = no suitable substitute was found; the coach gets general advice instead. CHECK `is_warning = (candidate_exercise_id IS NULL)`. |
-| `candidate_exercise_id` | integer | yes | FK → `exercise` | | The proposed substitute. NULL exactly when `is_warning`. Must differ from the plan item's exercise (**T**, DQ02). |
-| `affected_count` | smallint | no | | | Number of check-ins that triggered the rule. CHECK `>= 0`. |
+| `candidate_exercise_id` | integer | yes | FK → `exercise` | | The proposed substitute. NULL exactly when `is_warning`. Must differ from the plan item's exercise (**T**, DQ02); asymmetric for an item with one side and for a pair (**T**, DQ43). |
+| `candidate_reps_count` | smallint | yes | | | Repetitions of the candidate on `plan_item_id` (0007): the item's, or changed one at a time to keep the plan within 5 minutes of its target (BR11). Set exactly when there is a candidate; CHECK `> 0`. |
+| `pair_candidate_reps_count` | smallint | yes | | | Repetitions of the candidate on `pair_plan_item_id` (the second side). Set exactly when there is a candidate and a pair; CHECK `> 0`. |
+| `affected_count` | smallint | no | | | Participants who reported the strongest factor = the highest count in `recommendation_factor` (**Q**, DQ44). CHECK `>= 0`. |
 | `explanation` | text | no | | | Text shown to the coach. CHECK `btrim(explanation) <> ''`. |
 | `explanation_source` | explanation_source | no | | | `llm`, or `template` (including the fallback when the LLM fails or is slower than 5 s) |
 | `created_at` | timestamptz | no | | `now()` | |
 
 Index: (`session_id`).
 Data quality: recommendations are created only when the session is no longer `open` (**A**, DQ06).
+
+#### `recommendation_factor`
+The check-in factors behind a recommendation (0007), one row per factor; a body part is a factor of its own. The base is not stored: it follows from the session (participants present, or check-ins if more), and a changed number of participants recalculates the recommendations.
+
+| Column | Type | Null | Key | Default | Description and rules |
+|---|---|---|---|---|---|
+| `id` | integer | no | PK | identity | |
+| `recommendation_id` | integer | no | FK → `recommendation` | | |
+| `factor` | checkin_factor | no | | | `discomfort`, `low_energy` or `poor_sleep` |
+| `body_area_id` | smallint | yes | FK → `body_area` | | The body part of a discomfort factor; set exactly for `discomfort` (CHECK); a body part of the check-in form (**Q**, DQ44) |
+| `affected_count` | smallint | no | | | Participants who reported this factor when the recommendation was calculated. CHECK `> 0`. |
+
+Unique index: (`recommendation_id`, `factor`, `COALESCE(body_area_id, 0)`): each factor once per recommendation. Every recommendation has at least one factor row (**Q**, DQ44). The backend inserts the rows with the recommendation; they are deleted only with it (cascade, DQ41).
 
 #### `recommendation_decision`
 The coach's accept/decline decision, at most one per recommendation (1:1). The accept rate is K3.
@@ -482,7 +501,7 @@ The coach's accept/decline decision, at most one per recommendation (1:1). The a
 
 A recommendation with no decision row has not been answered yet. Warnings (BR11) get a decision like any other recommendation, so a session can be marked `reviewed` only when every row has one (DQ32).
 
-At most one replacement can be accepted per plan item and session (**T**, DQ33), so the concrete plan has exactly one exercise per item. Accepting an alternative does not change the concrete plan; it is shown next to the original.
+At most one replacement can be accepted per plan item and session, counting both items of a pair (**T**, DQ33), so the concrete plan has exactly one exercise per item. Accepting an alternative does not change the concrete plan; it is shown next to the original.
 
 **Undo and recalculation** (0006). A decision is never edited, but while the session is `closed` it can be deleted: Undo removes the decision row and the recommendation is undecided again. When the number of participants present changes, the backend deletes the session's recommendations (their decisions cascade) and calculates them again. Both deletes are allowed only while the session is `closed`; from `reviewed` on ("Finish preparation") decisions and recommendations are final (**T**, DQ41).
 
@@ -513,10 +532,12 @@ The rule: deleting a session removes everything collected for it (supports data 
 | `checkin.session_id`, `feedback.session_id`, `recommendation.session_id` | `session` | CASCADE | Session data is deleted together with the session |
 | `checkin_discomfort.checkin_id` | `checkin` | CASCADE | |
 | `checkin_discomfort.body_area_id` | `body_area` | RESTRICT | |
-| `recommendation.plan_item_id` | `plan_item` | RESTRICT | Keeps history. Recommendations exist only after the check-in is closed, and then the plan's items cannot be deleted anyway (plan lock, DQ31). |
+| `recommendation.plan_item_id`, `recommendation.pair_plan_item_id` | `plan_item` | RESTRICT | Keeps history. Recommendations exist only after the check-in is closed, and then the plan's items cannot be deleted anyway (plan lock, DQ31). |
 | `recommendation.rule_id` | `rule` | RESTRICT | |
 | `recommendation.candidate_exercise_id` | `exercise` | RESTRICT | |
 | `recommendation_decision.recommendation_id` | `recommendation` | CASCADE | 1:1 dependent; deleted with its recommendation when the recommendations are calculated again (DQ41) |
+| `recommendation_factor.recommendation_id` | `recommendation` | CASCADE | The factors go with their recommendation |
+| `recommendation_factor.body_area_id` | `body_area` | RESTRICT | Reference data in use |
 
 ---
 
@@ -558,7 +579,7 @@ Data quality is grouped by dimension. Single-table rules are listed in §4. The 
 | DQ30 | Consistency | A session is created, or moved to another plan, only with a `reviewed` plan | T | error |
 | DQ31 | Immutability | A plan is locked when the check-in of any session that uses it is closed: its items and fields do not change (0006; before, any session locked it) | T | error |
 | DQ32 | Completeness | A session becomes `reviewed` only when every recommendation has a decision | T | error |
-| DQ33 | Consistency | At most one accepted replacement per plan item and session | T | error |
+| DQ33 | Consistency | At most one accepted replacement per plan item and session (both items of a pair count, 0007) | T | error |
 | DQ34 | Completeness | Every body area shown in the check-in (`is_in_checkin`) has at least one joint | Q | error (seed fails) |
 | DQ35 | Completeness | Every exercise family has at least 2 exercises (a family with one exercise is allowed in the MVP; reported only) | Q | warning |
 | DQ36 | Consistency | At most one progression per pair of exercises: no duplicate edge, no progressions in both directions | C (unique index) | error |
@@ -568,6 +589,8 @@ Data quality is grouped by dimension. Single-table rules are listed in §4. The 
 | DQ40 | Immutability | A session is deleted only while it is `open` and has no check-ins | T | error |
 | DQ41 | Immutability | Decisions and recommendations are deleted (Undo, recalculation) only while the session is `closed`; never edited | T | error |
 | DQ42 | Security | `app_user.password_changed_at` is set by the database whenever the password hash changes; no role writes it | T | error |
+| DQ43 | Consistency | A recommendation for a pair names the left and the right item of one exercise in one phase; a candidate for an item with one side (and for a pair) is asymmetric (0007) | T | error |
+| DQ44 | Completeness | Every recommendation has at least one factor; its `affected_count` equals the highest factor count; a discomfort factor names a body part of the check-in form (0007) | Q | error |
 
 Check queries (Q) are kept in Git next to the migrations and run (a) in the automated tests, (b) after every library import, and (c) before the pilot.
 
@@ -582,7 +605,7 @@ Derived values are calculated when they are read, not stored (3NF). Each formula
 | `item_duration_sec(reps_count, rep_duration_sec, is_symmetric, side)` | function, IMMUTABLE | Item duration in seconds: `reps_count × rep_duration_sec`, × 2 if `is_symmetric = false` and `side = 'both'` | The only implementation of the duration formula; used by both views |
 | `v_plan_item` | view | Items of a **blueprint**: `plan_id`, `plan_item_id`, `seq`, `phase`, `position`, `exercise_id`, `side`, `reps_count`, `duration_sec` | Plan check BR1–BR8 on the blueprint (plan review); plan duration for BR8 = `sum(duration_sec)` |
 | `v_exercise_variation` | view | Variation pairs: `exercise_id`, `variation_id`, `family_id` — different exercises that share a family, both directions, one row per shared family | The variation graph as pairs (explanations, debugging). The candidate search reads `exercise_family_member` directly (one hop). |
-| `v_session_plan` | view | Items of the **concrete plan of a session**: `session_id`, `plan_id`, `plan_item_id`, `seq`, `phase`, `position`, `exercise_id` (effective, after accepted replacements), `original_exercise_id`, `is_replaced`, `replacement_recommendation_id`, `alternative_exercise_ids` (accepted alternatives, shown next to the original), `side`, `reps_count`, `duration_sec` (of the effective exercise) | Session view (US5.2); BR1–BR8 check on the concrete plan (session review) |
+| `v_session_plan` | view | Items of the **concrete plan of a session**: `session_id`, `plan_id`, `plan_item_id`, `seq`, `phase`, `position`, `exercise_id` (effective, after accepted replacements), `original_exercise_id`, `is_replaced`, `replacement_recommendation_id`, `alternative_exercise_ids` (accepted alternatives, shown next to the original), `side`, `reps_count` (the candidate's after an accepted replacement), `duration_sec` (of the effective exercise and repetitions), `original_reps_count`, `alternative_reps_counts` (0007, in the order of `alternative_exercise_ids`) | Session view (US5.2); BR1–BR8 check on the concrete plan (session review) |
 | `plan_is_locked(plan_id)` | function | `true` when the check-in of any session that uses the plan is closed (0006) | Lock trigger (DQ31); the UI shows a locked plan as read-only and offers "duplicate" |
 | `duplicate_plan(plan_id, title = NULL)` | function | Id of a new `draft` plan with the same coach, notes, target duration and items. Default title: `<title> (copy)`. Raises `P0002` if the plan does not exist. | Changing a locked plan (T9). Runs with the caller's rights; the API checks that the caller owns the plan. |
 | `v_checkin_summary` | view (0005) | Per session: `participants_present`, `checkin_count`, `base_count` (participants present; the number of check-ins when it is higher or not entered yet), `checkins_exceed_present`, `low_energy_count`, `poor_sleep_count` | Aggregated check-in results for the coach (US3.4) and the input of the recommendation rules; never single check-ins |
@@ -593,11 +616,11 @@ Derived values are calculated when they are read, not stored (3NF). Each formula
 | `v_app_user_masked` | view (0005), `security_barrier` | Accounts: `id`, `email_masked`, `display_name`, `is_active`, `created_at`, `last_login_at`, `roles` (array of role codes) | Reports on accounts without the real e-mail; `app_read` has no access to `app_user.email` |
 
 **How the concrete plan is built** (`v_session_plan`), per plan item of the session's plan, in class order:
-- an accepted **replacement** (BR10) swaps the item's exercise for the candidate;
-- accepted **alternatives** (BR9) are listed next to the original; the item keeps its exercise;
+- an accepted **replacement** (BR10) swaps the item's exercise for the candidate, with the candidate's repetitions; a replacement for a left/right pair swaps both items;
+- accepted **alternatives** (BR9) are listed next to the original with their repetitions; the item keeps its exercise;
 - **warnings** (BR11) and declined recommendations change nothing.
 
-`seq` is the position of the item in the whole class (1..n over phase, then position). BR6 ("more than five exercises later") uses it.
+`seq` is the position of the item in the whole class (1..n over phase, then position). The plan check uses it for "earlier" and "later" (BR4, BR6).
 
 **One plan check for both lists (note for the backend).** The BR1–BR8 check is written once, as a function over a **list of items** (exercise, phase, position, side, duration). The backend runs the same function on `v_plan_item` (blueprint, plan review) and on `v_session_plan` with `exercise_id` (concrete plan, session review). It never reads durations from anywhere else.
 
@@ -627,7 +650,7 @@ The design follows the three normal forms; each form is checked below with examp
 | 2NF | No non-key attribute depends on only part of a composite key | Composite keys exist only in junction tables. Their extra attributes describe the pair, not one side: `exercise_joint.is_primary` and `load_level` belong to "this exercise at this joint" (a lunge is about the hip but loads the knee); `exercise_muscle.is_primary` likewise. `checkin_discomfort`, `exercise_family_member`, `exercise_compensation`, `role_permission`, `user_role` have no extra attributes. |
 | 3NF | No non-key attribute depends on another non-key attribute | Facts are stored once, where they belong, and referenced by key: a session stores `plan_id`, not the plan title; a recommendation stores `candidate_exercise_id`, not the exercise name; muscles and joints store `body_area_id`, not the area name. **Derived values are calculated, not stored**: item and plan durations (`item_duration_sec`, `v_plan_item`), variation pairs (`v_exercise_variation`), the concrete plan of a session (`v_session_plan`), check-in counts and KPIs (§7). |
 
-Two stored values look derived but are facts with their own meaning: `recommendation.affected_count` is the number of check-ins that triggered the rule **when the recommendation was made** (the coach saw it and decided on it; it must not change afterwards), and `recommendation.explanation` is the text the coach was shown, which may come from the LLM and cannot be recomputed.
+Stored values that look derived but are facts with their own meaning: `recommendation_factor.affected_count` is the number of check-ins that triggered the rule **when the recommendation was made** (the coach saw it and decided on it; it must not change afterwards), `recommendation.candidate_reps_count` is what the coach was offered, and `recommendation.explanation` is the text the coach was shown, which may come from the LLM and cannot be recomputed. One deliberate copy: since 0007 `recommendation.affected_count` equals the highest count of its factor rows; it is kept so the card and the existing readers need no join, and DQ44 checks that the two agree.
 
 ---
 
@@ -639,7 +662,7 @@ Every primary key and UNIQUE constraint has its own index. On top of them there 
 |---|---|---|
 | `uq_exercise_relation_pair_type` (unique) | `LEAST(from, to)`, `GREATEST(from, to)`, `type` | At most one progression per exercise pair in either direction (DQ36); also finds the edge of a pair |
 | `ix_exercise_relation_from_type` | `from_exercise_id`, `type` | Progressions of an exercise (the harder versions) |
-| `ix_exercise_relation_to` | `to_exercise_id` | Regressions: progressions followed backwards (`WITH RECURSIVE`, depth ≤ 2) |
+| `ix_exercise_relation_to` | `to_exercise_id` | Regressions: progression edges followed backwards (one edge) |
 | `ix_exercise_family_member_family` | `family_id` | Variations: the members of the original's families (candidate search, `v_exercise_variation`) |
 | `ix_exercise_compensation_compensation` | `compensation_exercise_id` | "Which exercises does X compensate"; the RESTRICT check when an exercise is deleted |
 | `ix_session_starts_at` | `starts_at` | Session list of the coach and KPIs per period |

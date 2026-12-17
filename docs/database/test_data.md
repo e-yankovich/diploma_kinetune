@@ -41,21 +41,21 @@ Two application roles: `coach` (id 1) and `admin` (id 2), with 12 permissions. T
 
 ### 1.3 Business rules BR1–BR11
 
-Wording from the business rules v2 (`docs/business-rules.md`, author's file). `explanation` is the template shown to the coach; the placeholders are described in the data dictionary, §4.1.
+The `rule` table is the source of truth for the rules (author, 17 Dec 2026); migration 0007 added the details decided for the plan check and the recommendations. Short form below; the full texts are in `db/08_recommendation_rules.sql` (rules 1, 4–11) and `db/03_reference_data.sql` (rules 2, 3). `explanation` is the template shown to the coach; the placeholders are described in the data dictionary, §4.1.
 
 | id | Rule (short) | Explanation template |
 |---|---|---|
-| 1 | Three phases in this order: warm-up, main part, cool-down | The plan needs a warm-up, a main part and a cool-down, in this order: {problem}. |
+| 1 | Three phases in this order: warm-up, main part, cool-down; an empty plan gets only this warning | The plan needs a warm-up, a main part and a cool-down, in this order: {problem}. |
 | 2 | Warm-up: only dynamic exercises (no stato-dynamic) | "{exercise}" is {mode} and is placed in the warm-up; the warm-up contains only dynamic exercises. |
 | 3 | No difficulty-3 exercise in the warm-up or cool-down | "{exercise}" is a high-difficulty exercise placed in the {phase}. |
-| 4 | Every static exercise has an earlier dynamic exercise (mode `dynamic`; stato-dynamic does not count) for the same joint, muscle or body part (earlier phase or earlier in the same phase) | No dynamic exercise for the same joint, muscle or body part comes before the static exercise "{exercise}". |
-| 5 | Static ≤ 40 % of the main part; stato-dynamic is not static | Static exercises make up {share}% of the main part (limit 40%). |
-| 6 | An exercise that needs compensation is followed by **any one** of its compensating exercises; more than five exercises later → suggest moving it closer | "{exercise}" needs a compensating exercise later in the class: {problem}. Options: {options}. |
-| 7 | An asymmetric exercise on both sides in the same phase | "{exercise}" is planned only for the {side} side in the {phase}. |
-| 8 | Calculated duration within ±5 min of the target | The plan lasts {plan_minutes} min; the target is {target_minutes} min (allowed difference: 5 min). |
-| 9 | Alternative (from 1 participant up to < 50 % of the base, per factor): low energy / poor sleep → balance and difficulty-3 exercises; discomfort in a body part → exercises with a high load on a joint of it | {affected} of {base} participants ({share}%) reported {factor}. "{candidate}" is offered next to "{exercise}" for those who need it: {reason}. |
-| 10 | Replacement for the whole group (≥ 50 % of the base and ≥ 2 participants), same conditions as BR9 | {affected} of {base} participants ({share}%) reported {factor}. Replacing "{exercise}" with "{candidate}" for the whole group is suggested: {reason}. |
-| 11 | Candidate: same main muscle, shared family or manual progressions, same place, keeps BR1–BR8; never a progression (harder version) of the original; cascade, on each step first a same-level variation, then a regression; otherwise a warning with general advice | No suitable substitute for "{exercise}" was found in the library ({factor}). Consider fewer repetitions, a smaller amplitude or a slower pace. |
+| 4 | Every static exercise has an earlier dynamic exercise (mode `dynamic`; stato-dynamic does not count) for the same joint, muscle or body part (earlier phase or earlier in the same phase); the body parts of its main joints and muscles; family "relaxation" not checked | No dynamic exercise for the same joint, muscle or body part comes before the static exercise "{exercise}". |
+| 5 | Static ≤ 40 % of the main part; stato-dynamic is not static; a left/right pair counts once | Static exercises make up {share}% of the main part (limit 40%). |
+| 6 | An exercise that needs compensation is followed by **any one** of its compensating exercises, however far (no distance since 0007); a pair after its second item | "{exercise}" needs a compensating exercise later in the class, but none follows. Options: {options}. |
+| 7 | An asymmetric exercise on both sides in the same phase; `both` alone is fine, reps not compared | "{exercise}" is planned only for the {side} side in the {phase}. |
+| 8 | Calculated duration within ±5 min of the plan's target; skipped without a target | The plan lasts {plan_minutes} min; the target is {target_minutes} min (allowed difference: 5 min). |
+| 9 | Alternative (from 1 participant up to < 50 % of the base, per factor): low energy / poor sleep → balance and difficulty-3 exercises; discomfort in a body part → exercises with a high load on a joint of it; no check-ins, no recommendations; keeps BR2–BR4, BR6, BR7 | {factors}. "{candidate}" is offered next to "{exercise}" for those who need it: {reason}. |
+| 10 | Replacement for the whole group (≥ 50 % of the base and ≥ 2 participants), same conditions as BR9; one recommendation per place (an item or a left/right pair) with all its factors; a notice when more than half of the main part is affected | {factors}. Replacing "{exercise}" with "{candidate}" for the whole group is suggested: {reason}. |
+| 11 | Candidate: same main muscle; a family member or a direct regression (one graph step); never a progression (harder version); not already in the plan or proposed above; keeps BR1–BR8 for any set of decisions; cascade, on each step first a same-level variation, then a regression; ranking inside a step; the candidate's reps change one at a time to stay within ±5 min; otherwise a warning with general advice | No suitable substitute for "{exercise}" was found in the library ({factor}). Consider fewer repetitions, a smaller amplitude or a slower pace. |
 
 Exercise families are not reference data: they are created by the library import.
 
@@ -65,7 +65,7 @@ Exercise families are not reference data: they are created by the library import
 
 Development, demo and test data only; never production. It is built **on top of the imported library**: exercises are referenced by name (`pg_temp.ex('…')`), never by id, so the file works with any import of the current workbook. If a name is missing, the seed stops with a clear message.
 
-**Run order:** migrations (0001–0006) → library import → seed:
+**Run order:** migrations (0001–0007) → library import → seed:
 
 ```bash
 docker compose up -d
@@ -102,9 +102,9 @@ All test accounts share the password `Test-Only-2026!` (argon2id hashes).
 
 | Plan | Warnings |
 |---|---|
-| 1 | BR6 ×2: the nearest compensation of the two quadriceps stretches (items 110, 111), Child's Pose, comes 7 and 6 items later (more than 5) |
-| 2 | BR6 ×3: Supine Spinal Twist – Static (214) — **none follows**; Cobra Stretch – Static (206) and Thread the Needle – Dynamic (207) — the nearest one is more than 5 items later |
-| 3 | BR6: Quadriceps Stretch – Half-Kneeling – Dynamic (309), nearest compensation 6 items later |
+| 1 | none (until migration 0007: BR6 ×2, Child's Pose came 7 and 6 items after the two quadriceps stretches; the distance no longer matters) |
+| 2 | BR6: Supine Spinal Twist – Static (214) — **none follows** |
+| 3 | none (until 0007: BR6 for item 309, its compensation 6 items later) |
 | 4 | BR1: the cool-down is missing; BR6 ×2: no compensation follows items 401, 402 |
 | 5 | BR5: static 50 % of the main part (the left/right pair 503/504 counts as one exercise); BR6 ×2: none follows 502 and the pair 503/504; BR8: 5 min vs target 45 min |
 | 6 | none: Constructive Rest – Static (606) has no dynamic spine exercise before it, but it is in the family "relaxation", so BR4 is not checked |
@@ -139,6 +139,8 @@ Every candidate comes from the graphs: it shares a family and a main (target) mu
 | 7 | 3 | Bow Pose – Prone – Static → Thoracic Extension – Prone on Forearms – Static | BR9 alternative | lower back 3/7 (base = check-ins) | 1: no load on the lumbar spine, same-level variation | accepted |
 | 8 | 3 | Bow Pose – Prone – Dynamic → Thoracic Extension – Prone on Forearms – Dynamic | BR9 alternative | lower back 3/7 | 1: same-level variation | **undecided** |
 | 9 | 5 | Quadriceps Stretch – Half-Kneeling – Dynamic → (none) | BR11 warning | poor sleep 2/6 | high-difficulty exercise: 1) regression — none → warning | accepted |
+
+Since migration 0007 every recommendation has its factor rows in `recommendation_factor` (one each here: the factor and count of the table above), and every candidate has `candidate_reps_count`, equal to the reps of its item. The test data has no left/right pair recommendation; the DDL smoke test covers pairs (DQ43, DQ33 for a pair, `v_session_plan` on both sides).
 
 ### 2.5 Edge cases covered
 

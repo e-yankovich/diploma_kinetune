@@ -157,7 +157,7 @@ RULE_TEMPLATES = {
     4: "No dynamic exercise for the same joint, muscle or body part comes before the static exercise "
     '"{exercise}".',
     5: "Static exercises make up {share}% of the main part (limit 40%).",
-    6: '"{exercise}" needs a compensating exercise later in the class: {problem}. Options: {options}.',
+    6: '"{exercise}" needs a compensating exercise later in the class, but none follows. Options: {options}.',
     7: '"{exercise}" is planned only for the {side} side in the {phase}.',
     8: "The plan lasts {plan_minutes} min; the target is {target_minutes} min (allowed difference: 5 min).",
 }

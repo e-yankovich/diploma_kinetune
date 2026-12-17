@@ -71,6 +71,7 @@ R = SELECT · I = INSERT · U = UPDATE (columns listed) · D = DELETE. A group a
 | `session` | R | I, D (only an open session without check-ins, DQ40), U (`group_name`, `starts_at`, `status`, `participants_present`; `plan_id` since 0006, DQ38) | — |
 | `checkin`, `checkin_discomfort`, `feedback` | R | I only (participant answers are never edited) | — |
 | `recommendation` | R | I, U (`explanation`, `explanation_source`: LLM enrichment, T3), D (recalculation, only while the session is `closed`; 0006, DQ41) | — |
+| `recommendation_factor` (0007) | R | I only; deleted with its recommendation (cascade, DQ41); never edited | — |
 | `recommendation_decision` | R | I, D (Undo, only while the session is `closed`; 0006, DQ41); never edited | — |
 | Sequences | — | USAGE | — |
 
@@ -88,7 +89,7 @@ Nobody except the owner `kinetune_migrator` can run DDL, `TRUNCATE` or disable t
 | `plan_is_locked()` | EXECUTE | (inherited) | Caller; fixed `search_path` |
 | `duplicate_plan()` | — | EXECUTE | **Caller** (`kinetune_api`): it inserts with the backend's own grants; the API checks that the caller owns the plan |
 | `has_role()` | EXECUTE | (inherited) | Caller; fixed `search_path` |
-| Trigger functions (`fn_*`, 16 + 5 from 0006) | — | — | **Owner** (`SECURITY DEFINER`, `search_path = kinetune, pg_temp`); fired by the triggers, never called directly |
+| Trigger functions (`fn_*`, 16 + 5 from 0006; 0007 replaces 2) | — | — | **Owner** (`SECURITY DEFINER`, `search_path = kinetune, pg_temp`); fired by the triggers, never called directly |
 
 `EXECUTE` is revoked from `PUBLIC` on every function. A new function must revoke it **explicitly in its own migration** (`REVOKE EXECUTE ON FUNCTION … FROM PUBLIC`): a function is executable by `PUBLIC` when it is created, and schema-level default privileges can add rights but cannot take this global default away. `privileges_test.sql` fails if any function is executable by `PUBLIC` (it caught exactly this when migration 0005 was written).
 
@@ -109,10 +110,10 @@ Every migration that adds an object goes through this list; `tests/privileges_te
 
 ## 4. Tests
 
-`db/tests/privileges_test.sql` runs as a superuser after the migrations, creates its own fixture rows (ids 9001+) and rolls everything back, so it works on an empty database and on one with test data. 106 checks (PASS lines); it checks:
+`db/tests/privileges_test.sql` runs as a superuser after the migrations, creates its own fixture rows (ids 9001+) and rolls everything back, so it works on an empty database and on one with test data. 111 checks (PASS lines); it checks:
 
 - catalog rules: no application role is a superuser; every table and view is readable by `app_read`; no function is executable by `PUBLIC`; every trigger function is `SECURITY DEFINER` with a fixed `search_path`; the backend cannot write reference, library or access-control tables; `app_admin` can maintain them;
-- `kinetune_api`: the use cases it needs work (login read, password change, check-in, plan edit, decisions and their undo, recalculation, changing the plan of an open session, deleting an open session without check-ins, duplicate a plan, read the views), everything else is rejected (editing check-ins, editing decisions, writing `password_changed_at`, the library, rule texts, permissions, DDL), and the business rules still apply to it (DQ03, DQ05, DQ22, DQ30–DQ32, DQ38–DQ41);
+- `kinetune_api`: the use cases it needs work (login read, password change, check-in, plan edit, decisions and their undo, recalculation, the factors of a recommendation (0007), changing the plan of an open session, deleting an open session without check-ins, duplicate a plan, read the views), everything else is rejected (editing check-ins, editing decisions, deleting or editing factors, changing the candidate's repetitions, writing `password_changed_at`, the library, rule texts, permissions, DDL), and the business rules still apply to it (DQ03, DQ05, DQ22, DQ30–DQ32, DQ38–DQ41);
 - reporting views (0005): the KPIs, check-in counts and the masked e-mail of the fixture data have the expected values (K2 0.200, K3 0.500, K4 0.200; open sessions not listed; `c***@kinetune.test`);
 - `kinetune_reader`: reads data and views, reads accounts only through `v_app_user_masked`, cannot read e-mail or password hashes, cannot write (also not through a view) or duplicate a plan;
 - `app_admin`: maintains the library (families, compensation, edges) and rule texts, but cannot run DDL;

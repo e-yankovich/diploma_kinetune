@@ -1,8 +1,8 @@
 -- Kinetune — DDL smoke test
 -- Runs a valid end-to-end flow, then checks that each constraint/trigger
 -- rejects bad data. Everything is rolled back at the end.
--- Needs 01_schema.sql, 02_triggers.sql, 04_roles_privileges.sql and
--- 07_lifecycle_rules.sql applied (tests/run_ddl_test.sh does this). The test inserts its own reference rows.
+-- Needs 01_schema.sql, 02_triggers.sql, 04_roles_privileges.sql,
+-- 07_lifecycle_rules.sql and 08_recommendation_rules.sql applied (tests/run_ddl_test.sh does this). The test inserts its own reference rows.
 -- psql -v ON_ERROR_STOP=1 -f tests/ddl_smoke_test.sql
 
 BEGIN;
@@ -232,32 +232,82 @@ SELECT pg_temp.expect_fail('DQ31 locked plan (closed check-in): add an item',
 SELECT pg_temp.expect_fail('DQ31 locked plan (closed check-in): rename',
   $q$UPDATE plan SET title = 'Renamed' WHERE id = 1$q$);
 
-INSERT INTO recommendation (session_id, plan_item_id, rule_id, form, candidate_exercise_id,
+INSERT INTO recommendation (session_id, plan_item_id, rule_id, form, candidate_exercise_id, candidate_reps_count,
                             affected_count, explanation, explanation_source)
-  VALUES (1, 2, 10, 'replacement', 3, 1, '1 of 1 reported knee discomfort', 'template');   -- rec 1
+  VALUES (1, 2, 10, 'replacement', 3, 10, 1, '1 of 1 reported knee discomfort', 'template');   -- rec 1 (12 -> 10 reps)
 INSERT INTO recommendation (session_id, plan_item_id, rule_id, form, is_warning,
                             affected_count, explanation, explanation_source)
   VALUES (1, 3, 11, 'replacement', true, 1, 'Fewer repetitions, smaller amplitude', 'template');  -- rec 2
-INSERT INTO recommendation (session_id, plan_item_id, rule_id, form, candidate_exercise_id,
+INSERT INTO recommendation (session_id, plan_item_id, rule_id, form, candidate_exercise_id, candidate_reps_count,
                             affected_count, explanation, explanation_source)
-  VALUES (1, 2, 10, 'replacement', 4, 1, 'Another candidate for the same item', 'template');  -- rec 3
+  VALUES (1, 2, 10, 'replacement', 3, 12, 1, 'Another recommendation for the same item', 'template');  -- rec 3
 INSERT INTO recommendation_decision (recommendation_id, decision) VALUES (1, 'declined');
 DELETE FROM recommendation_decision WHERE recommendation_id = 1;
 SELECT pg_temp.expect_true('DQ41 undo: a decision can be deleted while the session is closed',
   NOT EXISTS (SELECT 1 FROM recommendation_decision WHERE recommendation_id = 1));
 INSERT INTO recommendation_decision (recommendation_id, decision) VALUES (1, 'accepted');
 -- recalculation: recommendations are deleted with their decisions
-INSERT INTO recommendation (id, session_id, plan_item_id, rule_id, form, candidate_exercise_id,
+INSERT INTO recommendation (id, session_id, plan_item_id, rule_id, form, candidate_exercise_id, candidate_reps_count,
                             affected_count, explanation, explanation_source) OVERRIDING SYSTEM VALUE
-  VALUES (40, 1, 3, 9, 'alternative', 3, 1, 'To be recalculated', 'template');
+  VALUES (40, 1, 3, 9, 'alternative', 3, 12, 1, 'To be recalculated', 'template');
+INSERT INTO recommendation_factor (recommendation_id, factor, affected_count) VALUES (40, 'low_energy', 1);
 INSERT INTO recommendation_decision (recommendation_id, decision) VALUES (40, 'accepted');
 DELETE FROM recommendation WHERE id = 40;
-SELECT pg_temp.expect_true('DQ41 a recommendation can be deleted while closed; its decision cascades',
+SELECT pg_temp.expect_true('DQ41 a recommendation can be deleted while closed; its decision and factors cascade',
   NOT EXISTS (SELECT 1 FROM recommendation WHERE id = 40)
-  AND NOT EXISTS (SELECT 1 FROM recommendation_decision WHERE recommendation_id = 40));
+  AND NOT EXISTS (SELECT 1 FROM recommendation_decision WHERE recommendation_id = 40)
+  AND NOT EXISTS (SELECT 1 FROM recommendation_factor WHERE recommendation_id = 40));
 SELECT pg_temp.expect_fail('DQ33 second accepted replacement for the same item',
   $q$INSERT INTO recommendation_decision (recommendation_id, decision) VALUES (3, 'accepted')$q$);
 INSERT INTO recommendation_decision (recommendation_id, decision) VALUES (3, 'declined');
+
+-- ---------- migration 0007: left/right pairs, candidate repetitions, factors ----------
+-- items 2 (left) and 3 (right) are a pair of the deep lunge (exercise 2) in the main part
+INSERT INTO recommendation (id, session_id, plan_item_id, pair_plan_item_id, rule_id, form,
+                            candidate_exercise_id, candidate_reps_count, pair_candidate_reps_count,
+                            affected_count, explanation, explanation_source) OVERRIDING SYSTEM VALUE
+  VALUES (41, 1, 2, 3, 9, 'alternative', 3, 8, 9, 1, 'One alternative for both sides', 'template');
+INSERT INTO recommendation_decision (recommendation_id, decision) VALUES (41, 'accepted');
+SELECT pg_temp.expect_true('DQ43 a left/right pair of one exercise gets one recommendation',
+  EXISTS (SELECT 1 FROM recommendation WHERE id = 41 AND pair_plan_item_id = 3));
+SELECT pg_temp.expect_fail('DQ43 the pair must be the other side of the same exercise (item 1)',
+  $q$INSERT INTO recommendation (session_id, plan_item_id, pair_plan_item_id, rule_id, form, candidate_exercise_id, candidate_reps_count, pair_candidate_reps_count, affected_count, explanation, explanation_source) VALUES (1,2,1,9,'alternative',3,8,8,1,'x','template')$q$);
+SELECT pg_temp.expect_fail('a pair needs two different items',
+  $q$INSERT INTO recommendation (session_id, plan_item_id, pair_plan_item_id, rule_id, form, candidate_exercise_id, candidate_reps_count, pair_candidate_reps_count, affected_count, explanation, explanation_source) VALUES (1,2,2,9,'alternative',3,8,8,1,'x','template')$q$);
+SELECT pg_temp.expect_fail('DQ43 an item with one side needs an asymmetric candidate (4 is symmetric)',
+  $q$INSERT INTO recommendation (session_id, plan_item_id, rule_id, form, candidate_exercise_id, candidate_reps_count, affected_count, explanation, explanation_source) VALUES (1,2,9,'alternative',4,8,1,'x','template')$q$);
+SELECT pg_temp.expect_fail('a candidate needs its repetitions',
+  $q$INSERT INTO recommendation (session_id, plan_item_id, rule_id, form, candidate_exercise_id, affected_count, explanation, explanation_source) VALUES (1,2,9,'alternative',3,1,'x','template')$q$);
+SELECT pg_temp.expect_fail('a pair candidate needs the repetitions of the second side',
+  $q$INSERT INTO recommendation (session_id, plan_item_id, pair_plan_item_id, rule_id, form, candidate_exercise_id, candidate_reps_count, affected_count, explanation, explanation_source) VALUES (1,2,3,9,'alternative',3,8,1,'x','template')$q$);
+SELECT pg_temp.expect_fail('a warning has no repetitions',
+  $q$INSERT INTO recommendation (session_id, plan_item_id, rule_id, form, is_warning, candidate_reps_count, affected_count, explanation, explanation_source) VALUES (1,2,11,'alternative',true,8,1,'x','template')$q$);
+SELECT pg_temp.expect_fail('candidate repetitions are positive',
+  $q$INSERT INTO recommendation (session_id, plan_item_id, rule_id, form, candidate_exercise_id, candidate_reps_count, affected_count, explanation, explanation_source) VALUES (1,2,9,'alternative',3,0,1,'x','template')$q$);
+-- a replacement for the pair while item 2 already has an accepted replacement (rec 1)
+INSERT INTO recommendation (id, session_id, plan_item_id, pair_plan_item_id, rule_id, form,
+                            candidate_exercise_id, candidate_reps_count, pair_candidate_reps_count,
+                            affected_count, explanation, explanation_source) OVERRIDING SYSTEM VALUE
+  VALUES (42, 1, 3, 2, 10, 'replacement', 3, 12, 12, 1, 'Replacement for both sides', 'template');
+SELECT pg_temp.expect_fail('DQ33 a pair replacement when one of its items is already replaced',
+  $q$INSERT INTO recommendation_decision (recommendation_id, decision) VALUES (42, 'accepted')$q$);
+INSERT INTO recommendation_decision (recommendation_id, decision) VALUES (42, 'declined');
+
+-- factors: one row per factor, a body part only for discomfort
+INSERT INTO recommendation_factor (recommendation_id, factor, body_area_id, affected_count) VALUES
+  (1, 'discomfort', 1, 1), (1, 'low_energy', NULL, 1);
+SELECT pg_temp.expect_true('a recommendation can have several factors',
+  (SELECT count(*) = 2 FROM recommendation_factor WHERE recommendation_id = 1));
+SELECT pg_temp.expect_fail('the same factor twice',
+  $q$INSERT INTO recommendation_factor (recommendation_id, factor, affected_count) VALUES (1,'low_energy',1)$q$);
+SELECT pg_temp.expect_fail('the same body part twice',
+  $q$INSERT INTO recommendation_factor (recommendation_id, factor, body_area_id, affected_count) VALUES (1,'discomfort',1,1)$q$);
+SELECT pg_temp.expect_fail('discomfort needs a body part',
+  $q$INSERT INTO recommendation_factor (recommendation_id, factor, affected_count) VALUES (1,'discomfort',1)$q$);
+SELECT pg_temp.expect_fail('low energy has no body part',
+  $q$INSERT INTO recommendation_factor (recommendation_id, factor, body_area_id, affected_count) VALUES (1,'poor_sleep',2,1)$q$);
+SELECT pg_temp.expect_fail('a factor is reported by at least one participant',
+  $q$INSERT INTO recommendation_factor (recommendation_id, factor, affected_count) VALUES (1,'poor_sleep',0)$q$);
 
 -- session 'reviewed' needs a decision on every recommendation (warning included)
 SELECT pg_temp.expect_fail('DQ04 closed -> done skips reviewed',
@@ -275,13 +325,18 @@ SELECT pg_temp.expect_fail('DQ41 recommendations cannot be deleted from reviewed
 
 -- concrete plan of the session: the accepted replacement swaps the exercise,
 -- the blueprint stays as it is
-SELECT pg_temp.expect_true('v_session_plan shows the accepted replacement (item 2: exercise 2 -> 3)',
+SELECT pg_temp.expect_true('v_session_plan shows the accepted replacement with its repetitions (item 2: exercise 2 -> 3, 12 -> 10 reps)',
   (SELECT original_exercise_id = 2 AND exercise_id = 3 AND is_replaced
-          AND replacement_recommendation_id = 1 AND duration_sec = 12 * 15
+          AND replacement_recommendation_id = 1 AND reps_count = 10 AND original_reps_count = 12
+          AND duration_sec = 10 * 15
      FROM v_session_plan WHERE session_id = 1 AND plan_item_id = 2));
-SELECT pg_temp.expect_true('v_session_plan: warning and declined replacement change nothing (item 3)',
+SELECT pg_temp.expect_true('v_session_plan lists the accepted pair alternative on both sides with their repetitions',
+  (SELECT bool_and(alternative_exercise_ids = '{3}'
+                   AND alternative_reps_counts = CASE plan_item_id WHEN 2 THEN '{8}'::smallint[] ELSE '{9}'::smallint[] END)
+     FROM v_session_plan WHERE session_id = 1 AND plan_item_id IN (2, 3)));
+SELECT pg_temp.expect_true('v_session_plan: warning and declined replacements change nothing (item 3)',
   (SELECT exercise_id = 2 AND original_exercise_id = 2 AND NOT is_replaced
-          AND replacement_recommendation_id IS NULL
+          AND replacement_recommendation_id IS NULL AND reps_count = 12
      FROM v_session_plan WHERE session_id = 1 AND plan_item_id = 3));
 SELECT pg_temp.expect_true('plan_item is unchanged by the decision',
   (SELECT exercise_id = 2 FROM plan_item WHERE id = 2));
@@ -381,7 +436,7 @@ SELECT pg_temp.expect_fail('DQ36 no reverse of a manual progression (4 -> 3 next
 SELECT pg_temp.expect_fail('DQ36 the same progression twice',
   $q$INSERT INTO exercise_relation (from_exercise_id, to_exercise_id, is_manual) VALUES (3,2,true)$q$);
 SELECT pg_temp.expect_fail('warning <=> no candidate',
-  $q$INSERT INTO recommendation (session_id, plan_item_id, rule_id, form, is_warning, candidate_exercise_id, affected_count, explanation, explanation_source) VALUES (1,2,9,'alternative',true,3,1,'x','template')$q$);
+  $q$INSERT INTO recommendation (session_id, plan_item_id, rule_id, form, is_warning, candidate_exercise_id, candidate_reps_count, affected_count, explanation, explanation_source) VALUES (1,2,9,'alternative',true,3,8,1,'x','template')$q$);
 SELECT pg_temp.expect_fail('one decision per recommendation',
   $q$INSERT INTO recommendation_decision (recommendation_id, decision) VALUES (1,'declined')$q$);
 SELECT pg_temp.expect_fail('cannot delete exercise in use (RESTRICT)',
@@ -409,7 +464,7 @@ INSERT INTO plan_item (plan_id, exercise_id, phase, position, reps_count)
 SELECT pg_temp.expect_fail('DQ25 symmetric exercise needs side both',
   $q$INSERT INTO plan_item (plan_id, exercise_id, phase, position, side, reps_count) SELECT id,1,'cool_down',1,'left',5 FROM plan WHERE title = 'Scratch plan'$q$);
 SELECT pg_temp.expect_fail('DQ02 candidate differs from original',
-  $q$INSERT INTO recommendation (session_id, plan_item_id, rule_id, form, candidate_exercise_id, affected_count, explanation, explanation_source) VALUES (1,2,9,'alternative',2,1,'x','template')$q$);
+  $q$INSERT INTO recommendation (session_id, plan_item_id, rule_id, form, candidate_exercise_id, candidate_reps_count, affected_count, explanation, explanation_source) VALUES (1,2,9,'alternative',2,8,1,'x','template')$q$);
 SELECT pg_temp.expect_fail('DQ22 last admin cannot be removed',
   $q$DELETE FROM user_role WHERE user_id = 2$q$);
 SELECT pg_temp.expect_fail('DQ22 last admin cannot be deactivated',
@@ -431,7 +486,7 @@ UPDATE session SET status = 'closed', participants_present = 0 WHERE group_name 
 SELECT pg_temp.expect_fail('DQ38 a closed session: the plan cannot change',
   $q$UPDATE session SET plan_id = 1 WHERE group_name = 'Thursday'$q$);
 SELECT pg_temp.expect_fail('DQ01 plan item from another plan',
-  $q$INSERT INTO recommendation (session_id, plan_item_id, rule_id, form, candidate_exercise_id, affected_count, explanation, explanation_source) SELECT id,2,9,'alternative',3,1,'x','template' FROM session WHERE group_name = 'Thursday'$q$);
+  $q$INSERT INTO recommendation (session_id, plan_item_id, rule_id, form, candidate_exercise_id, candidate_reps_count, affected_count, explanation, explanation_source) SELECT id,2,9,'alternative',3,8,1,'x','template' FROM session WHERE group_name = 'Thursday'$q$);
 SELECT pg_temp.expect_fail('DQ05 participants_present cannot be removed after close',
   $q$UPDATE session SET participants_present = NULL WHERE group_name = 'Thursday'$q$);
 UPDATE session SET status = 'reviewed' WHERE group_name = 'Thursday';
