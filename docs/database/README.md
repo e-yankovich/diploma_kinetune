@@ -95,4 +95,4 @@ All three run in containers with `scripts/test-in-docker.sh` (service `db-tests`
 
 ## Open items
 
-1. The candidate search for the recommendations (plan step 7.2). The open business rules were decided on 17 Dec 2026 and written into the rule texts by migration 0007: the search takes one graph step (family members and direct regressions), so it needs no `WITH RECURSIVE`; the recursion stays in the cycle check of the progression graph (DQ12).
+1. ~~The candidate search for the recommendations~~ — built (18 Dec 2026). The business rules decided on 17 Dec 2026 are in the rule texts (migration 0007); the search takes one graph step (family members and direct regressions), so it needs no `WITH RECURSIVE`; the recursion stays in the cycle check of the progression graph (DQ12). The concrete plan of a session is read from `v_session_plan` (the session check at "Finish preparation" and the class view).

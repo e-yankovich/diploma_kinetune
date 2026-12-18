@@ -34,7 +34,7 @@ Where each item of the frontend criterion (`front-requirements.md`, Minimum) is 
 | Skeleton / loading for all async operations | list and card skeletons, "Loading…" on "Show more" | `src/components/Skeleton.tsx` |
 | Unit tests (≥ 3 components or services) | API client, reducer, validation, plan texts, filter bar, tables, error boundary, buttons, chips, shell | `src/**/*.test.ts(x)` |
 | Integration / e2e tests | pages with hooks, API client and state (`fetch` stubbed); Playwright flows in a real browser | `src/pages/*.test.tsx`, `src/App.test.tsx`, `e2e/tests/` |
-| Result | **139 tests, 92 % coverage**; 15 end-to-end runs (7 flows × desktop and phone, plus the setup login) | [`docs/testing.md`](../testing.md) |
+| Result | **158 tests, 92 % coverage**; 19 end-to-end runs (9 flows × desktop and phone, plus the setup login) | [`docs/testing.md`](../testing.md) |
 
 ## Architecture diagram
 
