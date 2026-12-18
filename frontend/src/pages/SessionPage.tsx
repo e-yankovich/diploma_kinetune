@@ -5,22 +5,32 @@
 // summary (group counts only, US3.4) with the number of people present, which
 // can change while the session is closed. It is not shown while the check-in is
 // open: a live summary would let the coach link a new answer to the person who
-// has just scanned the code. The recommendations come with plan step 7.
+// has just scanned the code. After closing the page is "Prepare for class"
+// (Figma "9"): the class plan with the recommendation cards; the coach accepts
+// or declines each one (Undo until "Finish preparation"), then finishes the
+// preparation. A new number present recalculates the recommendations; when the
+// coach has decided any, a confirmation comes first.
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../api/client';
+import { getPlan } from '../api/plans';
 import {
   checkinLink,
   closeCheckin,
+  decide,
   deleteSession,
+  finishPreparation,
   getCheckinSummary,
+  getRecommendations,
   getSession,
+  undoDecision,
   updateSession,
   type SessionFields,
 } from '../api/sessions';
 import { Button } from '../components/Button';
 import { CheckinSummaryCard } from '../components/CheckinSummaryCard';
 import { Dialog } from '../components/Dialog';
+import { PreparationPlan } from '../components/PreparationPlan';
 import { PresentDialog } from '../components/PresentDialog';
 import { QrCode } from '../components/QrCode';
 import { SessionFormDialog } from '../components/SessionFormDialog';
@@ -31,11 +41,18 @@ import { buttonClass } from '../components/buttonClass';
 import { useAsync } from '../hooks/useAsync';
 import { useCheckinCount } from '../hooks/useSessions';
 import { useAppState } from '../state/appState';
-import type { SessionDetail } from '../types/api';
+import type {
+  Decision,
+  PlanWarning,
+  RecommendationCard,
+  SessionDetail,
+  SessionRecommendations,
+} from '../types/api';
 import { plural } from '../utils/format';
+import { undecidedHint } from '../utils/recommendationText';
 import { notCompletedHint, planLine, startText } from '../utils/sessionText';
 
-type Sheet = 'close' | 'present' | 'edit' | 'delete' | null;
+type Sheet = 'close' | 'present' | 'recalculate' | 'warnings' | 'edit' | 'delete' | null;
 
 function errorText(cause: unknown, fallback: string): string {
   return cause instanceof ApiError ? cause.userMessage : fallback;
@@ -52,6 +69,10 @@ export function SessionPage() {
   const [sheet, setSheet] = useState<Sheet>(null);
   const [busy, setBusy] = useState(false);
   const [sheetError, setSheetError] = useState<string | null>(null);
+  const [recs, setRecs] = useState<SessionRecommendations | null>(null);
+  const [busyCard, setBusyCard] = useState<number | null>(null);
+  const [newPresent, setNewPresent] = useState<number | null>(null);
+  const [newWarnings, setNewWarnings] = useState<PlanWarning[]>([]);
 
   useEffect(() => {
     if (loaded.data) setSession(loaded.data);
@@ -78,6 +99,19 @@ export function SessionPage() {
     () => (summaryReady ? getCheckinSummary(sessionId) : Promise.resolve(null)),
     [sessionId, summaryReady, session?.participants_present],
   );
+
+  // the class plan and the recommendations after closing (again after a new number present)
+  const plan = useAsync(
+    () => (summaryReady && session ? getPlan(session.plan.id) : Promise.resolve(null)),
+    [summaryReady, session?.plan.id],
+  );
+  const loadedRecs = useAsync(
+    () => (summaryReady ? getRecommendations(sessionId) : Promise.resolve(null)),
+    [sessionId, summaryReady, session?.participants_present],
+  );
+  useEffect(() => {
+    if (loadedRecs.data) setRecs(loadedRecs.data);
+  }, [loadedRecs.data]);
 
   // closed in another tab or on another device: show the new state
   useEffect(() => {
@@ -106,6 +140,10 @@ export function SessionPage() {
   if (!session) return <SkeletonRows />;
 
   const open = session.status === 'open';
+  const preparing = session.status === 'closed';
+  const cards = recs?.items ?? [];
+  const decidedCount = cards.filter((c) => c.decision !== null).length;
+  const hint = preparing ? undecidedHint(cards) : null;
   const count = open ? live.count : session.checkin_count;
   const link = checkinLink(session.checkin_token);
 
@@ -123,6 +161,71 @@ export function SessionPage() {
       setSheet(null);
     } catch (cause) {
       setSheetError(errorText(cause, fallback));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onDecision(card: RecommendationCard, decision: Decision | null) {
+    setBusyCard(card.id);
+    try {
+      setRecs(
+        decision === null
+          ? await undoDecision(sessionId, card.id)
+          : await decide(sessionId, card.id, decision),
+      );
+    } catch (cause) {
+      notify(errorText(cause, 'The decision could not be saved.'));
+      loadedRecs.reload(); // e.g. decided in another tab: show the current state
+    } finally {
+      setBusyCard(null);
+    }
+  }
+
+  async function savePresent(present: number, confirmed: boolean) {
+    setBusy(true);
+    setSheetError(null);
+    try {
+      setSession(
+        await updateSession(sessionId, {
+          participants_present: present,
+          ...(confirmed ? { confirm_recalculation: true } : {}),
+        }),
+      );
+      notify(confirmed ? 'Recommendations recalculated' : 'Number of people saved', 'info');
+      setSheet(null);
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.code === 'decisions_exist') {
+        // decided meanwhile (another tab): ask first
+        setNewPresent(present);
+        setSheet('recalculate');
+      } else {
+        setSheetError(errorText(cause, 'The number could not be saved.'));
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function finish(confirmWarnings: boolean) {
+    setBusy(true);
+    setSheetError(null);
+    try {
+      const result = await finishPreparation(sessionId, confirmWarnings);
+      setSession(result.session);
+      if (result.session.status === 'closed') {
+        setNewWarnings(result.warnings);
+        setSheet('warnings');
+      } else {
+        setSheet(null);
+        notify('Preparation finished', 'info');
+        loadedRecs.reload();
+      }
+    } catch (cause) {
+      const text = errorText(cause, 'The preparation could not be finished.');
+      if (sheet === 'warnings') setSheetError(text);
+      else notify(text);
+      loadedRecs.reload();
     } finally {
       setBusy(false);
     }
@@ -154,8 +257,19 @@ export function SessionPage() {
         ‹ Sessions
       </Link>
       <header className="session-page__head">
-        <p className="muted">{startText(session.starts_at)}</p>
-        <h1 className="session-page__title">{session.group_name}</h1>
+        {preparing ? (
+          <>
+            <p className="muted">
+              {session.group_name} · {startText(session.starts_at)}
+            </p>
+            <h1 className="session-page__title">Prepare for class</h1>
+          </>
+        ) : (
+          <>
+            <p className="muted">{startText(session.starts_at)}</p>
+            <h1 className="session-page__title">{session.group_name}</h1>
+          </>
+        )}
         <p className="session-page__facts">
           <span className="muted">{planLine(session)}</span>
           <SessionStatusChip session={session} />
@@ -216,8 +330,49 @@ export function SessionPage() {
               onRetry={summary.reload}
             />
           )}
-          {session.status === 'closed' && (
-            <p className="hint">The recommendations for this class will appear here.</p>
+          {recs?.most_of_main_part_affected && (
+            <p className="notice">
+              Many exercises of the main part are affected. Consider another plan for this class.
+            </p>
+          )}
+          {!open && loadedRecs.error && (
+            <StateMessage
+              kind="error"
+              title="The recommendations could not be loaded"
+              message={loadedRecs.error.userMessage}
+              onRetry={loadedRecs.reload}
+            />
+          )}
+          {!open && plan.data && recs && (
+            <PreparationPlan
+              plan={plan.data}
+              cards={cards}
+              base={recs.base_count}
+              editable={preparing}
+              busyId={busyCard}
+              onDecide={(card, decision) => void onDecision(card, decision)}
+              onUndo={(card) => void onDecision(card, null)}
+            />
+          )}
+          {!open && (plan.loading || loadedRecs.loading) && !recs && <SkeletonRows />}
+
+          {preparing && recs && (
+            <div className="session-page__close">
+              {hint && (
+                <p id="finish-hint" className="hint prep-footer__hint">
+                  {hint}
+                </p>
+              )}
+              <Button
+                size="large"
+                block
+                disabled={busy || hint !== null}
+                aria-describedby={hint ? 'finish-hint' : undefined}
+                onClick={() => void finish(false)}
+              >
+                {session.checkin_count === 0 ? 'Start class' : 'Finish preparation'}
+              </Button>
+            </div>
           )}
 
           <Link to={`/plans/${session.plan.id}`} className="card plan-link">
@@ -286,13 +441,74 @@ export function SessionPage() {
           busy={busy}
           error={sheetError}
           onClose={() => setSheet(null)}
-          onSubmit={(present) =>
-            void run(async () => {
-              setSession(await updateSession(sessionId, { participants_present: present }));
-              notify('Number of people saved', 'info');
-            }, 'The number could not be saved.')
-          }
+          onSubmit={(present) => {
+            if (present !== session.participants_present && decidedCount > 0) {
+              setNewPresent(present);
+              setSheet('recalculate');
+              return;
+            }
+            void savePresent(present, false);
+          }}
         />
+      )}
+      {sheet === 'recalculate' && newPresent !== null && (
+        <Dialog title="Recalculate the recommendations?" onClose={() => setSheet(null)}>
+          <p>
+            Changing the number will recalculate the recommendations. Your{' '}
+            {plural(decidedCount, 'decision')} will be reset.
+          </p>
+          {sheetError && (
+            <p className="field__error" role="alert">
+              {sheetError}
+            </p>
+          )}
+          <div className="dialog__actions">
+            <Button
+              variant="dark"
+              size="large"
+              block
+              disabled={busy}
+              onClick={() => void savePresent(newPresent, true)}
+            >
+              Change to {newPresent}
+            </Button>
+            <Button variant="secondary" size="large" block onClick={() => setSheet(null)}>
+              Keep {session.participants_present}
+            </Button>
+          </div>
+        </Dialog>
+      )}
+      {sheet === 'warnings' && (
+        <Dialog
+          title={`Finish with ${plural(newWarnings.length, 'new warning')}?`}
+          onClose={() => setSheet(null)}
+        >
+          <p>With your decisions the class plan breaks these rules:</p>
+          <ul className="prep-warnings">
+            {newWarnings.map((w) => (
+              <li key={`${w.rule_id}-${w.item_ids.join('-')}`}>{w.message}</li>
+            ))}
+          </ul>
+          {sheetError && (
+            <p className="field__error" role="alert">
+              {sheetError}
+            </p>
+          )}
+          <div className="dialog__actions">
+            <Button
+              variant="dark"
+              size="large"
+              block
+              disabled={busy}
+              onClick={() => void finish(true)}
+            >
+              Finish anyway
+            </Button>
+            <Button variant="secondary" size="large" block onClick={() => setSheet(null)}>
+              Back to preparation
+            </Button>
+          </div>
+        </Dialog>
       )}
       {sheet === 'edit' && (
         <SessionFormDialog

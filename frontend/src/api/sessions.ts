@@ -2,9 +2,12 @@
 import type {
   CheckinCount,
   CheckinSummary,
+  Decision,
   Page,
   PlanSummary,
+  PreparationFinishResult,
   SessionDetail,
+  SessionRecommendations,
   SessionScope,
   SessionSummary,
 } from '../types/api';
@@ -40,7 +43,11 @@ export function createSession(fields: SessionFields): Promise<SessionDetail> {
 
 export function updateSession(
   id: number,
-  change: Partial<SessionFields> & { participants_present?: number },
+  change: Partial<SessionFields> & {
+    participants_present?: number;
+    /** the coach confirmed that a new number deletes the decisions (409 decisions_exist without it) */
+    confirm_recalculation?: boolean;
+  },
 ): Promise<SessionDetail> {
   return apiPatch<SessionDetail>(`/sessions/${id}`, change);
 }
@@ -65,6 +72,43 @@ export function getCheckinCount(id: number): Promise<CheckinCount> {
 /** Aggregated answers (counts only); shown after the check-in is closed. */
 export function getCheckinSummary(id: number): Promise<CheckinSummary> {
   return apiGet<CheckinSummary>(`/sessions/${id}/checkins/summary`);
+}
+
+/** The recommendations of the session in class order (empty while the check-in is open). */
+export function getRecommendations(id: number): Promise<SessionRecommendations> {
+  return apiGet<SessionRecommendations>(`/sessions/${id}/recommendations`);
+}
+
+/** Accept or decline one card; the answer is the whole list. */
+export function decide(
+  sessionId: number,
+  recommendationId: number,
+  decision: Decision,
+): Promise<SessionRecommendations> {
+  return apiPost<SessionRecommendations>(
+    `/sessions/${sessionId}/recommendations/${recommendationId}/decision`,
+    { decision },
+  );
+}
+
+/** Undo: the card is undecided again; the answer is the whole list. */
+export function undoDecision(
+  sessionId: number,
+  recommendationId: number,
+): Promise<SessionRecommendations> {
+  return apiDelete<SessionRecommendations>(
+    `/sessions/${sessionId}/recommendations/${recommendationId}/decision`,
+  );
+}
+
+/** closed -> reviewed; new warnings of the session plan wait for confirmWarnings. */
+export function finishPreparation(
+  id: number,
+  confirmWarnings = false,
+): Promise<PreparationFinishResult> {
+  return apiPost<PreparationFinishResult>(`/sessions/${id}/finish-preparation`, {
+    confirm_warnings: confirmWarnings,
+  });
 }
 
 export function listSchedulablePlans(

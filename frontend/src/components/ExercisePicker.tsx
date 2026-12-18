@@ -30,12 +30,14 @@ interface Props {
   onAdd: (exerciseId: number, name: string) => void;
   /** id prefix: the picker exists twice (side panel and dialog) */
   idPrefix: string;
+  /** exercises already in the plan: marked "In plan" (adding one again is allowed) */
+  inPlan?: ReadonlySet<number>;
 }
 
 const MODE_OPTIONS = EXERCISE_MODES.map((m) => ({ value: m, label: MODE_LABEL[m] }));
 const DIFFICULTY_OPTIONS = [1, 2, 3].map((d) => ({ value: String(d), label: DIFFICULTY_LABEL[d] }));
 
-export function ExercisePicker({ phase, onPhase, onAdd, idPrefix }: Props) {
+export function ExercisePicker({ phase, onPhase, onAdd, idPrefix, inPlan }: Props) {
   const [filters, setFilters] = useState<ExerciseFilters>(DEFAULT_FILTERS);
   const [added, setAdded] = useState('');
   const families = useFamilies();
@@ -110,14 +112,16 @@ export function ExercisePicker({ phase, onPhase, onAdd, idPrefix }: Props) {
               <span className="chip-list">
                 <ModeChip value={ex.mode} />
                 <DifficultyChip value={ex.difficulty} />
+                {inPlan?.has(ex.id) && <span className="chip chip--plain">In plan</span>}
               </span>
               <button
                 type="button"
                 className="icon-button picker__add"
                 aria-label={`Add ${ex.name} to the ${PHASE_LABEL[phase].toLowerCase()}`}
                 onClick={() => {
+                  const again = inPlan?.has(ex.id) ? ' again: it was already in the plan' : '';
                   onAdd(ex.id, ex.name);
-                  setAdded(`${ex.name} added to the ${PHASE_LABEL[phase].toLowerCase()}`);
+                  setAdded(`${ex.name} added to the ${PHASE_LABEL[phase].toLowerCase()}${again}`);
                 }}
               >
                 <span aria-hidden="true">+</span>

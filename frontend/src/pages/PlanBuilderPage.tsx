@@ -15,7 +15,7 @@ import {
   type DragEndEvent,
 } from '@dnd-kit/core';
 import { sortableKeyboardCoordinates } from '@dnd-kit/sortable';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Button } from '../components/Button';
 import { buttonClass } from '../components/buttonClass';
@@ -142,6 +142,13 @@ function Builder({ planId }: { planId: number | null }) {
   const wide = useMediaQuery(WIDE);
   const builder = usePlanBuilder(planId, (newId) => navigate(`/plans/${newId}`, { replace: true }));
   const { plan, warnings } = builder;
+  // exercises already in the plan: the picker marks them, adding one again shows a message
+  const inPlan = useMemo(() => new Set(plan?.items.map((i) => i.exercise.id) ?? []), [plan]);
+  function addFromPicker(exerciseId: number, name: string) {
+    if (inPlan.has(exerciseId))
+      notify(`${name} is already in this plan. It was added again.`, 'info');
+    builder.add(exerciseId, pickerPhase);
+  }
   const [pickerPhase, setPickerPhase] = useState<Phase>('main');
   const [pickerOpen, setPickerOpen] = useState(false);
   const [checkOpen, setCheckOpen] = useState(false);
@@ -254,7 +261,8 @@ function Builder({ planId }: { planId: number | null }) {
             idPrefix="side-picker"
             phase={pickerPhase}
             onPhase={setPickerPhase}
-            onAdd={(exerciseId) => builder.add(exerciseId, pickerPhase)}
+            onAdd={addFromPicker}
+            inPlan={inPlan}
           />
         </aside>
       )}
@@ -335,7 +343,8 @@ function Builder({ planId }: { planId: number | null }) {
             idPrefix="dialog-picker"
             phase={pickerPhase}
             onPhase={setPickerPhase}
-            onAdd={(exerciseId) => builder.add(exerciseId, pickerPhase)}
+            onAdd={addFromPicker}
+            inPlan={inPlan}
           />
         </Dialog>
       )}

@@ -3,13 +3,23 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CHECKIN_POLL_MS } from '../hooks/useSessions';
-import { checkinSummary, sessionDetail } from '../test/fixtures';
+import {
+  checkinSummary,
+  planDetail,
+  sessionDetail,
+  sessionRecommendations,
+} from '../test/fixtures';
 import { jsonResponse, mockFetch, renderAt } from '../test/utils';
 import { SessionPage } from './SessionPage';
 import { SessionQrPage } from './SessionQrPage';
 
 const open = sessionDetail({ display_status: 'checkin_open', checkin_count: 7 });
 const ROUTE = '/sessions/:id';
+// after closing the page loads the class plan and the recommendations
+const noRecommendations: [RegExp, () => Response][] = [
+  [/GET \/api\/v1\/plans\/1$/, () => jsonResponse(planDetail({ id: 1 }))],
+  [/\/sessions\/4\/recommendations$/, () => jsonResponse(sessionRecommendations({ items: [] }))],
+];
 
 afterEach(() => {
   vi.useRealTimers();
@@ -94,6 +104,7 @@ describe('SessionPage', () => {
         },
       ],
       [/\/sessions\/4\/checkins\/summary$/, () => jsonResponse(summary())],
+      ...noRecommendations,
       [/\/sessions\/4$/, () => jsonResponse(open)],
     ]);
     renderAt('/sessions/4?close=1', ROUTE, <SessionPage />);
@@ -154,6 +165,7 @@ describe('SessionPage', () => {
             }),
           ),
       ],
+      ...noRecommendations,
       [/\/sessions\/4$/, () => jsonResponse(closed)],
     ]);
     renderAt('/sessions/4', ROUTE, <SessionPage />);
@@ -162,6 +174,206 @@ describe('SessionPage', () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/Stick to your plan/)).toBeInTheDocument();
     expect(screen.getByText(/5 present/)).toBeInTheDocument();
+    // no recommendations: the class can start at once
+    expect(await screen.findByRole('button', { name: 'Start class' })).toBeEnabled();
+  });
+
+  describe('Prepare for class', () => {
+    const closed = (overrides = {}) =>
+      sessionDetail({
+        status: 'closed',
+        display_status: 'checkin_closed',
+        checkin_count: 7,
+        participants_present: 8,
+        ...overrides,
+      });
+    const summary = () =>
+      checkinSummary({ participants_present: 8, base_count: 8, checkins_exceed_present: false });
+
+    it('shows the cards in the plan, decides, undoes and finishes the preparation', async () => {
+      let recs = sessionRecommendations();
+      const setDecision = (id: number, decision: 'accepted' | 'declined' | null) => {
+        recs = {
+          ...recs,
+          items: recs.items.map((c) => (c.id === id ? { ...c, decision } : c)),
+        };
+        return jsonResponse(recs);
+      };
+      const fetchMock = mockFetch([
+        [
+          /POST \/api\/v1\/sessions\/4\/recommendations\/(\d+)\/decision$/,
+          (init) => {
+            const url = fetchMock.mock.lastCall?.[0];
+            const id = Number(/recommendations\/(\d+)/.exec(String(url))?.[1]);
+            return setDecision(id, JSON.parse(String(init?.body)).decision);
+          },
+        ],
+        [
+          /DELETE \/api\/v1\/sessions\/4\/recommendations\/31\/decision$/,
+          () => setDecision(31, null),
+        ],
+        [
+          /POST \/api\/v1\/sessions\/4\/finish-preparation$/,
+          () =>
+            jsonResponse({
+              session: closed({ status: 'reviewed', display_status: 'ready' }),
+              warnings: [],
+            }),
+        ],
+        [/\/sessions\/4\/checkins\/summary$/, () => jsonResponse(summary())],
+        [/GET \/api\/v1\/plans\/1$/, () => jsonResponse(planDetail({ id: 1 }))],
+        [/\/sessions\/4\/recommendations$/, () => jsonResponse(recs)],
+        [/\/sessions\/4$/, () => jsonResponse(closed())],
+      ]);
+      renderAt('/sessions/4', ROUTE, <SessionPage />);
+
+      expect(
+        await screen.findByRole('heading', { name: 'Prepare for class', level: 1 }),
+      ).toBeInTheDocument();
+      expect(await screen.findByText('0 of 2 decided')).toBeInTheDocument();
+
+      // one card for the left/right pair; the right item is not listed again
+      expect(screen.getByText('Replacement for everyone')).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          (_, el) =>
+            el?.className === 'rec-card__trigger' &&
+            el.textContent === 'Knee · 4 of 8, Low energy · 2 of 8',
+        ),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText('Supine Hamstring Stretch – Static · 5 reps each side'),
+      ).toBeInTheDocument();
+      expect(screen.getAllByText(/Half Split Hamstring Stretch/)).toHaveLength(1);
+      expect(screen.getByText('Ankle Circles – Seated')).toBeInTheDocument();
+      // a warning: general advice, "Skip" / "Got it"
+      expect(screen.getByText('Keep in mind')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Got it' })).toBeInTheDocument();
+
+      const finish = screen.getByRole('button', { name: 'Finish preparation' });
+      expect(finish).toBeDisabled();
+      expect(screen.getByText('Decide on all 2 recommendations to continue')).toBeInTheDocument();
+
+      // only the cards
+      await userEvent.click(screen.getByRole('button', { name: 'Only changes' }));
+      expect(screen.queryByText('Ankle Circles – Seated')).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Full plan' }));
+
+      // accept: the card collapses to the new exercise with Undo
+      await userEvent.click(screen.getByRole('button', { name: 'Accept' }));
+      expect(await screen.findByText('Accepted')).toBeInTheDocument();
+      expect(screen.getByText('Supine Hamstring Stretch – Static')).toBeInTheDocument();
+      expect(screen.getByText('1 of 2 decided')).toBeInTheDocument();
+      const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST');
+      expect(post?.[0]).toBe('/api/v1/sessions/4/recommendations/31/decision');
+      expect(JSON.parse(String(post?.[1]?.body))).toEqual({ decision: 'accepted' });
+
+      // undo: the card is open again
+      await userEvent.click(
+        screen.getByRole('button', {
+          name: 'Undo the decision on Half Split Hamstring Stretch – Static',
+        }),
+      );
+      expect(await screen.findByRole('button', { name: 'Accept' })).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Decline' }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Got it' }));
+      expect(await screen.findByText('2 of 2 decided')).toBeInTheDocument();
+      expect(screen.getByText('Declined')).toBeInTheDocument();
+      expect(screen.getByText('Got it')).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Finish preparation' }));
+      expect(await screen.findByText('Preparation finished')).toBeInTheDocument();
+      const done = fetchMock.mock.calls.find(([url]) => String(url).endsWith('finish-preparation'));
+      expect(JSON.parse(String(done?.[1]?.body))).toEqual({ confirm_warnings: false });
+      // decisions are final now
+      expect(screen.queryByRole('button', { name: /Undo/ })).not.toBeInTheDocument();
+    });
+
+    it('asks before a new number present resets the decisions', async () => {
+      const recs = sessionRecommendations({
+        items: sessionRecommendations().items.map((c) => ({ ...c, decision: 'accepted' })),
+      });
+      const fetchMock = mockFetch([
+        [/PATCH \/api\/v1\/sessions\/4$/, () => jsonResponse(closed({ participants_present: 9 }))],
+        [/\/sessions\/4\/checkins\/summary$/, () => jsonResponse(summary())],
+        [/GET \/api\/v1\/plans\/1$/, () => jsonResponse(planDetail({ id: 1 }))],
+        [/\/sessions\/4\/recommendations$/, () => jsonResponse(recs)],
+        [/\/sessions\/4$/, () => jsonResponse(closed())],
+      ]);
+      renderAt('/sessions/4', ROUTE, <SessionPage />);
+      await screen.findByText('2 of 2 decided');
+
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Change the number of people present' }),
+      );
+      const dialog = within(screen.getByRole('dialog', { name: 'People at the class' }));
+      await userEvent.click(dialog.getByRole('button', { name: 'One more' }));
+      await userEvent.click(dialog.getByRole('button', { name: 'Save' }));
+
+      const confirm = within(
+        screen.getByRole('dialog', { name: 'Recalculate the recommendations?' }),
+      );
+      expect(confirm.getByText(/Your 2 decisions will be reset/)).toBeInTheDocument();
+      expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(false);
+      await userEvent.click(confirm.getByRole('button', { name: 'Change to 9' }));
+
+      expect(await screen.findByText('Recommendations recalculated')).toBeInTheDocument();
+      const patch = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH');
+      expect(JSON.parse(String(patch?.[1]?.body))).toEqual({
+        participants_present: 9,
+        confirm_recalculation: true,
+      });
+    });
+
+    it('shows new warnings of the session plan and finishes anyway', async () => {
+      const recs = sessionRecommendations({
+        most_of_main_part_affected: true,
+        items: sessionRecommendations().items.map((c) => ({ ...c, decision: 'accepted' })),
+      });
+      const bodies: unknown[] = [];
+      mockFetch([
+        [
+          /POST \/api\/v1\/sessions\/4\/finish-preparation$/,
+          (init) => {
+            const body = JSON.parse(String(init?.body));
+            bodies.push(body);
+            return body.confirm_warnings
+              ? jsonResponse({
+                  session: closed({ status: 'reviewed', display_status: 'ready' }),
+                  warnings: [],
+                })
+              : jsonResponse({
+                  session: closed(),
+                  warnings: [
+                    {
+                      rule_id: 4,
+                      message: 'Warm up the hips before this stretch.',
+                      item_ids: [702],
+                    },
+                  ],
+                });
+          },
+        ],
+        [/\/sessions\/4\/checkins\/summary$/, () => jsonResponse(summary())],
+        [/GET \/api\/v1\/plans\/1$/, () => jsonResponse(planDetail({ id: 1 }))],
+        [/\/sessions\/4\/recommendations$/, () => jsonResponse(recs)],
+        [/\/sessions\/4$/, () => jsonResponse(closed())],
+      ]);
+      renderAt('/sessions/4', ROUTE, <SessionPage />);
+      expect(
+        await screen.findByText(/Many exercises of the main part are affected/),
+      ).toBeInTheDocument();
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Finish preparation' }));
+      const sheet = within(
+        await screen.findByRole('dialog', { name: 'Finish with 1 new warning?' }),
+      );
+      expect(sheet.getByText('Warm up the hips before this stretch.')).toBeInTheDocument();
+      await userEvent.click(sheet.getByRole('button', { name: 'Finish anyway' }));
+      expect(await screen.findByText('Preparation finished')).toBeInTheDocument();
+      expect(bodies).toEqual([{ confirm_warnings: false }, { confirm_warnings: true }]);
+    });
   });
 
   it('shows the reason when the check-in cannot be closed', async () => {

@@ -9,7 +9,9 @@ import type {
   Page,
   PlanDetail,
   PlanSummary,
+  RecommendationCard,
   SessionDetail,
+  SessionRecommendations,
   SessionSummary,
 } from '../types/api';
 
@@ -267,3 +269,75 @@ export const coachAccount: CoachAccount = {
   email: 'laura@kinetune.test',
   display_name: 'Laura',
 };
+
+/**
+ * Recommendations of closed session 4 on planDetail(): a replacement of the
+ * left/right pair 702/703 (one card) and a warning on the cool-down item 704.
+ */
+export function recommendationCards(): RecommendationCard[] {
+  return [
+    {
+      id: 31,
+      rule_id: 10,
+      form: 'replacement',
+      is_warning: false,
+      place: {
+        plan_item_id: 702,
+        pair_plan_item_id: 703,
+        phase: 'main',
+        side: 'left',
+        exercise: { id: 40, name: 'Half Split Hamstring Stretch – Static' },
+        reps_count: 4,
+        pair_reps_count: 4,
+      },
+      candidate: { id: 41, name: 'Supine Hamstring Stretch – Static' },
+      candidate_reps_count: 5,
+      pair_candidate_reps_count: 5,
+      affected_count: 4,
+      factors: [
+        { factor: 'discomfort', body_area_id: 9, body_area_name: 'Knee', count: 4 },
+        { factor: 'low_energy', body_area_id: null, body_area_name: null, count: 2 },
+      ],
+      explanation: 'Half of the group reported knee discomfort. This version loads the knee less.',
+      explanation_source: 'template',
+      decision: null,
+    },
+    {
+      id: 32,
+      rule_id: 11,
+      form: 'alternative',
+      is_warning: true,
+      place: {
+        plan_item_id: 704,
+        pair_plan_item_id: null,
+        phase: 'cool_down',
+        side: 'both',
+        exercise: { id: 50, name: "Child's Pose – Static" },
+        reps_count: 8,
+        pair_reps_count: null,
+      },
+      candidate: null,
+      candidate_reps_count: null,
+      pair_candidate_reps_count: null,
+      affected_count: 2,
+      factors: [{ factor: 'discomfort', body_area_id: 9, body_area_name: 'Knee', count: 2 }],
+      explanation: 'No gentler version in the library. Suggest fewer repetitions.',
+      explanation_source: 'template',
+      decision: null,
+    },
+  ];
+}
+
+export function sessionRecommendations(
+  overrides: Partial<SessionRecommendations> = {},
+): SessionRecommendations {
+  return {
+    session_id: 4,
+    status: 'closed',
+    base_count: 8,
+    checkin_count: 7,
+    most_of_main_part_affected: false,
+    items: recommendationCards(),
+    ...overrides,
+  };
+}

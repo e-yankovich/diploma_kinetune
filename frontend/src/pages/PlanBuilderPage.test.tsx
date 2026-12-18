@@ -284,14 +284,20 @@ describe('PlanBuilderPage', () => {
       'aria-pressed',
       'true',
     );
-    await userEvent.click(
-      await within(library).findByRole('button', {
-        name: 'Add Ankle Circles – Seated to the warm-up',
-      }),
-    );
+    const add = await within(library).findByRole('button', {
+      name: 'Add Ankle Circles – Seated to the warm-up',
+    });
+    // already in the plan: marked, and adding it again says so
+    const row = add.closest('li') as HTMLElement;
+    expect(within(row).getByText('In plan')).toBeInTheDocument();
+    expect(within(library).getAllByText('In plan')).toHaveLength(1);
+    await userEvent.click(add);
     await waitFor(() =>
       expect(api.writes()[0]?.body).toEqual({ exercise_id: 2, phase: 'warm_up', reps_count: 10 }),
     );
+    expect(
+      screen.getByText('Ankle Circles – Seated is already in this plan. It was added again.'),
+    ).toBeInTheDocument();
   });
 
   it('finishes with warnings only after "Finish anyway"', async () => {

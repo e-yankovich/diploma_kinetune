@@ -306,3 +306,70 @@ export interface CoachAccount {
   email: string;
   display_name: string;
 }
+
+// ---- recommendations (docs/api/reference/sessions.md) ----
+
+export type RecommendationForm = 'alternative' | 'replacement';
+export type CheckinFactor = 'discomfort' | 'low_energy' | 'poor_sleep';
+export type Decision = 'accepted' | 'declined';
+
+export interface FactorCount {
+  factor: CheckinFactor;
+  /** only for discomfort */
+  body_area_id: number | null;
+  body_area_name: string | null;
+  count: number;
+}
+
+export interface RecommendedExercise {
+  id: number;
+  name: string;
+}
+
+/** One plan item, or a left/right pair of one exercise in one phase. */
+export interface RecommendedPlace {
+  plan_item_id: number;
+  pair_plan_item_id: number | null;
+  phase: Phase;
+  side: Side;
+  exercise: RecommendedExercise;
+  reps_count: number;
+  pair_reps_count: number | null;
+}
+
+export interface RecommendationCard {
+  id: number;
+  /** 9 alternative, 10 replacement, 11 warning; never shown in the UI */
+  rule_id: number;
+  form: RecommendationForm;
+  /** no suitable candidate: general advice only */
+  is_warning: boolean;
+  place: RecommendedPlace;
+  candidate: RecommendedExercise | null;
+  candidate_reps_count: number | null;
+  pair_candidate_reps_count: number | null;
+  affected_count: number;
+  /** strongest first */
+  factors: FactorCount[];
+  explanation: string;
+  explanation_source: 'template' | 'llm';
+  decision: Decision | null;
+}
+
+export interface SessionRecommendations {
+  session_id: number;
+  status: SessionStatus;
+  base_count: number;
+  checkin_count: number;
+  /** more than half of the main part has a card: a general notice */
+  most_of_main_part_affected: boolean;
+  /** in class order */
+  items: RecommendationCard[];
+}
+
+export interface PreparationFinishResult {
+  /** reviewed when finished, still closed when new warnings wait for "Finish anyway" */
+  session: SessionDetail;
+  /** warnings of the session plan that the plan itself did not have */
+  warnings: PlanWarning[];
+}
