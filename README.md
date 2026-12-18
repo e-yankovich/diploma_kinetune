@@ -133,7 +133,7 @@ Workflows: `.github/workflows/ci.yml` (CI), `.github/workflows/deploy.yml` (CD).
 | Multi-stage builds, Compose with several services | Dockerfiles, `docker-compose*.yml`; images built and published by CI | [containers checklist](#containerization-requirement--where--how-to-check) |
 | **Maximum — direction 4: quality gates** | | |
 | SonarCloud analysis (bugs, vulnerabilities, code smells) | job `Code quality (SonarCloud quality gate)`, `sonar-project.properties` | the job summary links the dashboard |
-| Test coverage > 70 % | `backend/pyproject.toml` (`fail_under = 70`), `frontend/vite.config.ts` (thresholds) | test job summaries: backend 92 %, frontend 94 % |
+| Test coverage > 70 % | `backend/pyproject.toml` (`fail_under = 80`), `frontend/vite.config.ts` (thresholds 70 %) | test job summaries: backend 90 %, frontend 92 % |
 | PR rules: successful pipeline, code review | ruleset for `main`: pull request required, 12 required status checks; 0 approvals because of one developer ([reason](docs/cicd/README.md#quality-gates)); PR template | Settings → Rules → Rulesets |
 | **Restrictions** | | |
 | No manual upload of artifacts | all artifacts and images come from the pipeline | — |

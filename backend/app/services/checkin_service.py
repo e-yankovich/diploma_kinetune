@@ -15,10 +15,11 @@ from app.schemas.checkin import (
     CheckinForm,
     CheckinFormStatus,
 )
+from app.schemas.session import SessionStatus
 
 
 def _accepts(session: TokenSession) -> bool:
-    return session.status == "open" and session.checkin_count < MAX_CHECKINS
+    return session.status == SessionStatus.OPEN and session.checkin_count < MAX_CHECKINS
 
 
 class CheckinService:
@@ -46,7 +47,7 @@ class CheckinService:
 
     async def submit(self, token: str, data: CheckinCreate) -> None:
         session = await self._session(token, lock=True)
-        if session.status != "open":
+        if session.status != SessionStatus.OPEN:
             raise CheckinClosedError()
         if session.checkin_count >= MAX_CHECKINS:
             raise CheckinFullError()

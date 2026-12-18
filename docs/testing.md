@@ -25,7 +25,7 @@ Naming: backend `test_*.py` in `tests/unit` and `tests/integration`, test functi
 | Backend with database (`TEST_DATABASE=1`) | 493 passed | **99 %** |
 | Frontend | 158 passed | **92 %** statements, 94 % lines, 85 % branches |
 
-The frontend coverage run fails below 70 % (thresholds in `frontend/vite.config.ts`). The backend report is printed by `pytest-cov` (`--cov=app --cov-report=term-missing`).
+The backend run fails below 80 % (`fail_under` in `backend/pyproject.toml`), the frontend run below 70 % (thresholds in `frontend/vite.config.ts`). The backend report is printed by `pytest-cov` (`--cov=app --cov-report=term-missing`).
 
 ## Running the tests locally
 
@@ -71,7 +71,7 @@ Uses `docker-compose.test.yml` in its own Compose project (`kinetune_test`): an 
 
 ## Tests in CI
 
-Every push and pull request runs all suites in GitHub Actions ([CI/CD → Stages](cicd/README.md#stages-what-is-automated-and-why)): backend and frontend tests with the coverage threshold of 70 %, the integration run `scripts/test-in-docker.sh` and the end-to-end tests `scripts/e2e.sh`. Each job writes the number of tests and the coverage to its summary and keeps the JUnit and coverage reports as artifacts; SonarCloud reads the coverage reports. A failing test or a coverage below the threshold stops the pipeline: no image is published and nothing is deployed.
+Every push and pull request runs all suites in GitHub Actions ([CI/CD → Stages](cicd/README.md#stages-what-is-automated-and-why)): backend and frontend tests with the coverage thresholds of 80 % (backend) and 70 % (frontend), the integration run `scripts/test-in-docker.sh` and the end-to-end tests `scripts/e2e.sh`. Each job writes the number of tests and the coverage to its summary and keeps the JUnit and coverage reports as artifacts; SonarCloud reads the coverage reports. A failing test or a coverage below the threshold stops the pipeline: no image is published and nothing is deployed.
 
 ## Known gaps
 

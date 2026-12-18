@@ -36,7 +36,8 @@ from app.models.session import (
     v_checkin_summary,
 )
 from app.schemas.pagination import PageParams
-from app.schemas.session import SessionScope
+from app.schemas.recommendation import Decision
+from app.schemas.session import SessionScope, SessionStatus
 
 GROUP_SUGGESTIONS = 10
 
@@ -228,7 +229,7 @@ class SqlAlchemySessionRepository:
         self, coach_id: int, scope: SessionScope, page: PageParams
     ) -> tuple[list[SessionRow], int]:
         stmt, calculated = _sessions_query(coach_id)
-        past = or_(TrainingSession.status == "done", calculated["ends_at"] < func.now())
+        past = or_(TrainingSession.status == SessionStatus.DONE, calculated["ends_at"] < func.now())
         if scope == SessionScope.PAST:
             stmt = stmt.where(past).order_by(TrainingSession.starts_at.desc(), TrainingSession.id.desc())
         else:
@@ -380,7 +381,7 @@ class SqlAlchemySessionRepository:
             .where(
                 Recommendation.session_id == session_id,
                 Recommendation.is_warning,
-                RecommendationDecision.decision == "accepted",
+                RecommendationDecision.decision == Decision.ACCEPTED,
             )
         ):
             warned.update(i for i in (w.plan_item_id, w.pair_plan_item_id) if i is not None)
@@ -410,13 +411,13 @@ class SqlAlchemySessionRepository:
         stmt, calculated = _sessions_query(coach_id)
         ended = (
             stmt.with_only_columns(TrainingSession.id)
-            .where(TrainingSession.status == "reviewed", calculated["ends_at"] < ended_before)
+            .where(TrainingSession.status == SessionStatus.REVIEWED, calculated["ends_at"] < ended_before)
             .scalar_subquery()
         )
         result = await self._session.execute(
             update(TrainingSession)
             .where(TrainingSession.id.in_(ended))
-            .values(status="done")
+            .values(status=SessionStatus.DONE)
             .execution_options(synchronize_session=False)
         )
         return result.rowcount or 0

@@ -16,5 +16,5 @@ testpaths = ["tests"]
 addopts = "--cov=app --cov-report=term-missing"
 
 [tool.coverage.report]
-# the run fails below 70 % (the diploma threshold), locally and in CI
-fail_under = 70
+# the run fails below 80 % (the diploma asks 70 %, its maximum level 80 %), locally and in CI
+fail_under = 80

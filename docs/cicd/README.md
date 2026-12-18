@@ -28,7 +28,7 @@ flowchart LR
         sec[dependency audit<br/>pip-audit, npm audit]
     end
     lf --> bf[2. build frontend<br/>artifact dist]
-    lb --> tb[3. backend tests<br/>coverage >= 70 %]
+    lb --> tb[3. backend tests<br/>coverage >= 80 %]
     bf --> tf[3. frontend tests<br/>coverage >= 70 %]
     tb & tf --> sonar[4. SonarCloud<br/>quality gate]
     tb & tf --> it[4. integration tests<br/>in containers]
@@ -68,7 +68,7 @@ The infrastructure linters are installed from their GitHub releases with pinned 
 | API specification | regenerates `openapi.json` from the code and compares it with the committed file; Redocly lint | the published API documentation always matches the code | the document is out of date or invalid |
 | Dependency audit | `pip-audit` on the three lock files, `npm audit --audit-level=high` | known vulnerable packages never reach an image | a known vulnerability (npm: high or critical) |
 | Build frontend | `tsc` + `vite build` | the SPA builds; the result is kept as an artifact | a build error |
-| Backend tests | pytest: unit and API tests, coverage in Cobertura XML | business logic and the HTTP layer work | a failing test or coverage below 70 % |
+| Backend tests | pytest: unit and API tests, coverage in Cobertura XML | business logic and the HTTP layer work | a failing test or coverage below 80 % |
 | Frontend tests | Vitest: unit, component and page tests, coverage | the SPA works | a failing test or coverage below 70 % |
 | SonarCloud | static analysis of backend and frontend with the coverage of the test jobs; waits for the quality gate | bugs, vulnerabilities, code smells and duplication are checked on every change | the quality gate fails |
 | Integration tests | `scripts/test-in-docker.sh`: database (DDL smoke, privileges, data quality), backend with PostgreSQL, frontend — in containers, throw-away database, random passwords | the parts work together on the real database | any suite fails |
@@ -148,7 +148,7 @@ Limits:
 
 | Gate | Where | Effect |
 |---|---|---|
-| Coverage ≥ 70 % | `backend/pyproject.toml` (`fail_under`), `frontend/vite.config.ts` (thresholds) | the test job fails below the threshold (measured: backend 99 % with the database, 92 % without; frontend 94 %) |
+| Coverage ≥ 80 % backend, ≥ 70 % frontend | `backend/pyproject.toml` (`fail_under = 80`, the maximum level of the backend criteria), `frontend/vite.config.ts` (thresholds 70 %) | the test job fails below the threshold (measured: backend 99 % with the database, 90 % without; frontend 92 %) |
 | SonarCloud quality gate ("Sonar way") | `sonar-project.properties`, job SonarCloud | bugs, vulnerabilities, security hotspots, maintainability, duplication on new code; the job waits for the gate and fails with it. State on 4 Dec 2026: gate passed, 0 bugs, 0 vulnerabilities, 0 code smells, ratings A/A/A, coverage 92.8 % |
 | Ruleset for `main` | repository settings | the 12 CI jobs are required status checks, changes go through a pull request, no force push, no deletion of `main` |
 | Pull request template | `.github/pull_request_template.md` | checklist: green pipeline, tests, docs, migrations, no secrets, OpenAPI |
@@ -161,7 +161,7 @@ Code review: the ruleset requires a pull request with 0 approvals and lets the r
 |---|---|
 | 1. Advanced CD | automatic database migration in CD (`migrate` before the backend); checks after the deployment; automatic rollback to the last good version; manual rollback to any published version; one deployment at a time |
 | 2. Containerization | multi-stage Dockerfiles, Compose with several services and environments, images built with layer cache, scanned and published to GHCR — [containers report](../containers/README.md) |
-| 4. Quality gates | SonarCloud quality gate, coverage > 70 % as blocking checks, required status checks and pull requests for `main`, pull request template |
+| 4. Quality gates | SonarCloud quality gate, coverage ≥ 80 % (backend) and ≥ 70 % (frontend) as blocking checks, required status checks and pull requests for `main`, pull request template |
 
 Also done from direction 3 (Observability): auto-tagging of the images with versions (`sha-<commit>`, release tags); Prometheus monitoring of the running stack ([monitoring](../containers/README.md#monitoring)).
 

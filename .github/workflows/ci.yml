@@ -281,7 +281,7 @@ jobs:
           cache-dependency-path: backend/requirements*.lock
       - name: Install dependencies
         run: pip install --require-hashes -r requirements-dev.lock
-      - name: pytest (fails below 70 % coverage, pyproject.toml)
+      - name: pytest (fails below 80 % coverage, pyproject.toml)
         run: >-
           pytest -p no:cacheprovider
           --junitxml=reports/junit.xml

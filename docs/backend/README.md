@@ -17,7 +17,7 @@ How to run it and its tests: [README → Quick start](../../README.md#quick-star
 | Global error handling | one JSON error body, correct status codes | `app/core/error_handlers.py`, [Errors](#global-error-handling) |
 | Structured logging | JSON to stdout, request id, central collector | `app/core/logging.py`, [Logging](#logging) |
 | Production deployment | Docker image, prod Compose file with secrets and hardening, automatic deployment by CD | [Deployment](#deployment) — **not yet reachable from the internet** |
-| Test coverage ≥ 70 % | 400 tests, **98 %** with the database, 90 % without | [`docs/testing.md`](../testing.md) |
+| Test coverage ≥ 70 % | 493 tests, **99 %** with the database, 90 % without; the run fails below 80 % | [`docs/testing.md`](../testing.md) |
 
 ## Stack
 
@@ -243,13 +243,13 @@ DB_PASSWORD=<API_PASSWORD from .env> \
 
 ## Tests and code quality
 
-- 400 tests: unit (the plan check rule by rule with the edge cases decided by the author, services including the plan builder, Finish, the session rules and the public check-in, passwords, tokens and login, Settings, the account script and the rate limiter, plan display status, settings including the token key, logging, errors), API integration with fake repositories (NFR5 over every operation of the application, login, logout, the cookie flags, the origin check, Settings, password change logs out other sessions, 429 per coach and after failed logins, status codes including 401, 403, 409, 412, validation of bodies, error body, database errors translated, metrics, the security scheme in OpenAPI), tests on the real database with the imported library and the test data (repositories, the plan builder and Finish with the triggers, sessions with the life cycle triggers, check-ins up to the limit of 30, login with the test accounts and the password-change trigger, Settings and every account-script operation, the check of the test plans, the rule texts in the database, NFR2 timing; each test rolled back). Coverage **98 %** with the database, **90 %** without (threshold 70 %).
+- 493 tests: unit (the plan check rule by rule with the edge cases decided by the author, the recommendation engine (triggers, the merged cascade, pairs, repetitions for the class length, BR1–BR8 for any set of decisions), decisions with Undo, Finish preparation, the class view, Finish class and the automatic completion, services including the plan builder, Finish, the session rules and the public check-in, passwords, tokens and login, Settings, the account script and the rate limiter, plan display status, settings including the token key, logging, errors), API integration with fake repositories (NFR5 over every operation of the application, login, logout, the cookie flags, the origin check, Settings, password change logs out other sessions, 429 per coach and after failed logins, status codes including 401, 403, 409, 412, validation of bodies, error body, database errors translated, metrics, the security scheme in OpenAPI), tests on the real database with the imported library and the test data (repositories, the plan builder and Finish with the triggers, sessions with the life cycle triggers, check-ins up to the limit of 30, login with the test accounts and the password-change trigger, Settings and every account-script operation, the check of the test plans, the rule texts in the database, NFR2 timing; each test rolled back). Coverage **99 %** with the database, **90 %** without (threshold 80 %: the criteria ask 70 %, their maximum level 80 %).
 - All suites run in containers with one command: `scripts/test-in-docker.sh`. Strategy and numbers: [`docs/testing.md`](../testing.md).
 - Linters: `ruff check`, `ruff format --check` (no errors, no warnings in the test output).
 
 ## Dependencies and vulnerabilities
 
-| Check | Result (4 Dec 2026) |
+| Check | Result (checked again 18 Dec 2026) |
 |---|---|
 | `pip-audit` on `requirements.lock` (runtime) | no known vulnerabilities (also `db/requirements.lock`) |
 | `pip-audit` on `requirements-dev.lock` | no known vulnerabilities (`pytest` updated to 9.0.3 for PYSEC-2026-1845) |
@@ -275,7 +275,7 @@ DB_PASSWORD=<API_PASSWORD from .env> \
 | Log management | Done | structured JSON logs, central Fluent Bit stream, filtering and search with `jq`; ELK and Loki not used (SSPL / AGPL licences) — [Centralized logging](../containers/README.md#centralized-logging-fluent-bit) |
 | Request tracing (correlation id) | Done | `X-Request-ID` from nginx through the backend, in both logs and in every error body |
 | Alerting | Partly | 5 Prometheus alert rules (backend down, error rate, slow requests, memory, log collector); notifications (Alertmanager) not set up |
-| Quality gates in CI/CD | Done | linters, tests, coverage ≥ 70 %, `pip-audit`, image scan, SonarCloud quality gate; required checks for `main` — [Quality gates](../cicd/README.md#quality-gates) |
+| Quality gates in CI/CD | Done | linters, tests, coverage ≥ 80 % (backend), `pip-audit`, image scan, SonarCloud quality gate; required checks for `main` — [Quality gates](../cicd/README.md#quality-gates) |
 
 ## Common mistakes: how they are avoided
 
@@ -288,7 +288,7 @@ DB_PASSWORD=<API_PASSWORD from .env> \
 | Missing API documentation | OpenAPI + `docs/api/` |
 | Poor code quality, no modularity | layers and modules as above, docstrings, ruff |
 | Inefficient queries | eager loading with `selectinload`, indexed lookups |
-| Hard-coded configuration, magic strings | environment variables; enums and constants |
+| Hard-coded configuration, magic strings | environment variables; enums for the stored statuses and decisions (`SessionStatus`, `PlanStatus`, `Decision`, also in the repository queries) and named constants |
 | Code duplication | shared helpers and schemas |
 | No test coverage | 99 % |
 | Not following REST | resource URLs, `GET` for reads, versioned prefix, correct status codes |

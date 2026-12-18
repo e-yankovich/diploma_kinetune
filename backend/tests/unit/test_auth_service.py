@@ -1,11 +1,13 @@
 """Passwords, access tokens and the login service (no database)."""
 
 import asyncio
+import warnings
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import jwt
 import pytest
+from jwt.warnings import InsecureKeyLengthWarning
 
 from app.core.errors import InvalidCredentialsError, UnauthorizedError
 from app.core.security import (
@@ -19,6 +21,19 @@ from app.services.auth_service import AuthService
 from tests.fakes import COACH, FakeAccountRepository
 
 SECRET = "s" * 40
+
+
+def _hs512_token() -> str:
+    """A token signed with the right key but HS512, which read_token must refuse.
+
+    PyJWT warns that a 40-byte key is short for HS512; the key must stay the
+    same to show that only the algorithm makes the difference.
+    """
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", InsecureKeyLengthWarning)
+        return jwt.encode({"sub": "2", "iat": 1, "exp": 4_000_000_000}, SECRET, algorithm="HS512")
+
+
 PASSWORD = "Test-Only-2026!"
 PASSWORD_HASH = hash_password(PASSWORD)
 NOW = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
@@ -54,7 +69,7 @@ class TestTokens:
             jwt.encode({"sub": "2", "iat": 1, "exp": 4_000_000_000}, None, algorithm="none"),  # unsigned
             jwt.encode({"sub": "2", "iat": 1}, SECRET, algorithm="HS256"),  # no expiry
             jwt.encode({"sub": "abc", "iat": 1, "exp": 4_000_000_000}, SECRET, algorithm="HS256"),
-            jwt.encode({"sub": "2", "iat": 1, "exp": 4_000_000_000}, SECRET, algorithm="HS512"),
+            _hs512_token(),  # right key, another algorithm
         ],
     )
     def test_invalid_tokens_are_rejected(self, token):

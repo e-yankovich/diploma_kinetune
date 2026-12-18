@@ -24,6 +24,7 @@ from app.models.plan import Plan, PlanItem, v_plan_item
 from app.models.session import TrainingSession
 from app.schemas.pagination import PageParams
 from app.schemas.plan import PlanDisplayStatus, PlanSort, PlanStatus
+from app.schemas.session import SessionStatus
 from app.services.plan_check import RELAXATION_FAMILY, CheckExercise, CheckItem
 
 PLAN_CHECK_RULES = range(1, 9)  # BR1–BR8
@@ -136,7 +137,7 @@ def _plans_query(coach_id: int) -> tuple[Select, dict[str, ColumnElement]]:
         select(
             TrainingSession.plan_id,
             # used = the check-in is closed (the same sessions that lock the plan)
-            func.count().filter(TrainingSession.status != "open").label("used_count"),
+            func.count().filter(TrainingSession.status != SessionStatus.OPEN).label("used_count"),
             func.max(TrainingSession.starts_at)
             .filter(TrainingSession.starts_at < func.now())
             .label("last_used_at"),
