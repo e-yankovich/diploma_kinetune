@@ -1,4 +1,4 @@
-"""Data access for the recommendations of a session (BR9–BR11).
+"""Data access for the recommendations of a session (BR9–BR11) and the coach's decisions.
 
 Reads what the calculation needs (the plan items, the library with its
 graphs, the rule templates) in a fixed number of queries whatever the size
@@ -11,7 +11,8 @@ or the changed number of participants (T10).
 from dataclasses import dataclass
 from typing import Protocol
 
-from sqlalchemy import delete, func, insert, literal_column, select
+from sqlalchemy import delete, exists, func, insert, literal_column, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, selectinload
 
@@ -21,8 +22,10 @@ from app.models.recommendation import (
     Recommendation,
     RecommendationDecision,
     RecommendationFactor,
+    v_session_plan,
 )
-from app.services.plan_check import RELAXATION_FAMILY
+from app.repositories.plan_repository import PLAN_CHECK_RULES, load_check_items
+from app.services.plan_check import RELAXATION_FAMILY, CheckItem
 from app.services.recommendation_engine import (
     LOAD_LEVELS,
     RULE_ALTERNATIVE,
@@ -80,12 +83,27 @@ class RecommendationRow:
     factors: list[FactorRow]
 
 
+@dataclass(frozen=True)
+class DecisionState:
+    recommendation_id: int
+    decision: str | None
+
+
 class RecommendationRepository(Protocol):
     async def plan_items(self, plan_id: int) -> list[RecItem]: ...
+    async def target_duration(self, plan_id: int) -> int | None: ...
     async def engine_input(self, plan_id: int) -> EngineInput: ...
     async def insert(self, session_id: int, recommendations: list[EngineRecommendation]) -> None: ...
     async def delete_for_session(self, session_id: int) -> None: ...
     async def list_for_session(self, session_id: int) -> list[RecommendationRow]: ...
+    async def decision_state(self, session_id: int, recommendation_id: int) -> DecisionState | None: ...
+    async def insert_decision(self, recommendation_id: int, decision: str) -> bool: ...
+    async def delete_decision(self, recommendation_id: int) -> None: ...
+    async def has_decisions(self, session_id: int) -> bool: ...
+    async def undecided_count(self, session_id: int) -> int: ...
+    async def plan_check_items(self, plan_id: int) -> list[CheckItem]: ...
+    async def session_check_items(self, session_id: int) -> list[CheckItem]: ...
+    async def check_templates(self) -> dict[int, str]: ...
 
 
 def _rec_exercise(ex: Exercise, units: dict[str, int]) -> RecExercise:
@@ -126,11 +144,14 @@ class SqlAlchemyRecommendationRepository:
         )
         return [RecItem(r.plan_item_id, r.seq, r.phase, r.side, r.reps_count, r.exercise_id) for r in result]
 
+    async def target_duration(self, plan_id: int) -> int | None:
+        return await self._session.scalar(select(Plan.target_duration_min).where(Plan.id == plan_id))
+
     async def engine_input(self, plan_id: int) -> EngineInput:
         """The plan, the whole library (about 100 exercises; inactive ones are never candidates),
         the progression edges and the templates of rules 9–11."""
         items = await self.plan_items(plan_id)
-        target = await self._session.scalar(select(Plan.target_duration_min).where(Plan.id == plan_id))
+        target = await self.target_duration(plan_id)
         # duration of one repetition by side: item_duration_sec() is the only implementation
         units = [
             func.kinetune.item_duration_sec(
@@ -265,3 +286,79 @@ class SqlAlchemyRecommendationRepository:
             )
             for r in rows
         ]
+
+    # ---- decisions (T4, Undo) ----
+
+    async def decision_state(self, session_id: int, recommendation_id: int) -> DecisionState | None:
+        """None for a recommendation of another session: its existence is not revealed."""
+        row = (
+            await self._session.execute(
+                select(Recommendation.id, RecommendationDecision.decision)
+                .outerjoin(
+                    RecommendationDecision, RecommendationDecision.recommendation_id == Recommendation.id
+                )
+                .where(Recommendation.id == recommendation_id, Recommendation.session_id == session_id)
+            )
+        ).first()
+        return DecisionState(row.id, row.decision) if row else None
+
+    async def insert_decision(self, recommendation_id: int, decision: str) -> bool:
+        """False when a decision exists already (the primary key keeps one, also for two clicks)."""
+        inserted = await self._session.scalar(
+            pg_insert(RecommendationDecision)
+            .values(recommendation_id=recommendation_id, decision=decision)
+            .on_conflict_do_nothing(index_elements=[RecommendationDecision.recommendation_id])
+            .returning(RecommendationDecision.recommendation_id)
+        )
+        return inserted is not None
+
+    async def delete_decision(self, recommendation_id: int) -> None:
+        """Undo; the database allows it only while the session is closed (DQ41)."""
+        await self._session.execute(
+            delete(RecommendationDecision).where(
+                RecommendationDecision.recommendation_id == recommendation_id
+            )
+        )
+
+    async def has_decisions(self, session_id: int) -> bool:
+        return bool(
+            await self._session.scalar(
+                select(
+                    exists()
+                    .where(RecommendationDecision.recommendation_id == Recommendation.id)
+                    .where(Recommendation.session_id == session_id)
+                )
+            )
+        )
+
+    async def undecided_count(self, session_id: int) -> int:
+        return (
+            await self._session.scalar(
+                select(func.count())
+                .select_from(Recommendation)
+                .outerjoin(
+                    RecommendationDecision, RecommendationDecision.recommendation_id == Recommendation.id
+                )
+                .where(
+                    Recommendation.session_id == session_id,
+                    RecommendationDecision.recommendation_id.is_(None),
+                )
+            )
+            or 0
+        )
+
+    # ---- the session check before "Finish preparation" ----
+
+    async def plan_check_items(self, plan_id: int) -> list[CheckItem]:
+        return await load_check_items(self._session, v_plan_item, v_plan_item.c.plan_id == plan_id)
+
+    async def session_check_items(self, session_id: int) -> list[CheckItem]:
+        return await load_check_items(
+            self._session, v_session_plan, v_session_plan.c.session_id == session_id
+        )
+
+    async def check_templates(self) -> dict[int, str]:
+        result = await self._session.execute(
+            select(Rule.id, Rule.explanation).where(Rule.id.in_(PLAN_CHECK_RULES))
+        )
+        return {rule_id: text for rule_id, text in result}

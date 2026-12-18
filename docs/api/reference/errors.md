@@ -39,9 +39,12 @@ The API never returns `200` for an error, and never returns stack traces or SQL 
 | 409 | `plan_locked` | A change of a locked plan (a session that uses it has its check-in closed) | Copy the plan (`POST /plans/{id}/copies`) and change the copy |
 | 409 | `target_duration_missing` | Finish of a plan without a target duration | Set `target_duration_min` (`PATCH /plans/{id}`), then finish again |
 | 409 | `plan_not_ready` | A session with a plan that is not ready (draft or completed): create, change the plan, close the check-in | Finish the plan, then repeat |
-| 409 | `session_not_editable` | The session status does not allow the change: details after the check-in is closed, participants present before it is closed, delete after it is closed | Reload the session |
+| 409 | `session_not_editable` | The session status does not allow the change: details after the check-in is closed, participants present before it is closed, delete after it is closed, decisions or "Finish preparation" outside `closed` | Reload the session |
 | 409 | `session_date_fixed` | A new day for a session that already has check-ins | Keep the day; only the time can move |
 | 409 | `session_has_checkins` | Delete of a session with check-ins | Keep the session |
+| 409 | `already_decided` | A decision on a recommendation that already has one | Undo it (`DELETE …/decision`), then decide again |
+| 409 | `recommendations_undecided` | "Finish preparation" while a recommendation has no decision | Decide every card, warnings too |
+| 409 | `decisions_exist` | A new number of participants present would delete the coach's decisions | Send the change again with `confirm_recalculation: true` |
 | 409 | `checkin_closed` | Closing a check-in that is already closed; a participant's answer after the check-in was closed | Coach: reload the session. Participant: nothing to do |
 | 409 | `checkin_full` | A participant's answer to a session that already has 30 check-ins | Nothing to do; the form shows it as closed |
 | 409 | `conflict` | A rule of the database refused the change (message from the database rule), or a value is already used | Reload; the message says what is not allowed |

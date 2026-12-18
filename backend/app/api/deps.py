@@ -36,6 +36,15 @@ def get_plan_service(session: SessionDep) -> PlanService:
 PlanServiceDep = Annotated[PlanService, Depends(get_plan_service)]
 
 
+def get_recommendation_service(session: SessionDep) -> RecommendationService:
+    return RecommendationService(
+        SqlAlchemyRecommendationRepository(session), SqlAlchemySessionRepository(session)
+    )
+
+
+RecommendationServiceDep = Annotated[RecommendationService, Depends(get_recommendation_service)]
+
+
 def get_session_service(session: SessionDep) -> SessionService:
     # one database session: the recommendations are saved in the transaction of the session change
     sessions = SqlAlchemySessionRepository(session)

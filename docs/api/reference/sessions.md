@@ -14,14 +14,16 @@ Base path: `/api/v1` · Authentication: **coach** (the same as [plans](plans.md#
 - [GET /api/v1/sessions/{session_id}/checkins/count](#get-apiv1sessionssession_idcheckinscount) — live counter
 - [GET /api/v1/sessions/{session_id}/checkins/summary](#get-apiv1sessionssession_idcheckinssummary) — aggregated answers
 - [GET /api/v1/sessions/{session_id}/recommendations](#get-apiv1sessionssession_idrecommendations) — recommendations BR9–BR11
+- [POST / DELETE /api/v1/sessions/{session_id}/recommendations/{recommendation_id}/decision](#post--delete-apiv1sessionssession_idrecommendationsrecommendation_iddecision) — decide, Undo
+- [POST /api/v1/sessions/{session_id}/finish-preparation](#post-apiv1sessionssession_idfinish-preparation) — the class starts
 
 ## Life cycle
 
 | `status` | Meaning | What can change |
 |---|---|---|
 | `open` | Created; the participant link `/c/{checkin_token}` works | Plan, group and start (after the first check-in the date is fixed: the time can move within the same day, studio time zone Europe/Vilnius); delete while nobody has checked in |
-| `closed` | The coach closed the check-in and entered the participants present; the plan is now locked | Only `participants_present` |
-| `reviewed` | Every recommendation has a decision ("Finish preparation"; plan step 7) | Nothing |
+| `closed` | The coach closed the check-in and entered the participants present; the plan is now locked; the coach decides the recommendations | `participants_present` (recalculates the recommendations), decisions and Undo |
+| `reviewed` | "Finish preparation": every recommendation has a decision and the session plan was checked again | Nothing (decisions and the number present are fixed) |
 | `done` | The class is over | Nothing |
 
 The check-in link works **from the creation of the session until the coach closes the check-in** (decided 15 Dec 2026; the thesis first planned a window from 60 to 10 minutes before the class). The database triggers check the same rules (migrations 0001, 0006); the service checks first, so the answer has a clear error code.
@@ -143,7 +145,8 @@ Only the fields sent change; `null` is refused (every field of a session is requ
 | `plan_id` | While `open`; the new plan must be ready (`409 plan_not_ready`) |
 | `group_name` | While `open` |
 | `starts_at` | While `open`; not on a past day; after the first check-in only within the same day (`409 session_date_fixed`) |
-| `participants_present` | Only while `closed` (1–200). A changed number recalculates all recommendations in the same transaction; the old ones and their decisions are deleted (T10). The same number changes nothing |
+| `participants_present` | Only while `closed` (1–200). A changed number recalculates all recommendations in the same transaction; the old ones and their decisions are deleted (T10). If the coach has decided any of them, the request needs `confirm_recalculation: true`, else 409 `decisions_exist`. The same number changes nothing |
+| `confirm_recalculation` | Not stored: the coach confirmed that the decisions are deleted (default `false`) |
 
 ```http
 PATCH /api/v1/sessions/4
@@ -271,7 +274,7 @@ The recommendations of the session (US4.1–US4.3), in class order. They are cal
 | `candidate_reps_count` | The original's repetitions, or changed one at a time so the class stays within its target ±5 minutes for any set of decisions (both sides of a pair together, at least 1) |
 | `factors` | All check-in factors that fire for this exercise, strongest first; `affected_count` is the highest |
 | `most_of_main_part_affected` | More than half of the main-part places have a card: the coach sees a notice |
-| `decision` | `accepted`, `declined` or `null` (decisions come with plan step 7.3) |
+| `decision` | `accepted`, `declined` or `null` (undecided) |
 
 How a candidate is chosen (rules 9–11 of the database `rule` table, the source of truth): a direct neighbour in the library graphs (a family member of the same level, or a direct regression; never a harder version), active, sharing a main muscle, not already in the plan or proposed above, asymmetric for a one-side item or a pair. A cascade of steps per factor (discomfort: no load on the body part, a lower load, any regression; balance with low energy or poor sleep: a variation without balance, a regression without balance, any regression; difficulty 3: a regression), on each step a same-level variation first. The candidate keeps the plan rules BR2–BR6 whatever the coach decides on the other cards (alternatives are not counted for BR5) and never adds a factor the original does not trigger.
 
@@ -280,3 +283,48 @@ How a candidate is chosen (rules 9–11 of the database `rule` table, the source
 | Error | When |
 |---|---|
 | 404 `not_found` | The session does not exist or belongs to another coach |
+
+## POST / DELETE /api/v1/sessions/{session_id}/recommendations/{recommendation_id}/decision
+
+The coach's decision on one card (US5.1), only while the session is `closed`. Both answer `200` with the whole list ([GET …/recommendations](#get-apiv1sessionssession_idrecommendations)), as after any change.
+
+```http
+POST /api/v1/sessions/3/recommendations/8/decision
+Content-Type: application/json
+
+{"decision": "accepted"}
+```
+
+| `decision` | Card | Meaning |
+|---|---|---|
+| `accepted` | replacement, alternative | The concrete plan of the session uses the candidate (replacement) or shows it next to the original (alternative); the plan itself never changes |
+| `accepted` | warning | "Got it": the coach applies the general advice |
+| `declined` | any | "Skip": the original stays |
+
+`DELETE` on the same path is **Undo**: the card is undecided again. Without a decision it changes nothing. A decision is never changed in place: Undo, then decide again.
+
+| Error | When |
+|---|---|
+| 404 `not_found` | Unknown session or a recommendation of another session |
+| 409 `already_decided` | The card has a decision: undo it first |
+| 409 `session_not_editable` | The session is not `closed`: the check-in is open, or the preparation is finished (decisions are final) |
+| 422 | `decision` missing or unknown, or an unknown field |
+
+## POST /api/v1/sessions/{session_id}/finish-preparation
+
+"Finish preparation" (the class starts): `closed` → `reviewed`. Every recommendation needs a decision, warnings too. Then the concrete plan of the session (the plan with the accepted replacements) is checked by BR1–BR8 once more, as a safety net. Body: `{"confirm_warnings": false}` (optional).
+
+```json
+{
+  "session": {"id": 3, "status": "reviewed", "...": "SessionDetail"},
+  "warnings": []
+}
+```
+
+`warnings` lists only what the plan itself did not have (the same rule for the same items counts as known: the coach saw it when finishing the plan). The candidates are chosen to keep the rules for any set of decisions, so the list is normally empty. With new warnings the session stays `closed` and the answer shows them; the same request with `confirm_warnings: true` ("Finish anyway") makes it `reviewed`. From then on the decisions and the number of participants present are fixed.
+
+| Error | When |
+|---|---|
+| 404 `not_found` | Unknown session or another coach's |
+| 409 `recommendations_undecided` | A card has no decision (`"2 recommendations have no decision yet"`) |
+| 409 `session_not_editable` | The check-in is still open, or the preparation is already finished |

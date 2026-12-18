@@ -147,3 +147,35 @@ class CheckinFullError(ConflictError):
 
     def __init__(self) -> None:
         super().__init__("This check-in has received the maximum number of answers")
+
+
+class AlreadyDecidedError(ConflictError):
+    """A recommendation has one decision; to change it the coach undoes it first (T4)."""
+
+    code = "already_decided"
+
+    def __init__(self, recommendation_id: int) -> None:
+        super().__init__(f"Recommendation {recommendation_id} already has a decision; undo it first")
+
+
+class RecommendationsUndecidedError(ConflictError):
+    """Finish preparation needs a decision on every recommendation, warnings too (DQ32)."""
+
+    code = "recommendations_undecided"
+
+    def __init__(self, count: int) -> None:
+        noun = "recommendation has" if count == 1 else "recommendations have"
+        super().__init__(f"{count} {noun} no decision yet")
+
+
+class DecisionsExistError(ConflictError):
+    """A new number present recalculates the recommendations and deletes the decisions:
+    the coach confirms it first (confirm_recalculation)."""
+
+    code = "decisions_exist"
+
+    def __init__(self, session_id: int) -> None:
+        super().__init__(
+            f"Session {session_id} has decisions that a new number of participants would delete; "
+            "send confirm_recalculation: true to go on"
+        )

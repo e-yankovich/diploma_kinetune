@@ -2,6 +2,15 @@
 
 All notable changes to the Kinetune API. Versions follow semantic versioning.
 
+## 0.12.0 — 2026-12-18
+
+Added (decisions and "Finish preparation", US5.1):
+- `POST /api/v1/sessions/{session_id}/recommendations/{recommendation_id}/decision` (`accepted` / `declined`) and `DELETE` on the same path (Undo); both answer the whole list of recommendations. Errors `409 already_decided`, `409 session_not_editable` outside `closed`.
+- `POST /api/v1/sessions/{session_id}/finish-preparation`: closed → reviewed when every recommendation has a decision (`409 recommendations_undecided`); the concrete session plan is checked by BR1–BR8 again and new warnings need `confirm_warnings: true`.
+
+Changed:
+- **Breaking:** `PATCH /api/v1/sessions/{session_id}` with a new `participants_present` answers `409 decisions_exist` when the coach has decided any recommendation, unless `confirm_recalculation: true` is sent.
+
 ## 0.11.0 — 2026-12-18
 
 Added (recommendations, US4.1–US4.3):

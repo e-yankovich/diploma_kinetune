@@ -3,7 +3,7 @@
   "info": {
     "title": "Kinetune API",
     "description": "Hybrid recommendation system for adapting group training plans. Prototype slice: coach login and account settings, the exercise library (read-only) and the coach's plans (plan builder and plan check) and sessions (create, check-in link, close the check-in, aggregated check-in counts), and the public anonymous check-in form. Guides and examples: docs/api/ in the repository.",
-    "version": "0.11.0"
+    "version": "0.12.0"
   },
   "paths": {
     "/health": {
@@ -2631,7 +2631,7 @@
           "Sessions"
         ],
         "summary": "Change a session",
-        "description": "Only the fields sent change. Plan, group and start only while the check-in is open (409 `session_not_editable`); after the first check-in the date is fixed and the time can move within the same day (409 `session_date_fixed`). A new plan must be ready. `participants_present` only after the check-in is closed and before the preparation is finished; a new number recalculates all recommendations (their decisions are deleted).",
+        "description": "Only the fields sent change. Plan, group and start only while the check-in is open (409 `session_not_editable`); after the first check-in the date is fixed and the time can move within the same day (409 `session_date_fixed`). A new plan must be ready. `participants_present` only after the check-in is closed and before the preparation is finished; a new number recalculates all recommendations. If the coach has decided any of them, the decisions would be deleted: 409 `decisions_exist` unless `confirm_recalculation` is true.",
         "operationId": "update_session_api_v1_sessions__session_id__patch",
         "security": [
           {
@@ -3260,6 +3260,371 @@
         }
       }
     },
+    "/api/v1/sessions/{session_id}/recommendations/{recommendation_id}/decision": {
+      "post": {
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "Accept or decline a recommendation",
+        "description": "One decision per recommendation, warnings too (`accepted` = \"Got it\", `declined` = \"Skip\"), only while the session is `closed` (else 409 `session_not_editable`). A second decision answers 409 `already_decided`: undo the first one. The answer is the whole list, as after any change. The plan never changes: an accepted replacement or alternative changes only the concrete plan of this session.",
+        "operationId": "decide_api_v1_sessions__session_id__recommendations__recommendation_id__decision_post",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "recommendation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Recommendation Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionRecommendations"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "POST, PATCH or DELETE sent by a page of another site (origin_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached; see the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid parameter or request body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The current state does not allow it (e.g. plan_locked)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "Undo a decision",
+        "description": "Deletes the decision: the recommendation is undecided again. Only while the session is `closed`; from \"Finish preparation\" on decisions are final (409 `session_not_editable`). Without a decision nothing changes. Answers the whole list.",
+        "operationId": "undo_api_v1_sessions__session_id__recommendations__recommendation_id__decision_delete",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "recommendation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Recommendation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionRecommendations"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "POST, PATCH or DELETE sent by a page of another site (origin_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached; see the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid parameter or request body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The current state does not allow it (e.g. plan_locked)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sessions/{session_id}/finish-preparation": {
+      "post": {
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "Finish preparation (the class starts)",
+        "description": "closed -> reviewed. Every recommendation needs a decision (409 `recommendations_undecided`). Then the concrete plan of the session is checked by BR1–BR8 once more; `warnings` lists what the plan itself did not have. With new warnings the session stays `closed` until the request is sent with `confirm_warnings: true` (\"Finish anyway\"). From now on the decisions and the number of participants present are fixed.",
+        "operationId": "finish_preparation_api_v1_sessions__session_id__finish_preparation_post",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Session Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreparationFinish"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreparationFinishResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "POST, PATCH or DELETE sent by a page of another site (origin_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached; see the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid parameter or request body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The current state does not allow it (e.g. plan_locked)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/checkin/{token}": {
       "get": {
         "tags": [
@@ -3706,6 +4071,20 @@
           "declined"
         ],
         "title": "Decision"
+      },
+      "DecisionCreate": {
+        "properties": {
+          "decision": {
+            "$ref": "#/components/schemas/Decision",
+            "description": "accepted (\"Got it\" for a warning) or declined (\"Skip\")"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "decision"
+        ],
+        "title": "DecisionCreate"
       },
       "DiscomfortCount": {
         "properties": {
@@ -4991,6 +5370,41 @@
         ],
         "title": "PlanWarning"
       },
+      "PreparationFinish": {
+        "properties": {
+          "confirm_warnings": {
+            "type": "boolean",
+            "title": "Confirm Warnings",
+            "description": "\"Finish anyway\": the coach has seen the new warnings of the session plan",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PreparationFinish"
+      },
+      "PreparationFinishResult": {
+        "properties": {
+          "session": {
+            "$ref": "#/components/schemas/SessionDetail",
+            "description": "reviewed when finished, still closed when not"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/PlanWarning"
+            },
+            "type": "array",
+            "title": "Warnings",
+            "description": "New warnings of the concrete session plan (BR1–BR8) that the plan itself did not have; empty = nothing new"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session",
+          "warnings"
+        ],
+        "title": "PreparationFinishResult"
+      },
       "RecommendationCard": {
         "properties": {
           "id": {
@@ -5540,6 +5954,12 @@
               }
             ],
             "title": "Participants Present"
+          },
+          "confirm_recalculation": {
+            "type": "boolean",
+            "title": "Confirm Recalculation",
+            "description": "A new participants_present recalculates the recommendations and deletes the coach's decisions: with decisions present it is refused (409 decisions_exist) unless true",
+            "default": false
           }
         },
         "additionalProperties": false,

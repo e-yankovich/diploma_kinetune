@@ -232,6 +232,7 @@ COMMIT;
 - **Nothing else is written.** There is no session copy of the plan: the concrete plan (`v_session_plan`) is calculated from the decisions, so the decision and the change of the concrete plan can never get out of step.
 - Accepting a replacement: the trigger `trg_decision_single_replacement` locks the plan item row and rejects a second accepted replacement for the same item and session (DQ33). Two concurrent accepts for the same item wait for each other; the second one fails with `P0001` → 409.
 - Warnings are decided in the same way (`accepted` = the coach applies the advice).
+- The backend first locks the session row `FOR UPDATE` and checks that it is `closed`, so the decisions of one session, Undo and "Finish preparation" (T8) wait for each other. `POST /sessions/{id}/recommendations/{rid}/decision`, Undo = `DELETE` on the same path.
 
 **Undo** (0006). While the session is `closed`, the coach can undo a decision:
 
@@ -289,17 +290,19 @@ The trigger also fires on cascaded deletes, so deleting the last admin's account
 #### T8 — Coach finishes the session review (US5.1, US5.2)
 
 ```sql
--- 1. outside the transaction: the backend reads v_session_plan for :sid
---    and runs the BR1–BR8 check on it; the coach sees the result
 BEGIN;
-  UPDATE session SET status = 'reviewed'
-   WHERE id = :sid AND status = 'closed'
-  RETURNING id;          -- 0 rows -> already reviewed or not closed yet
+  SELECT ... FROM session WHERE id = :sid AND coach_id = :coach FOR UPDATE;  -- not closed -> 409
+  SELECT count(*) ... undecided recommendations;          -- > 0 -> 409 recommendations_undecided
+  -- the backend runs BR1–BR8 on v_session_plan and on v_plan_item; warnings the plan
+  -- itself did not have are new -> without "Finish anyway" the answer lists them and
+  -- nothing is written (the session stays 'closed')
+  UPDATE session SET status = 'reviewed' WHERE id = :sid;
   -- trigger: P0001 (DQ32) if any recommendation has no decision -> 409
 COMMIT;
 ```
 
-- The trigger counts undecided recommendations inside the same statement, so the check and the status change are atomic.
+- The session row is locked first: decisions (T4, Undo) lock it too, so they wait, and the checked plan is the plan that becomes `reviewed`. The trigger counts undecided recommendations again inside the statement, the final guarantee.
+- The session check is a safety net (`POST /sessions/{id}/finish-preparation`): the candidates are already valid for any set of decisions, so it normally finds nothing new. A warning is "new" when the plan's own check has no warning of the same rule for the same items (the coach saw those when finishing the plan).
 - A session with no recommendations can be reviewed at once.
 
 #### T9 — Coach duplicates a plan
@@ -328,7 +331,7 @@ COMMIT;
 ```
 
 - One transaction: the coach never sees the new number with the old recommendations.
-- When decisions exist, the API asks the coach to confirm first; the database only allows it while the session is `closed`.
+- When decisions exist, the API refuses the change (409 `decisions_exist`) unless the request confirms it (`confirm_recalculation: true`); the database only allows the delete while the session is `closed`. The same number changes nothing and keeps the decisions.
 
 #### T11 — Coach edits or deletes a session (0006)
 

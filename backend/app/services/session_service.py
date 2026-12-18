@@ -21,9 +21,11 @@ from datetime import UTC, datetime, timedelta
 
 from app.core.errors import (
     CheckinClosedError,
+    DecisionsExistError,
     InvalidValueError,
     NotFoundError,
     PlanNotReadyError,
+    RecommendationsUndecidedError,
     SessionDateFixedError,
     SessionHasCheckinsError,
     SessionNotEditableError,
@@ -33,11 +35,11 @@ from app.repositories.session_repository import LockedSession, SessionRepository
 from app.schemas.pagination import Page, PageParams
 from app.schemas.plan import PlanStatus
 from app.schemas.plan import display_status as plan_display_status
-from app.schemas.recommendation import SessionRecommendations
 from app.schemas.session import (
     CheckinCount,
     CheckinSummary,
     DiscomfortCount,
+    PreparationFinishResult,
     SessionCreate,
     SessionDetail,
     SessionDisplayStatus,
@@ -161,9 +163,6 @@ class SessionService:
             ],
         )
 
-    async def recommendations(self, coach_id: int, session_id: int) -> SessionRecommendations:
-        return await self._recommendations.list_for_session(coach_id, session_id)
-
     # ---- writes ----
 
     async def create_session(self, coach_id: int, data: SessionCreate) -> SessionDetail:
@@ -183,10 +182,11 @@ class SessionService:
 
     async def update_session(self, coach_id: int, session_id: int, data: SessionUpdate) -> SessionDetail:
         session = await self._locked(coach_id, session_id)
-        changes = data.model_dump(include=data.model_fields_set, exclude_none=True)
-        if set(data.model_fields_set) - set(changes):
+        sent = data.model_fields_set - {"confirm_recalculation"}
+        changes = data.model_dump(include=sent, exclude_none=True)
+        if sent - set(changes):
             # null is not a value here: every field of a session is required
-            field = next(iter(set(data.model_fields_set) - set(changes)))
+            field = next(iter(sent - set(changes)))
             raise InvalidValueError(f"body.{field}", "Must not be null")
         status = SessionStatus(session.status)
         details = {k: v for k, v in changes.items() if k != "participants_present"}
@@ -203,10 +203,17 @@ class SessionService:
             await self._ready_plan(coach_id, details["plan_id"])
         if "starts_at" in details:
             self._check_new_start(session, details["starts_at"])
+        new_present = changes.get("participants_present", session.participants_present)
+        recalculate = new_present != session.participants_present
+        if (
+            recalculate
+            and not data.confirm_recalculation
+            and await self._recommendations.has_decisions(session_id)
+        ):
+            raise DecisionsExistError(session_id)
         if changes:
             await self._repo.update_session(session_id, changes)
-            new_present = changes.get("participants_present", session.participants_present)
-            if new_present != session.participants_present:
+            if recalculate:
                 # a new base: all recommendations again, the old ones and their decisions go (T10)
                 await self._recommendations.recalculate(session_id, session.plan_id)
             await self._repo.commit()
@@ -240,6 +247,30 @@ class SessionService:
         await self._recommendations.generate(session_id, session.plan_id)
         await self._repo.commit()
         return await self.get_session(coach_id, session_id)
+
+    async def finish_preparation(
+        self, coach_id: int, session_id: int, confirm_warnings: bool
+    ) -> PreparationFinishResult:
+        """closed -> reviewed ("Finish preparation" = the class starts). Every recommendation needs a
+        decision (DQ32), then the concrete plan is checked by BR1–BR8 once more (a safety net). New
+        warnings keep the session closed until the coach confirms them ("Finish anyway"). From now
+        on the decisions and the number present are fixed."""
+        session = await self._locked(coach_id, session_id)
+        status = SessionStatus(session.status)
+        if status == SessionStatus.OPEN:
+            raise SessionNotEditableError(f"Close the check-in of session {session_id} first")
+        if status != SessionStatus.CLOSED:
+            raise SessionNotEditableError(f"The preparation of session {session_id} is already finished")
+        undecided = await self._recommendations.undecided_count(session_id)
+        if undecided:
+            raise RecommendationsUndecidedError(undecided)
+        warnings = await self._recommendations.new_session_warnings(session_id, session.plan_id)
+        if not warnings or confirm_warnings:
+            await self._repo.update_session(session_id, {"status": SessionStatus.REVIEWED.value})
+            await self._repo.commit()
+        return PreparationFinishResult(
+            session=await self.get_session(coach_id, session_id), warnings=warnings
+        )
 
     # ---- helpers ----
 

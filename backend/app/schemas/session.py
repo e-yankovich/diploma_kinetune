@@ -6,7 +6,7 @@ from typing import Annotated
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
 
-from app.schemas.plan import PlanDisplayStatus, PlanStatus
+from app.schemas.plan import PlanDisplayStatus, PlanStatus, PlanWarning
 
 GROUP_MAX = 80
 PRESENT_MAX = 200
@@ -132,7 +132,27 @@ class SessionUpdate(_Request):
     group_name: GroupName | None = None
     starts_at: StartsAt | None = None
     participants_present: Present | None = None
+    confirm_recalculation: bool = Field(
+        default=False,
+        description="A new participants_present recalculates the recommendations and deletes the "
+        "coach's decisions: with decisions present it is refused (409 decisions_exist) unless true",
+    )
 
 
 class SessionClose(_Request):
     participants_present: Present
+
+
+class PreparationFinish(_Request):
+    confirm_warnings: bool = Field(
+        default=False,
+        description='"Finish anyway": the coach has seen the new warnings of the session plan',
+    )
+
+
+class PreparationFinishResult(BaseModel):
+    session: SessionDetail = Field(description="reviewed when finished, still closed when not")
+    warnings: list[PlanWarning] = Field(
+        description="New warnings of the concrete session plan (BR1–BR8) that the plan itself did "
+        "not have; empty = nothing new"
+    )

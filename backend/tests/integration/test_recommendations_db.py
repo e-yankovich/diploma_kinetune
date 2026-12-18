@@ -12,11 +12,19 @@ expected answers of concrete scenarios are the validation scenarios (NFR12).
 
 import os
 import time
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 
-from app.schemas.session import SessionUpdate
+from app.core.error_handlers import sqlstate
+from app.core.errors import AlreadyDecidedError, DecisionsExistError, SessionNotEditableError
+from app.repositories.recommendation_repository import SqlAlchemyRecommendationRepository
+from app.repositories.session_repository import SqlAlchemySessionRepository
+from app.schemas.recommendation import Decision
+from app.schemas.session import SessionCreate, SessionUpdate
+from app.services.recommendation_service import RecommendationService
 from tests.integration.test_plan_builder_db import rolled_back
 from tests.integration.test_sessions_db import service_for
 
@@ -25,6 +33,40 @@ COACH_ID = 2
 pytestmark = pytest.mark.skipif(
     os.environ.get("TEST_DATABASE") != "1", reason="needs a database (TEST_DATABASE=1)"
 )
+
+
+def recommendations_for(session) -> RecommendationService:
+    return RecommendationService(
+        SqlAlchemyRecommendationRepository(session), SqlAlchemySessionRepository(session)
+    )
+
+
+async def session_with_checkins(
+    session, plan_id: int, answers: list[tuple[str, bool, tuple[str, ...]]]
+) -> int:
+    """A new open session of the coach with anonymous answers (energy, poor sleep, body parts)."""
+    service, _ = service_for(session)
+    created = await service.create_session(
+        COACH_ID,
+        SessionCreate(plan_id=plan_id, group_name="Check", starts_at=datetime.now(UTC) + timedelta(days=2)),
+    )
+    for energy, poor_sleep, areas in answers:
+        checkin_id = await session.scalar(
+            text(
+                "INSERT INTO kinetune.checkin (session_id, energy, poor_sleep, language) "
+                "VALUES (:s, :e, :p, 'en') RETURNING id"
+            ),
+            {"s": created.id, "e": energy, "p": poor_sleep},
+        )
+        for code in areas:
+            await session.execute(
+                text(
+                    "INSERT INTO kinetune.checkin_discomfort (checkin_id, body_area_id) "
+                    "SELECT :c, id FROM kinetune.body_area WHERE code = :code"
+                ),
+                {"c": checkin_id, "code": code},
+            )
+    return created.id
 
 
 async def assert_from_the_graphs(session, session_id: int) -> None:
@@ -83,7 +125,7 @@ def test_closing_saves_the_recommendations_and_the_list_shows_them():
         assert time.perf_counter() - started < 3  # NFR3: ≤ 3 s rule-only
         await assert_from_the_graphs(session, 4)
 
-        page = await service.recommendations(COACH_ID, 4)
+        page = await recommendations_for(session).list_for_session(COACH_ID, 4)
         assert (page.status, page.checkin_count, page.base_count) == ("closed", 2, 2)
         saved = await session.scalar(
             text("SELECT count(*) FROM kinetune.recommendation WHERE session_id = 4")
@@ -110,7 +152,12 @@ def test_a_new_number_present_replaces_the_recommendations_and_their_decisions()
         before = set(
             await session.scalars(text("SELECT id FROM kinetune.recommendation WHERE session_id = 3"))
         )
-        await service.update_session(COACH_ID, 3, SessionUpdate(participants_present=6))
+        # S3 has decisions: the coach confirms that they are deleted
+        with pytest.raises(DecisionsExistError):
+            await service.update_session(COACH_ID, 3, SessionUpdate(participants_present=6))
+        await service.update_session(
+            COACH_ID, 3, SessionUpdate(participants_present=6, confirm_recalculation=True)
+        )
         after = set(
             await session.scalars(text("SELECT id FROM kinetune.recommendation WHERE session_id = 3"))
         )
@@ -123,10 +170,66 @@ def test_a_new_number_present_replaces_the_recommendations_and_their_decisions()
         )
         assert decisions == 0
         await assert_from_the_graphs(session, 3)
-        page = await service.recommendations(COACH_ID, 3)
+        page = await recommendations_for(session).list_for_session(COACH_ID, 3)
         # the lower back, 3 of 7 (the check-ins are the base): alternatives on the Bow Pose items
         assert {c.place.exercise.name for c in page.items} >= {"Bow Pose – Prone – Static"}
         assert all(c.form == "alternative" for c in page.items)
         assert page.items[0].factors[0].body_area_name == "Lower back"
+
+    rolled_back(test)
+
+
+def test_decisions_undo_and_finish_preparation_on_session_3():
+    async def test(session):
+        service, _ = service_for(session)
+        recs = recommendations_for(session)
+        page = await recs.list_for_session(COACH_ID, 3)
+        decided = {c.id: c.decision for c in page.items}
+        assert decided == {7: "accepted", 8: None}  # test data: one undecided (DQ32)
+
+        with pytest.raises(AlreadyDecidedError):
+            await recs.decide(COACH_ID, 3, 7, Decision.DECLINED)
+        page = await recs.undo(COACH_ID, 3, 7)
+        assert {c.id: c.decision for c in page.items}[7] is None
+        await recs.decide(COACH_ID, 3, 7, Decision.ACCEPTED)
+        await recs.decide(COACH_ID, 3, 8, Decision.DECLINED)
+
+        result = await service.finish_preparation(COACH_ID, 3, False)
+        # an alternative changes no exercise of the session plan: nothing new to warn about
+        assert (result.session.status, result.warnings) == ("reviewed", [])
+        with pytest.raises(SessionNotEditableError):
+            await recs.undo(COACH_ID, 3, 7)
+        # the same refusal by the database when the service is bypassed (DQ41)
+        with pytest.raises(DBAPIError) as error:
+            async with session.begin_nested():
+                await session.execute(
+                    text("DELETE FROM kinetune.recommendation_decision WHERE recommendation_id = 7")
+                )
+        assert sqlstate(error.value) == "P0001"
+
+    rolled_back(test)
+
+
+@pytest.mark.parametrize("decision", [Decision.ACCEPTED, Decision.DECLINED])
+def test_any_set_of_decisions_keeps_the_plan_rules(decision):
+    """The candidates are valid for any decisions: accepting (or declining) every card adds no
+    BR1–BR8 warning to the concrete plan, so the safety net at "Finish preparation" finds nothing.
+    Plan 1 with knee discomfort for half of the group (replacements) and hips for one person."""
+
+    async def test(session):
+        service, _ = service_for(session)
+        recs = recommendations_for(session)
+        answers = [("normal", False, ("knee",))] * 4 + [
+            ("normal", False, ("pelvis_hips",)),
+            ("normal", False, ()),
+        ]
+        session_id = await session_with_checkins(session, 1, answers)
+        await service.close_checkin(COACH_ID, session_id, 8)
+        page = await recs.list_for_session(COACH_ID, session_id)
+        assert any(c.form == "replacement" and c.candidate for c in page.items)
+        for card in page.items:
+            await recs.decide(COACH_ID, session_id, card.id, decision)
+        result = await service.finish_preparation(COACH_ID, session_id, False)
+        assert (result.session.status, result.warnings) == ("reviewed", [])
 
     rolled_back(test)

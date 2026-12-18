@@ -2,6 +2,8 @@
 
 import pytest
 
+from tests.fakes import card
+
 PROTECTED = [
     ("GET", "/api/v1/sessions"),
     ("GET", "/api/v1/sessions/groups"),
@@ -13,6 +15,9 @@ PROTECTED = [
     ("GET", "/api/v1/sessions/1/checkins/count"),
     ("GET", "/api/v1/sessions/1/checkins/summary"),
     ("GET", "/api/v1/sessions/1/recommendations"),
+    ("POST", "/api/v1/sessions/1/recommendations/7/decision"),
+    ("DELETE", "/api/v1/sessions/1/recommendations/7/decision"),
+    ("POST", "/api/v1/sessions/1/finish-preparation"),
 ]
 NEW = {"plan_id": 3, "group_name": "Evening flow", "starts_at": "2026-12-22T19:00:00+02:00"}
 
@@ -168,3 +173,48 @@ class TestRecommendations:
 
     def test_unknown_session_is_404(self, client):
         assert client.get("/api/v1/sessions/999/recommendations").status_code == 404
+
+
+class TestDecisions:
+    @pytest.fixture(autouse=True)
+    def closed_with_cards(self, client, recommendations):
+        client.post("/api/v1/sessions/1/close", json={"participants_present": 4})
+        recommendations.rows[1] = [card(7, 1), card(8, 2, rule_id=11)]
+
+    def test_decide_undo_and_finish(self, client):
+        url = "/api/v1/sessions/1/recommendations/{}/decision"
+        body = client.post(url.format(7), json={"decision": "accepted"}).json()
+        assert [c["decision"] for c in body["items"]] == ["accepted", None]
+        again = client.post(url.format(7), json={"decision": "declined"})
+        assert again.status_code == 409 and again.json()["error"]["code"] == "already_decided"
+
+        early = client.post("/api/v1/sessions/1/finish-preparation", json={})
+        assert early.status_code == 409 and early.json()["error"]["code"] == "recommendations_undecided"
+
+        assert client.delete(url.format(7)).json()["items"][0]["decision"] is None
+        client.post(url.format(7), json={"decision": "declined"})
+        client.post(url.format(8), json={"decision": "accepted"})
+        done = client.post("/api/v1/sessions/1/finish-preparation", json={})
+        assert done.status_code == 200
+        assert (done.json()["session"]["status"], done.json()["warnings"]) == ("reviewed", [])
+        late = client.delete(url.format(7))
+        assert late.status_code == 409 and late.json()["error"]["code"] == "session_not_editable"
+
+    @pytest.mark.parametrize("body", [{}, {"decision": "maybe"}, {"decision": "accepted", "note": "x"}])
+    def test_invalid_decision_body_is_422(self, client, body):
+        assert client.post("/api/v1/sessions/1/recommendations/7/decision", json=body).status_code == 422
+
+    def test_unknown_recommendation_is_404(self, client):
+        response = client.post(
+            "/api/v1/sessions/1/recommendations/99/decision", json={"decision": "accepted"}
+        )
+        assert response.status_code == 404
+
+    def test_a_new_number_present_with_decisions_needs_confirmation(self, client):
+        client.post("/api/v1/sessions/1/recommendations/7/decision", json={"decision": "accepted"})
+        refused = client.patch("/api/v1/sessions/1", json={"participants_present": 6})
+        assert refused.status_code == 409 and refused.json()["error"]["code"] == "decisions_exist"
+        confirmed = client.patch(
+            "/api/v1/sessions/1", json={"participants_present": 6, "confirm_recalculation": True}
+        )
+        assert confirmed.status_code == 200 and confirmed.json()["participants_present"] == 6

@@ -5,18 +5,27 @@ It runs inside the transaction that closes the check-in (T2) or changes the
 number of participants present (T10), so the coach never sees a closed
 session without its recommendations, or a new number with old ones. The
 LLM is not called here: every recommendation gets its template explanation.
+
+Decisions (T4): one per recommendation, warnings too ("Got it" = accepted,
+"Skip" = declined), only while the class is being prepared (session closed).
+Undo deletes the decision; from "Finish preparation" on decisions are final
+(the database refuses the delete as well, DQ41).
 """
 
-from app.core.errors import NotFoundError
+from app.core.errors import AlreadyDecidedError, NotFoundError, SessionNotEditableError
 from app.repositories.recommendation_repository import RecommendationRepository, RecommendationRow
-from app.repositories.session_repository import SessionRepository
+from app.repositories.session_repository import LockedSession, SessionRepository
+from app.schemas.plan import PlanWarning
 from app.schemas.recommendation import (
+    Decision,
     FactorCount,
     RecommendationCard,
     RecommendedExercise,
     RecommendedPlace,
     SessionRecommendations,
 )
+from app.schemas.session import SessionStatus
+from app.services.plan_check import check_plan
 from app.services.recommendation_engine import Counts, most_of_main_part_affected, recommend
 
 
@@ -103,3 +112,67 @@ class RecommendationService:
             most_of_main_part_affected=most_of_main_part_affected(items, affected),
             items=[_card(r) for r in rows],
         )
+
+    async def has_decisions(self, session_id: int) -> bool:
+        return await self._repo.has_decisions(session_id)
+
+    async def undecided_count(self, session_id: int) -> int:
+        return await self._repo.undecided_count(session_id)
+
+    # ---- decisions ----
+
+    async def decide(
+        self, coach_id: int, session_id: int, recommendation_id: int, decision: Decision
+    ) -> SessionRecommendations:
+        """Accept or decline (T4). A second decision is refused: Undo first."""
+        await self._preparing(coach_id, session_id)
+        state = await self._repo.decision_state(session_id, recommendation_id)
+        if state is None:
+            raise NotFoundError(f"Recommendation {recommendation_id} does not exist in session {session_id}")
+        if state.decision is not None or not await self._repo.insert_decision(recommendation_id, decision):
+            raise AlreadyDecidedError(recommendation_id)
+        await self._sessions.commit()
+        return await self.list_for_session(coach_id, session_id)
+
+    async def undo(self, coach_id: int, session_id: int, recommendation_id: int) -> SessionRecommendations:
+        """Delete the decision; without one nothing changes (the same answer for a repeated Undo)."""
+        await self._preparing(coach_id, session_id)
+        state = await self._repo.decision_state(session_id, recommendation_id)
+        if state is None:
+            raise NotFoundError(f"Recommendation {recommendation_id} does not exist in session {session_id}")
+        if state.decision is not None:
+            await self._repo.delete_decision(recommendation_id)
+            await self._sessions.commit()
+        return await self.list_for_session(coach_id, session_id)
+
+    async def _preparing(self, coach_id: int, session_id: int) -> LockedSession:
+        """The session row locked (decisions of one session wait for each other and for
+        "Finish preparation"); decisions change only while the session is closed."""
+        session = await self._sessions.lock_session(coach_id, session_id)
+        if session is None:
+            raise NotFoundError(f"Session {session_id} does not exist")
+        if session.status != SessionStatus.CLOSED:
+            raise SessionNotEditableError(
+                f"Decisions of session {session_id} change only after the check-in is closed and "
+                "before the preparation is finished"
+            )
+        return session
+
+    # ---- the session check before "Finish preparation" ----
+
+    async def new_session_warnings(self, session_id: int, plan_id: int) -> list[PlanWarning]:
+        """BR1–BR8 on the concrete plan of the session (v_session_plan) once more, a safety net:
+        the warnings the plan itself did not have (the coach saw those when finishing the plan).
+        A warning is the same when it names the same rule and the same plan items."""
+        target = await self._repo.target_duration(plan_id)
+        templates = await self._repo.check_templates()
+        known = {
+            (w.rule_id, frozenset(w.item_ids))
+            for w in check_plan(await self._repo.plan_check_items(plan_id), target, templates)
+        }
+        found = check_plan(await self._repo.session_check_items(session_id), target, templates)
+        return [
+            PlanWarning(rule_id=w.rule_id, message=w.message, item_ids=w.item_ids)
+            for w in found
+            if (w.rule_id, frozenset(w.item_ids)) not in known
+        ]

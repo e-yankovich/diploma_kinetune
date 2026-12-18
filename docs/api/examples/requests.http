@@ -177,6 +177,21 @@ GET {{base}}/api/v1/sessions/3/checkins/summary
 ### Recommendations of the closed session 3: lower back 3 of 7 -> alternatives (BR9)
 GET {{base}}/api/v1/sessions/3/recommendations
 
+### Decide the undecided recommendation 8 of session 3 ("Skip")
+POST {{base}}/api/v1/sessions/3/recommendations/8/decision
+Content-Type: application/json
+
+{"decision": "declined"}
+
+### Undo it
+DELETE {{base}}/api/v1/sessions/3/recommendations/8/decision
+
+### Finish preparation: 409 recommendations_undecided while a card has no decision
+POST {{base}}/api/v1/sessions/3/finish-preparation
+Content-Type: application/json
+
+{"confirm_warnings": false}
+
 ### Public check-in form: put the checkin_token of a session (GET /sessions/{id}) in the path
 @token = test_session_04_xxxxxxxxxxxxxxxxxxxxxxxxxxx
 GET {{base}}/api/v1/checkin/{{token}}

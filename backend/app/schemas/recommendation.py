@@ -2,7 +2,7 @@
 
 from enum import StrEnum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.session import SessionStatus
 
@@ -21,6 +21,12 @@ class CheckinFactor(StrEnum):
 class Decision(StrEnum):
     ACCEPTED = "accepted"
     DECLINED = "declined"
+
+
+class DecisionCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    decision: Decision = Field(description='accepted ("Got it" for a warning) or declined ("Skip")')
 
 
 class ExplanationSource(StrEnum):

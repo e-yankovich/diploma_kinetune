@@ -11,14 +11,16 @@ from typing import Annotated
 from fastapi import APIRouter, Path, Query, Response, status
 
 from app.api.auth import CurrentCoach
-from app.api.deps import SessionServiceDep
+from app.api.deps import RecommendationServiceDep, SessionServiceDep
 from app.api.pagination import PageParamsDep
 from app.schemas.errors import COACH_ONLY, CONFLICT, NOT_FOUND, UNAVAILABLE, VALIDATION
 from app.schemas.pagination import Page
-from app.schemas.recommendation import SessionRecommendations
+from app.schemas.recommendation import DecisionCreate, SessionRecommendations
 from app.schemas.session import (
     CheckinCount,
     CheckinSummary,
+    PreparationFinish,
+    PreparationFinishResult,
     SessionClose,
     SessionCreate,
     SessionDetail,
@@ -105,7 +107,8 @@ async def get_session(
     "(409 `session_not_editable`); after the first check-in the date is fixed and the time can move "
     "within the same day (409 `session_date_fixed`). A new plan must be ready. "
     "`participants_present` only after the check-in is closed and before the preparation is "
-    "finished; a new number recalculates all recommendations (their decisions are deleted).",
+    "finished; a new number recalculates all recommendations. If the coach has decided any of them, "
+    "the decisions would be deleted: 409 `decisions_exist` unless `confirm_recalculation` is true.",
     responses={**NOT_FOUND, **CONFLICT},
 )
 async def update_session(
@@ -185,6 +188,65 @@ async def checkin_summary(
     responses=NOT_FOUND,
 )
 async def recommendations(
-    coach: CurrentCoach, service: SessionServiceDep, session_id: SessionId
+    coach: CurrentCoach, service: RecommendationServiceDep, session_id: SessionId
 ) -> SessionRecommendations:
-    return await service.recommendations(coach.id, session_id)
+    return await service.list_for_session(coach.id, session_id)
+
+
+RecommendationId = Annotated[int, Path(gt=0)]
+
+
+@router.post(
+    "/sessions/{session_id}/recommendations/{recommendation_id}/decision",
+    response_model=SessionRecommendations,
+    summary="Accept or decline a recommendation",
+    description='One decision per recommendation, warnings too (`accepted` = "Got it", '
+    '`declined` = "Skip"), only while the session is `closed` (else 409 '
+    "`session_not_editable`). A second decision answers 409 `already_decided`: undo the first one. "
+    "The answer is the whole list, as after any change. The plan never changes: an accepted "
+    "replacement or alternative changes only the concrete plan of this session.",
+    responses={**NOT_FOUND, **CONFLICT},
+)
+async def decide(
+    coach: CurrentCoach,
+    service: RecommendationServiceDep,
+    session_id: SessionId,
+    recommendation_id: RecommendationId,
+    data: DecisionCreate,
+) -> SessionRecommendations:
+    return await service.decide(coach.id, session_id, recommendation_id, data.decision)
+
+
+@router.delete(
+    "/sessions/{session_id}/recommendations/{recommendation_id}/decision",
+    response_model=SessionRecommendations,
+    summary="Undo a decision",
+    description="Deletes the decision: the recommendation is undecided again. Only while the session "
+    'is `closed`; from "Finish preparation" on decisions are final (409 `session_not_editable`). '
+    "Without a decision nothing changes. Answers the whole list.",
+    responses={**NOT_FOUND, **CONFLICT},
+)
+async def undo(
+    coach: CurrentCoach,
+    service: RecommendationServiceDep,
+    session_id: SessionId,
+    recommendation_id: RecommendationId,
+) -> SessionRecommendations:
+    return await service.undo(coach.id, session_id, recommendation_id)
+
+
+@router.post(
+    "/sessions/{session_id}/finish-preparation",
+    response_model=PreparationFinishResult,
+    summary="Finish preparation (the class starts)",
+    description="closed -> reviewed. Every recommendation needs a decision (409 "
+    "`recommendations_undecided`). Then the concrete plan of the session is checked by BR1–BR8 once "
+    "more; `warnings` lists what the plan itself did not have. With new warnings the session stays "
+    '`closed` until the request is sent with `confirm_warnings: true` ("Finish anyway"). From '
+    "now on the decisions and the number of participants present are fixed.",
+    responses={**NOT_FOUND, **CONFLICT},
+)
+async def finish_preparation(
+    coach: CurrentCoach, service: SessionServiceDep, session_id: SessionId, data: PreparationFinish
+) -> PreparationFinishResult:
+    return await service.finish_preparation(coach.id, session_id, data.confirm_warnings)

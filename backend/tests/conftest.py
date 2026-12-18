@@ -11,6 +11,7 @@ from app.api.deps import (
     get_checkin_service,
     get_exercise_service,
     get_plan_service,
+    get_recommendation_service,
     get_session_service,
 )
 from app.core.config import Settings, get_settings
@@ -31,6 +32,7 @@ from tests.fakes import (
     ankle_library,
     demo_plans,
     demo_sessions,
+    recommendation_service,
     session_service,
 )
 
@@ -91,6 +93,9 @@ def app(repository, plans, sessions, recommendations, checkins, settings):
     application.dependency_overrides[get_exercise_service] = lambda: ExerciseService(repository)
     application.dependency_overrides[get_plan_service] = lambda: PlanService(plans)
     application.dependency_overrides[get_session_service] = lambda: session_service(sessions, recommendations)
+    application.dependency_overrides[get_recommendation_service] = lambda: recommendation_service(
+        sessions, recommendations
+    )
     application.dependency_overrides[get_checkin_service] = lambda: CheckinService(checkins)
     application.dependency_overrides[get_account_repository] = lambda: FakeAccountRepository()
     application.dependency_overrides[get_settings] = lambda: settings

@@ -157,7 +157,7 @@ All fields of SessionSummary, plus `checkin_token` (43 characters; the participa
 | Model | Used by | Fields |
 |---|---|---|
 | SessionCreate | `POST /sessions` | `plan_id`, `group_name` (1–80), `starts_at` (date-time with offset), all required |
-| SessionUpdate | `PATCH /sessions/{id}` | `plan_id`, `group_name`, `starts_at`, `participants_present` (1–200), all optional, no `null` |
+| SessionUpdate | `PATCH /sessions/{id}` | `plan_id`, `group_name`, `starts_at`, `participants_present` (1–200), all optional, no `null`; `confirm_recalculation` (boolean, default false) |
 | SessionClose | `POST /sessions/{id}/close` | `participants_present` (1–200), required |
 
 ## CheckinCount, CheckinSummary
@@ -172,6 +172,12 @@ All fields of SessionSummary, plus `checkin_token` (43 characters; the participa
 - **RecommendedPlace**: `plan_item_id`, `pair_plan_item_id` (the other side of a left/right pair or null), `phase`, `side`, `exercise` (RecommendedExercise), `reps_count`, `pair_reps_count`.
 - **RecommendedExercise**: `id`, `name`.
 - **FactorCount**: `factor` ([CheckinFactor](#checkinfactor)), `body_area_id` and `body_area_name` (only for discomfort), `count`.
+
+## DecisionCreate, PreparationFinish, PreparationFinishResult
+
+- **DecisionCreate**: `decision` ([Decision](#decision)). Unknown fields are refused.
+- **PreparationFinish**: `confirm_warnings` (boolean, default false: "Finish anyway").
+- **PreparationFinishResult**: `session` ([SessionDetail](#sessiondetail): `reviewed` when finished, still `closed` when not), `warnings` (PlanWarning: the new warnings of the session plan).
 
 ## CheckinForm, CheckinCreate (public)
 

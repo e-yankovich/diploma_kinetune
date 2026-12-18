@@ -111,7 +111,13 @@ class PlanRepository(Protocol):
     async def get_exercise_flags(self, exercise_id: int) -> ExerciseFlags | None: ...
     async def duplicate_plan(self, plan_id: int, title: str | None) -> int: ...
     async def commit(self) -> None: ...
-    async def list_check_items(self, plan_id: int) -> list[CheckItem]: ...
+    async def list_check_items(self, plan_id: int) -> list[CheckItem]:
+        """Items in class order with what the rules need: mode, difficulty, body areas, compensations.
+
+        Fixed number of queries whatever the plan size (NFR2: ≤ 1 s for 20 exercises).
+        """
+        return await load_check_items(self._session, v_plan_item, v_plan_item.c.plan_id == plan_id)
+
     async def rule_templates(self) -> dict[int, str]: ...
 
 
@@ -361,6 +367,42 @@ class SqlAlchemyPlanRepository:
             select(Rule.id, Rule.explanation).where(Rule.id.in_(PLAN_CHECK_RULES))
         )
         return {rule_id: text for rule_id, text in result}
+
+
+async def load_check_items(session: AsyncSession, source, condition) -> list[CheckItem]:
+    """The check items of a plan view in class order: v_plan_item (the plan) or v_session_plan
+    (the concrete plan of a session: the exercise after accepted replacements). Both views
+    have plan_item_id, seq, phase, side, exercise_id and duration_sec."""
+    stmt = (
+        select(source, Exercise)
+        .join(Exercise, Exercise.id == source.c.exercise_id)
+        .where(condition)
+        .order_by(source.c.seq)
+        .options(
+            selectinload(Exercise.joints).joinedload(ExerciseJoint.joint),
+            selectinload(Exercise.muscles).joinedload(ExerciseMuscle.muscle),
+            selectinload(Exercise.compensations),
+            selectinload(Exercise.families),
+        )
+    )
+    result = await session.execute(stmt)
+    exercises: dict[int, CheckExercise] = {}
+    items = []
+    for row in result:
+        ex = row.Exercise
+        if ex.id not in exercises:
+            exercises[ex.id] = _check_exercise(ex)
+        items.append(
+            CheckItem(
+                id=row.plan_item_id,
+                seq=row.seq,
+                phase=row.phase,
+                side=row.side,
+                duration_sec=row.duration_sec,
+                exercise=exercises[ex.id],
+            )
+        )
+    return items
 
 
 def _check_exercise(ex: Exercise) -> CheckExercise:

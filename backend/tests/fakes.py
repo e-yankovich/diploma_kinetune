@@ -15,7 +15,12 @@ from app.repositories.plan_repository import (
     PlanItemRow,
     PlanRow,
 )
-from app.repositories.recommendation_repository import EngineInput, RecommendationRow
+from app.repositories.recommendation_repository import (
+    DecisionState,
+    EngineInput,
+    FactorRow,
+    RecommendationRow,
+)
 from app.repositories.session_repository import (
     DiscomfortRow,
     LockedSession,
@@ -616,6 +621,9 @@ class FakeRecommendationRepository:
     rows: dict[int, list[RecommendationRow]] = field(default_factory=dict)
     inserted: list[tuple[int, list]] = field(default_factory=list)
     deleted: list[int] = field(default_factory=list)
+    decisions: dict[int, str] = field(default_factory=dict)
+    plan_check: list[CheckItem] = field(default_factory=list)  # the plan (v_plan_item)
+    session_check: list[CheckItem] = field(default_factory=list)  # the session plan (v_session_plan)
 
     async def plan_items(self, plan_id):
         return self.data.items
@@ -628,10 +636,76 @@ class FakeRecommendationRepository:
 
     async def delete_for_session(self, session_id):
         self.deleted.append(session_id)
-        self.rows.pop(session_id, None)
+        for r in self.rows.pop(session_id, []):
+            self.decisions.pop(r.id, None)
 
     async def list_for_session(self, session_id):
-        return self.rows.get(session_id, [])
+        return [replace(r, decision=self.decisions.get(r.id)) for r in self.rows.get(session_id, [])]
+
+    async def target_duration(self, plan_id):
+        return self.data.target_duration_min
+
+    async def decision_state(self, session_id, recommendation_id):
+        if not any(r.id == recommendation_id for r in self.rows.get(session_id, [])):
+            return None
+        return DecisionState(recommendation_id, self.decisions.get(recommendation_id))
+
+    async def insert_decision(self, recommendation_id, decision):
+        if recommendation_id in self.decisions:
+            return False
+        self.decisions[recommendation_id] = str(decision)
+        return True
+
+    async def delete_decision(self, recommendation_id):
+        self.decisions.pop(recommendation_id, None)
+
+    async def has_decisions(self, session_id):
+        return any(r.id in self.decisions for r in self.rows.get(session_id, []))
+
+    async def undecided_count(self, session_id):
+        return sum(r.id not in self.decisions for r in self.rows.get(session_id, []))
+
+    async def plan_check_items(self, plan_id):
+        return self.plan_check
+
+    async def session_check_items(self, session_id):
+        return self.session_check
+
+    async def check_templates(self):
+        return RULE_TEMPLATES
+
+
+def card(id: int, item_id: int, *, rule_id: int = 10) -> RecommendationRow:
+    """A saved recommendation of session 1 (rule 10 replacement, 11 warning), undecided."""
+    return RecommendationRow(
+        id=id,
+        rule_id=rule_id,
+        form="replacement",
+        is_warning=rule_id == 11,
+        plan_item_id=item_id,
+        pair_plan_item_id=None,
+        phase="main",
+        side="both",
+        seq=item_id,
+        exercise_id=1,
+        exercise_name="Forward bend",
+        reps_count=10,
+        pair_reps_count=None,
+        candidate_id=None if rule_id == 11 else 2,
+        candidate_name=None if rule_id == 11 else "Seated bend",
+        candidate_reps_count=None if rule_id == 11 else 10,
+        pair_candidate_reps_count=None,
+        affected_count=2,
+        explanation="text",
+        explanation_source="template",
+        decision=None,
+        factors=[FactorRow("discomfort", 1, "Lower back", 2)],
+    )
+
+
+def recommendation_service(sessions, recommendations=None):
+    recs = recommendations if recommendations is not None else FakeRecommendationRepository()
+    return RecommendationService(recs, sessions)
 
 
 def session_service(sessions, recommendations=None, clock=lambda: NOW):

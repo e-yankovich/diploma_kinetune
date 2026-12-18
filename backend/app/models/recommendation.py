@@ -8,11 +8,12 @@ Consistency rules (DQ01, DQ02, DQ33, DQ41, DQ43) are database triggers as well.
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, SmallInteger, Text
+from sqlalchemy import ARRAY, Boolean, Column, DateTime, ForeignKey, Integer, SmallInteger, Table, Text
 from sqlalchemy.dialects.postgresql import ENUM
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import SCHEMA, Base
+from app.models.plan import PHASE, SIDE
 
 # PostgreSQL enum types created by migrations 0001 and 0007 (create_type=False: never created here)
 RECOMMENDATION_FORM = ENUM(
@@ -64,3 +65,28 @@ class RecommendationDecision(Base):
     )
     decision: Mapped[str] = mapped_column(DECISION_TYPE)
     decided_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+# View v_session_plan (migrations 0001, 0007): the concrete plan of a session = the plan
+# with the accepted replacements (the candidate and its repetitions); accepted alternatives
+# are listed next to the original. Input of the session check before "Finish preparation".
+v_session_plan = Table(
+    "v_session_plan",
+    Base.metadata,
+    Column("session_id", Integer),
+    Column("plan_id", Integer),
+    Column("plan_item_id", Integer),
+    Column("seq", Integer),
+    Column("phase", PHASE),
+    Column("position", SmallInteger),
+    Column("exercise_id", Integer),
+    Column("original_exercise_id", Integer),
+    Column("is_replaced", Boolean),
+    Column("replacement_recommendation_id", Integer),
+    Column("alternative_exercise_ids", ARRAY(Integer)),
+    Column("side", SIDE),
+    Column("reps_count", SmallInteger),
+    Column("duration_sec", Integer),
+    Column("original_reps_count", SmallInteger),
+    Column("alternative_reps_counts", ARRAY(SmallInteger)),
+)
