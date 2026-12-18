@@ -264,14 +264,39 @@ COMMIT;   -- deferred UNIQUE (plan_id, phase, position) checked here
 - **Locked plan.** A plan whose check-in is closed in any session cannot change (DQ31). The API checks `plan_is_locked()` after locking the plan row and offers a copy (T9); the trigger is the final guarantee. The plan of an open session can change; it goes back to `draft`.
 - **Status.** A change moves the plan back to `draft`. Finishing the plan is a short transaction of its own (`POST /plans/{id}/finish`): lock the plan row, run the BR1–BR8 check, then `draft` → `completed` and, without warnings or after "Finish anyway", → `reviewed`, one step per `UPDATE` as the trigger requires. A target duration is required (DQ29).
 
-#### T6 — Coach marks the class as done (US3.5)
+#### T6 — The class is done ("Finish class", automatic completion; US5.2)
+
+"Finish class" (`POST /sessions/{id}/finish`):
+
+```sql
+BEGIN;
+  SELECT ... FROM session WHERE id = :sid AND coach_id = :coach FOR UPDATE;   -- status, check-ins
+  UPDATE session SET status = 'done' WHERE id = :sid;                         -- from 'reviewed'
+COMMIT;
+```
+
+A class **without check-ins** that is still `open` is finished with the number of people who came. The status trigger allows one step per `UPDATE` (DQ04), so the same transaction makes three:
+
+```sql
+BEGIN;
+  SELECT ... FROM session WHERE id = :sid AND coach_id = :coach FOR UPDATE;   -- open, no check-ins
+  UPDATE session SET status = 'closed', participants_present = :n WHERE id = :sid;  -- plan must be reviewed (DQ30)
+  UPDATE session SET status = 'reviewed' WHERE id = :sid;   -- no check-ins, no recommendations (DQ32)
+  UPDATE session SET status = 'done'     WHERE id = :sid;
+COMMIT;
+```
+
+The row lock makes a late check-in wait (it locks the session `FOR SHARE`), so "no check-ins" cannot change meanwhile; after the commit the check-in link answers "closed". Any failure rolls back all three steps.
+
+**Automatic completion** (decided 10 Dec 2026): a `reviewed` session becomes `done` 15 minutes after its planned end (start + calculated plan duration). There is no scheduler; when the coach's sessions are read, the backend first runs one statement and commits it:
 
 ```sql
 UPDATE session SET status = 'done'
- WHERE id = :sid AND status = 'reviewed';
+ WHERE id IN (SELECT s.id FROM session s ... WHERE s.coach_id = :coach
+                AND s.status = 'reviewed' AND s.starts_at + <plan duration> < :now - interval '15 minutes');
 ```
 
-This is a single statement and therefore atomic by itself. `participants_present` was entered when the check-in was closed (T2) and could be changed while the session was `closed` (T10); from `reviewed` on it is fixed (DQ39). The CHECK constraint keeps it not NULL from `closed` on (DQ05).
+It is atomic by itself and changes only `reviewed` sessions, so it never races with the coach's decisions (those need `closed`). Two requests at the same moment both try the update; the second finds nothing left to change. `participants_present` was entered when the check-in was closed (T2) and could be changed while the session was `closed` (T10); from `reviewed` on it is fixed (DQ39). The CHECK constraint keeps it not NULL from `closed` on (DQ05).
 
 #### T7 — Admin revokes a role or deactivates a user
 

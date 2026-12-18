@@ -9,6 +9,7 @@ import { Layout } from './components/Layout';
 import { RequireAuth } from './components/RequireAuth';
 import { AboutPage } from './pages/AboutPage';
 import { CheckinPage } from './pages/CheckinPage';
+import { ClassViewPage } from './pages/ClassViewPage';
 import { ExerciseDetailPage } from './pages/ExerciseDetailPage';
 import { ExerciseListPage } from './pages/ExerciseListPage';
 import { FamiliesPage } from './pages/FamiliesPage';
@@ -59,6 +60,7 @@ export function App() {
             {/* one route for /plans/new and /plans/:id: creating the plan keeps the same page */}
             <Route path="/plans/:id" element={<PlanBuilderPage />} />
             <Route path="/sessions/:id" element={<SessionPage />} />
+            <Route path="/sessions/:id/class" element={<ClassViewPage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>

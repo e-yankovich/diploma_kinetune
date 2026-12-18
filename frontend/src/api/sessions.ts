@@ -6,6 +6,7 @@ import type {
   Page,
   PlanSummary,
   PreparationFinishResult,
+  SessionClassPlan,
   SessionDetail,
   SessionRecommendations,
   SessionScope,
@@ -109,6 +110,22 @@ export function finishPreparation(
   return apiPost<PreparationFinishResult>(`/sessions/${id}/finish-preparation`, {
     confirm_warnings: confirmWarnings,
   });
+}
+
+/** The plan of the class with the coach's decisions (class view; any session status). */
+export function getClassPlan(id: number): Promise<SessionClassPlan> {
+  return apiGet<SessionClassPlan>(`/sessions/${id}/plan`);
+}
+
+/**
+ * "Finish class": reviewed -> done, cannot be undone. A class without check-ins that is
+ * still open sends the number present and is completed at once.
+ */
+export function finishClass(id: number, participantsPresent?: number): Promise<SessionDetail> {
+  return apiPost<SessionDetail>(
+    `/sessions/${id}/finish`,
+    participantsPresent === undefined ? {} : { participants_present: participantsPresent },
+  );
 }
 
 export function listSchedulablePlans(

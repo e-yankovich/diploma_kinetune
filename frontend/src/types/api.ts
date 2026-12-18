@@ -373,3 +373,42 @@ export interface PreparationFinishResult {
   /** warnings of the session plan that the plan itself did not have */
   warnings: PlanWarning[];
 }
+
+// ---- the class view (docs/api/reference/sessions.md) ----
+
+export interface ClassExercise {
+  id: number;
+  name: string;
+  is_symmetric: boolean;
+}
+
+/** An accepted alternative: shown next to the original, both for the whole group. */
+export interface ClassVersion {
+  exercise: ClassExercise;
+  reps_count: number;
+  duration_sec: number;
+}
+
+export interface ClassItem {
+  plan_item_id: number;
+  phase: Phase;
+  position: number;
+  side: Side;
+  /** the exercise done: the candidate of an accepted replacement */
+  exercise: ClassExercise;
+  reps_count: number;
+  duration_sec: number;
+  /** the plan's exercise when an accepted replacement took its place (no mark in the UI) */
+  replaced_exercise: ClassExercise | null;
+  alternatives: ClassVersion[];
+  /** an accepted warning: fewer reps, a smaller range, a slower pace */
+  keep_in_mind: boolean;
+}
+
+export interface SessionClassPlan {
+  session_id: number;
+  status: SessionStatus;
+  duration_sec: number;
+  /** in class order */
+  items: ClassItem[];
+}

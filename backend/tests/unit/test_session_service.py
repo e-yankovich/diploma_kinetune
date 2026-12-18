@@ -15,6 +15,7 @@ from app.core.errors import (
     SessionNotEditableError,
 )
 from app.core.studio import STUDIO_TIME_ZONE
+from app.repositories.session_repository import ClassExerciseRow, ClassItemRow, ClassVersionRow
 from app.schemas.pagination import PageParams
 from app.schemas.session import (
     SessionCreate,
@@ -210,3 +211,114 @@ class TestClose:
         repo.plan_status[1] = "completed"
         with pytest.raises(PlanNotReadyError):
             run(service.close_checkin(COACH.id, 1, 8))
+
+
+class TestFinishClass:
+    def test_ready_class_becomes_done(self, service, repo):
+        repo.sessions[1] = make_session_row(
+            1, datetime(2026, 12, 15, 17, 0, tzinfo=UTC), status="reviewed", participants_present=8
+        )
+        detail = run(service.finish_class(COACH.id, 1, None))
+        assert repo.updates == [(1, {"status": "done"})]
+        assert detail.status == "done"
+        assert detail.display_status == SessionDisplayStatus.COMPLETED
+
+    def test_open_class_without_checkins_goes_to_done_in_one_step(self, service, repo):
+        commits = repo.commits
+        detail = run(service.finish_class(COACH.id, 2, 6))
+        assert repo.updates == [
+            (2, {"status": "closed", "participants_present": 6}),
+            (2, {"status": "reviewed"}),
+            (2, {"status": "done"}),
+        ]
+        assert repo.commits == commits + 1
+        assert detail.participants_present == 6
+
+    def test_open_class_without_checkins_needs_the_number(self, service, repo):
+        with pytest.raises(InvalidValueError) as error:
+            run(service.finish_class(COACH.id, 2, None))
+        assert error.value.details[0]["location"] == "body.participants_present"
+        assert repo.updates == []
+
+    def test_number_only_for_an_open_class(self, service, repo):
+        repo.sessions[1] = make_session_row(
+            1, datetime(2026, 12, 15, 17, 0, tzinfo=UTC), status="reviewed", participants_present=8
+        )
+        with pytest.raises(InvalidValueError):
+            run(service.finish_class(COACH.id, 1, 9))
+        assert repo.updates == []
+
+    def test_open_class_needs_a_ready_plan(self, service, repo):
+        repo.sessions[2] = make_session_row(2, datetime(2026, 12, 22, 17, 0, tzinfo=UTC), plan_id=5)
+        with pytest.raises(PlanNotReadyError):
+            run(service.finish_class(COACH.id, 2, 6))
+
+    @pytest.mark.parametrize(
+        ("session_id", "status", "checkins"),
+        [(1, "open", 4), (1, "closed", 4), (1, "done", 4)],
+    )
+    def test_refused_with_checkins_open_while_preparing_and_when_done(
+        self, service, repo, session_id, status, checkins
+    ):
+        repo.sessions[session_id] = make_session_row(
+            session_id,
+            datetime(2026, 12, 15, 17, 0, tzinfo=UTC),
+            status=status,
+            checkin_count=checkins,
+            participants_present=None if status == "open" else 8,
+        )
+        with pytest.raises(SessionNotEditableError):
+            run(service.finish_class(COACH.id, session_id, 8 if status == "open" else None))
+        assert repo.updates == []
+
+    def test_unknown_session(self, service):
+        with pytest.raises(NotFoundError):
+            run(service.finish_class(OTHER_COACH, 1, None))
+
+
+class TestAutoComplete:
+    def test_ready_class_is_done_15_minutes_after_its_planned_end(self, repo):
+        # planned end 17:45 UTC; done after 18:00, not at 17:59
+        repo.sessions[1] = make_session_row(
+            1, datetime(2026, 12, 15, 17, 0, tzinfo=UTC), status="reviewed", participants_present=8
+        )
+        before = session_service(repo, clock=lambda: datetime(2026, 12, 15, 17, 59, tzinfo=UTC))
+        assert run(before.get_session(COACH.id, 1)).status == "reviewed"
+        after = session_service(repo, clock=lambda: datetime(2026, 12, 15, 18, 1, tzinfo=UTC))
+        assert run(after.get_session(COACH.id, 1)).status == "done"
+        assert repo.completed == [1]
+
+    def test_open_and_closed_classes_are_never_completed(self, repo):
+        repo.sessions[2] = make_session_row(
+            2, datetime(2026, 12, 15, 8, 0, tzinfo=UTC), status="closed", participants_present=5
+        )
+        late = session_service(repo, clock=lambda: datetime(2026, 12, 16, 12, 0, tzinfo=UTC))
+        page = run(late.list_sessions(COACH.id, SessionScope.PAST, PageParams()))
+        assert {s.status for s in page.items} == {"open", "closed"}
+        assert repo.completed == []
+
+
+class TestClassPlan:
+    def test_maps_the_items_with_replacements_alternatives_and_advice(self, service, repo):
+        pigeon = ClassExerciseRow(30, "Pigeon Stretch – Dynamic", False)
+        figure_four = ClassExerciseRow(31, "Supine Figure-Four Stretch – Dynamic", False)
+        neck = ClassExerciseRow(1, "Neck Circles – Dynamic", True)
+        legs = ClassExerciseRow(2, "Leg Swings", False)
+        repo.class_items[1] = [
+            ClassItemRow(
+                101, "warm_up", 1, "both", neck, 20, 80, None, [ClassVersionRow(legs, 10, 40)], False
+            ),
+            ClassItemRow(112, "main", 1, "both", figure_four, 30, 120, pigeon, [], True),
+        ]
+        plan = run(service.class_plan(COACH.id, 1))
+        assert plan.duration_sec == 200
+        first, second = plan.items
+        assert first.alternatives[0].exercise.name == "Leg Swings"
+        assert first.replaced_exercise is None and not first.keep_in_mind
+        assert second.exercise.name == "Supine Figure-Four Stretch – Dynamic"
+        assert second.replaced_exercise.name == "Pigeon Stretch – Dynamic"
+        assert second.keep_in_mind
+
+    def test_unknown_session(self, service):
+        with pytest.raises(NotFoundError):
+            run(service.class_plan(OTHER_COACH, 1))

@@ -2,6 +2,15 @@
 
 All notable changes to the Kinetune API. Versions follow semantic versioning.
 
+## 0.13.0 — 2026-12-18
+
+Added (class view and "Finish class", US5.2):
+- `GET /api/v1/sessions/{session_id}/plan`: the plan of the class with the coach's decisions (view `v_session_plan`), in any session status: an accepted replacement takes the place of its item (`replaced_exercise` names the original), accepted alternatives are listed next to the original with their repetitions and duration, an accepted warning sets `keep_in_mind`. No participant data.
+- `POST /api/v1/sessions/{session_id}/finish`: "Finish class", `reviewed` → `done`, cannot be undone. A class without check-ins that is still open sends `participants_present` and goes `open` → `closed` → `reviewed` → `done` in one transaction. Errors `409 session_not_editable` (check-ins but the check-in open, preparation not finished, already completed), `422` for a missing or unneeded `participants_present`.
+
+Changed:
+- Reading the coach's sessions (`GET /sessions`, `GET /sessions/{id}` and the endpoints that return a session) first completes every `reviewed` session whose planned end was more than 15 minutes ago (`done`). Sessions still `open` or `closed` are never changed.
+
 ## 0.12.0 — 2026-12-18
 
 Added (decisions and "Finish preparation", US5.1):

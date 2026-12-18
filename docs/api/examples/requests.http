@@ -192,6 +192,22 @@ Content-Type: application/json
 
 {"confirm_warnings": false}
 
+### Class view: the plan of the class with the decisions (any status)
+GET {{base}}/api/v1/sessions/2/plan
+
+### Finish class: reviewed -> done (session 2 of the test data is ready)
+POST {{base}}/api/v1/sessions/2/finish
+Content-Type: application/json
+
+{}
+
+### Finish a class without check-ins: the number of people who came (open -> done).
+### Session 4 of the test data has check-ins: 409 session_not_editable (close it and prepare first)
+POST {{base}}/api/v1/sessions/4/finish
+Content-Type: application/json
+
+{"participants_present": 6}
+
 ### Public check-in form: put the checkin_token of a session (GET /sessions/{id}) in the path
 @token = test_session_04_xxxxxxxxxxxxxxxxxxxxxxxxxxx
 GET {{base}}/api/v1/checkin/{{token}}

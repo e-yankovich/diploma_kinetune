@@ -39,7 +39,7 @@ The API never returns `200` for an error, and never returns stack traces or SQL 
 | 409 | `plan_locked` | A change of a locked plan (a session that uses it has its check-in closed) | Copy the plan (`POST /plans/{id}/copies`) and change the copy |
 | 409 | `target_duration_missing` | Finish of a plan without a target duration | Set `target_duration_min` (`PATCH /plans/{id}`), then finish again |
 | 409 | `plan_not_ready` | A session with a plan that is not ready (draft or completed): create, change the plan, close the check-in | Finish the plan, then repeat |
-| 409 | `session_not_editable` | The session status does not allow the change: details after the check-in is closed, participants present before it is closed, delete after it is closed, decisions or "Finish preparation" outside `closed` | Reload the session |
+| 409 | `session_not_editable` | The session status does not allow the change: details after the check-in is closed, participants present before it is closed, delete after it is closed, decisions or "Finish preparation" outside `closed`, "Finish class" before the preparation is finished or after the class is completed | Reload the session |
 | 409 | `session_date_fixed` | A new day for a session that already has check-ins | Keep the day; only the time can move |
 | 409 | `session_has_checkins` | Delete of a session with check-ins | Keep the session |
 | 409 | `already_decided` | A decision on a recommendation that already has one | Undo it (`DELETE …/decision`), then decide again |

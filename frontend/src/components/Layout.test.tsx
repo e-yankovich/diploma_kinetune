@@ -98,5 +98,7 @@ describe('parentPath', () => {
     expect(parentPath('/plans/4')).toBe('/plans');
     expect(parentPath('/plans/new')).toBe('/plans');
     expect(parentPath('/settings')).toBe('/sessions');
+    expect(parentPath('/sessions/4/class')).toBe('/sessions/4');
+    expect(parentPath('/sessions/4')).toBe('/sessions');
   });
 });

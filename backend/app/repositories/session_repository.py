@@ -12,10 +12,23 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
-from sqlalchemy import ColumnElement, Select, delete, func, insert, literal_column, or_, select, update
+from sqlalchemy import (
+    ColumnElement,
+    Select,
+    delete,
+    func,
+    insert,
+    literal_column,
+    or_,
+    select,
+    text,
+    update,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.library import Exercise
 from app.models.plan import Plan, v_plan_item
+from app.models.recommendation import Recommendation, RecommendationDecision, v_session_plan
 from app.models.session import (
     Checkin,
     TrainingSession,
@@ -85,6 +98,52 @@ class DiscomfortRow:
     count: int
 
 
+@dataclass(frozen=True)
+class ClassExerciseRow:
+    id: int
+    name: str
+    is_symmetric: bool
+
+
+@dataclass(frozen=True)
+class ClassVersionRow:
+    exercise: ClassExerciseRow
+    reps_count: int
+    duration_sec: int
+
+
+@dataclass(frozen=True)
+class ClassItemRow:
+    """One item of the concrete plan of a session (v_session_plan)."""
+
+    plan_item_id: int
+    phase: str
+    position: int
+    side: str
+    exercise: ClassExerciseRow
+    reps_count: int
+    duration_sec: int
+    replaced_exercise: ClassExerciseRow | None
+    alternatives: list[ClassVersionRow]
+    keep_in_mind: bool
+
+
+# accepted alternatives of each item with their duration on the item's side
+_ALTERNATIVES = text(
+    """
+    SELECT sp.plan_item_id, e.id, e.name, e.is_symmetric, a.reps_count,
+           kinetune.item_duration_sec(a.reps_count, e.rep_duration_sec, e.is_symmetric, sp.side)
+               AS duration_sec
+      FROM kinetune.v_session_plan sp
+     CROSS JOIN LATERAL unnest(sp.alternative_exercise_ids, sp.alternative_reps_counts)
+           WITH ORDINALITY AS a(exercise_id, reps_count, ord)
+      JOIN kinetune.exercise e ON e.id = a.exercise_id
+     WHERE sp.session_id = :session_id
+     ORDER BY sp.seq, a.ord
+    """
+)
+
+
 class SessionRepository(Protocol):
     async def list_sessions(
         self, coach_id: int, scope: SessionScope, page: PageParams
@@ -98,6 +157,8 @@ class SessionRepository(Protocol):
     async def group_names(self, coach_id: int, q: str | None) -> list[str]: ...
     async def checkin_count(self, coach_id: int, session_id: int) -> tuple[int, str] | None: ...
     async def checkin_summary(self, session_id: int) -> tuple[SummaryRow, list[DiscomfortRow]]: ...
+    async def class_plan(self, session_id: int) -> list[ClassItemRow]: ...
+    async def complete_ended(self, coach_id: int, ended_before: datetime) -> int: ...
     async def commit(self) -> None: ...
 
 
@@ -278,6 +339,87 @@ class SqlAlchemySessionRepository:
             )
             for a in areas
         ]
+
+    async def class_plan(self, session_id: int) -> list[ClassItemRow]:
+        """The plan of the class: the plan items with the accepted replacements, alternatives
+        and warnings of the session (v_session_plan), in class order."""
+        done = Exercise.__table__.alias("done")
+        original = Exercise.__table__.alias("original")
+        sp = v_session_plan.c
+        rows = await self._session.execute(
+            select(
+                sp.plan_item_id,
+                sp.phase,
+                sp.position,
+                sp.side,
+                sp.reps_count,
+                sp.duration_sec,
+                sp.is_replaced,
+                done.c.id.label("exercise_id"),
+                done.c.name.label("exercise_name"),
+                done.c.is_symmetric.label("exercise_is_symmetric"),
+                original.c.id.label("original_id"),
+                original.c.name.label("original_name"),
+                original.c.is_symmetric.label("original_is_symmetric"),
+            )
+            .join(done, done.c.id == sp.exercise_id)
+            .join(original, original.c.id == sp.original_exercise_id)
+            .where(sp.session_id == session_id)
+            .order_by(sp.seq)
+        )
+        alternatives: dict[int, list[ClassVersionRow]] = {}
+        for a in await self._session.execute(_ALTERNATIVES, {"session_id": session_id}):
+            alternatives.setdefault(a.plan_item_id, []).append(
+                ClassVersionRow(ClassExerciseRow(a.id, a.name, a.is_symmetric), a.reps_count, a.duration_sec)
+            )
+        # accepted warnings: the general advice applies to the item, or to both items of a pair
+        warned: set[int] = set()
+        for w in await self._session.execute(
+            select(Recommendation.plan_item_id, Recommendation.pair_plan_item_id)
+            .join(RecommendationDecision, RecommendationDecision.recommendation_id == Recommendation.id)
+            .where(
+                Recommendation.session_id == session_id,
+                Recommendation.is_warning,
+                RecommendationDecision.decision == "accepted",
+            )
+        ):
+            warned.update(i for i in (w.plan_item_id, w.pair_plan_item_id) if i is not None)
+        return [
+            ClassItemRow(
+                plan_item_id=r.plan_item_id,
+                phase=r.phase,
+                position=r.position,
+                side=r.side,
+                exercise=ClassExerciseRow(r.exercise_id, r.exercise_name, r.exercise_is_symmetric),
+                reps_count=r.reps_count,
+                duration_sec=r.duration_sec,
+                replaced_exercise=(
+                    ClassExerciseRow(r.original_id, r.original_name, r.original_is_symmetric)
+                    if r.is_replaced
+                    else None
+                ),
+                alternatives=alternatives.get(r.plan_item_id, []),
+                keep_in_mind=r.plan_item_id in warned,
+            )
+            for r in rows
+        ]
+
+    async def complete_ended(self, coach_id: int, ended_before: datetime) -> int:
+        """reviewed -> done for the coach's sessions whose planned end is before ended_before
+        (the automatic "Finish class"). Sessions still open or closed are never changed."""
+        stmt, calculated = _sessions_query(coach_id)
+        ended = (
+            stmt.with_only_columns(TrainingSession.id)
+            .where(TrainingSession.status == "reviewed", calculated["ends_at"] < ended_before)
+            .scalar_subquery()
+        )
+        result = await self._session.execute(
+            update(TrainingSession)
+            .where(TrainingSession.id.in_(ended))
+            .values(status="done")
+            .execution_options(synchronize_session=False)
+        )
+        return result.rowcount or 0
 
     async def commit(self) -> None:
         await self._session.commit()

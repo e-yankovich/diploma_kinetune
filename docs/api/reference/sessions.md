@@ -1,6 +1,6 @@
 # Reference: sessions
 
-A session is one class: a date and time, a group name and one ready plan (US3.1). Each session has a participant link for the anonymous check-in (US3.2). The coach watches the number of check-ins, closes the check-in with the number of participants present (US3.5) and sees only aggregated answers (US3.4). [Changelog](../CHANGELOG.md).
+A session is one class: a date and time, a group name and one ready plan (US3.1). Each session has a participant link for the anonymous check-in (US3.2). The coach watches the number of check-ins, closes the check-in with the number of participants present (US3.5) and sees only aggregated answers (US3.4). Then the coach decides the recommendations (US4.1–US5.1), teaches from the class plan and finishes the class (US5.2). [Changelog](../CHANGELOG.md).
 
 Base path: `/api/v1` · Authentication: **coach** (the same as [plans](plans.md#authentication)) · All responses are JSON.
 
@@ -16,6 +16,8 @@ Base path: `/api/v1` · Authentication: **coach** (the same as [plans](plans.md#
 - [GET /api/v1/sessions/{session_id}/recommendations](#get-apiv1sessionssession_idrecommendations) — recommendations BR9–BR11
 - [POST / DELETE /api/v1/sessions/{session_id}/recommendations/{recommendation_id}/decision](#post--delete-apiv1sessionssession_idrecommendationsrecommendation_iddecision) — decide, Undo
 - [POST /api/v1/sessions/{session_id}/finish-preparation](#post-apiv1sessionssession_idfinish-preparation) — the class starts
+- [GET /api/v1/sessions/{session_id}/plan](#get-apiv1sessionssession_idplan) — the plan of the class (class view)
+- [POST /api/v1/sessions/{session_id}/finish](#post-apiv1sessionssession_idfinish) — finish the class
 
 ## Life cycle
 
@@ -24,7 +26,7 @@ Base path: `/api/v1` · Authentication: **coach** (the same as [plans](plans.md#
 | `open` | Created; the participant link `/c/{checkin_token}` works | Plan, group and start (after the first check-in the date is fixed: the time can move within the same day, studio time zone Europe/Vilnius); delete while nobody has checked in |
 | `closed` | The coach closed the check-in and entered the participants present; the plan is now locked; the coach decides the recommendations | `participants_present` (recalculates the recommendations), decisions and Undo |
 | `reviewed` | "Finish preparation": every recommendation has a decision and the session plan was checked again | Nothing (decisions and the number present are fixed) |
-| `done` | The class is over | Nothing |
+| `done` | The class is over: "Finish class", or by itself 15 minutes after the planned end | Nothing |
 
 The check-in link works **from the creation of the session until the coach closes the check-in** (decided 15 Dec 2026; the thesis first planned a window from 60 to 10 minutes before the class). The database triggers check the same rules (migrations 0001, 0006); the service checks first, so the answer has a clear error code.
 
@@ -40,6 +42,8 @@ The check-in link works **from the creation of the session until the coach close
 | `not_completed` | `open` or `closed` after the planned end: the coach still has to close the check-in or decide; the platform never decides for the coach |
 
 The **planned end** `ends_at` is the start plus the calculated duration of the plan (the same duration as in the plan check BR8).
+
+**Automatic completion.** A `reviewed` session becomes `done` 15 minutes after its planned end. There is no scheduler: the backend applies it with one UPDATE when the coach's sessions are read (the list, one session, and every endpoint that answers with a session). Sessions still `open` or `closed` after the end are never changed (`not_completed`); the platform never decides for the coach.
 
 ---
 
@@ -328,3 +332,54 @@ Content-Type: application/json
 | 404 `not_found` | Unknown session or another coach's |
 | 409 `recommendations_undecided` | A card has no decision (`"2 recommendations have no decision yet"`) |
 | 409 `session_not_editable` | The check-in is still open, or the preparation is already finished |
+
+## GET /api/v1/sessions/{session_id}/plan
+
+The plan of the class (Figma "10 · Class view", US5.2) in class order: warm-up, main part, cool-down. It is the view `v_session_plan`: the plan items with the coach's accepted decisions. Opens in any session status; before the check-in is closed it is simply the plan. No participant data.
+
+```json
+{
+  "session_id": 3,
+  "status": "reviewed",
+  "duration_sec": 2370,
+  "items": [
+    {
+      "plan_item_id": 103,
+      "phase": "warm_up",
+      "position": 3,
+      "side": "both",
+      "exercise": {"id": 12, "name": "Ankle Circles – Standing", "is_symmetric": false},
+      "reps_count": 30,
+      "duration_sec": 120,
+      "replaced_exercise": null,
+      "alternatives": [
+        {"exercise": {"id": 14, "name": "Ankle Flexion and Extension – Standing", "is_symmetric": true},
+         "reps_count": 30, "duration_sec": 120}
+      ],
+      "keep_in_mind": false
+    }
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `exercise`, `reps_count`, `duration_sec` | What the class does: for an accepted replacement the candidate with its repetitions; the duration uses the done exercise |
+| `replaced_exercise` | The plan's exercise when an accepted replacement took its place, else null (the UI shows no mark) |
+| `alternatives` | Accepted alternatives, shown next to the original for the whole group; the duration on the item's side |
+| `keep_in_mind` | An accepted warning: fewer repetitions, a smaller amplitude, a slower pace. For a left/right pair both items carry it |
+
+`duration_sec` of the plan is the sum of the items (alternatives are done instead of, not after, the original). Errors: 404 `not_found`.
+
+## POST /api/v1/sessions/{session_id}/finish
+
+"Finish class" (Figma "Finish class · confirm sheet"): `reviewed` → `done`. It cannot be undone; the answer is the [SessionDetail](data-models.md#sessiondetail) with `display_status: completed`. Body: `{}`.
+
+A class **without check-ins** that is still `open` sends the number of people who came, `{"participants_present": 6}` (1–200): the session goes `open` → `closed` → `reviewed` → `done` in one transaction (no check-ins, so no recommendations to decide). The database trigger allows one step at a time, so these are three updates in the same transaction (decided 10 Dec 2026).
+
+| Error | When |
+|---|---|
+| 404 `not_found` | Unknown session or another coach's |
+| 409 `session_not_editable` | The check-in is open and people have checked in (close it and prepare first), the preparation is not finished (`closed`), or the class is already completed |
+| 409 `plan_not_ready` | An open class without check-ins whose plan is not ready |
+| 422 `validation_error` | `participants_present` missing for an open class without check-ins, or sent for a class that already has the number |

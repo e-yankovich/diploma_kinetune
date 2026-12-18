@@ -11,6 +11,11 @@ Life cycle (decided 10 Dec 2026, revised 15 Dec 2026): open -> closed -> reviewe
   the number can change only while the session is closed.
 - The recommendations (BR9–BR11) are calculated in the same transaction as the
   closed check-in (T2), and again when the number present changes (T10).
+- reviewed -> done by "Finish class" (cannot be undone), or automatically 15 minutes
+  after the planned end; the automatic step is applied when the coach's sessions are
+  read (no scheduler). Sessions still open or closed after the end are not changed.
+  A class without check-ins is finished from open with the number present: open ->
+  closed -> reviewed -> done in one transaction.
 The database triggers check the same rules (migration 0006) and stay the final
 guarantee; the service checks first to answer with a clear error code.
 """
@@ -31,15 +36,24 @@ from app.core.errors import (
     SessionNotEditableError,
 )
 from app.core.studio import studio_date
-from app.repositories.session_repository import LockedSession, SessionRepository, SessionRow
+from app.repositories.session_repository import (
+    ClassExerciseRow,
+    LockedSession,
+    SessionRepository,
+    SessionRow,
+)
 from app.schemas.pagination import Page, PageParams
 from app.schemas.plan import PlanStatus
 from app.schemas.plan import display_status as plan_display_status
 from app.schemas.session import (
     CheckinCount,
     CheckinSummary,
+    ClassExercise,
+    ClassItem,
+    ClassVersion,
     DiscomfortCount,
     PreparationFinishResult,
+    SessionClassPlan,
     SessionCreate,
     SessionDetail,
     SessionDisplayStatus,
@@ -52,6 +66,8 @@ from app.schemas.session import (
 from app.services.recommendation_service import RecommendationService
 
 MAX_DAYS_AHEAD = 366
+# a ready class becomes done by itself this long after its planned end (decided 10 Dec 2026)
+AUTO_COMPLETE_AFTER = timedelta(minutes=15)
 TOKEN_BYTES = 32  # 43 URL-safe characters (the database checks the format)
 
 
@@ -112,6 +128,7 @@ class SessionService:
     async def list_sessions(
         self, coach_id: int, scope: SessionScope, page: PageParams
     ) -> Page[SessionSummary]:
+        await self._complete_ended(coach_id)
         rows, total = await self._repo.list_sessions(coach_id, scope, page)
         now = self._now()
         return Page[SessionSummary](
@@ -122,6 +139,7 @@ class SessionService:
         )
 
     async def get_session(self, coach_id: int, session_id: int) -> SessionDetail:
+        await self._complete_ended(coach_id)
         row = await self._repo.get_session(coach_id, session_id)
         if row is None:
             # the same answer for a session of another coach: its existence is not revealed
@@ -161,6 +179,40 @@ class SessionService:
                 DiscomfortCount(body_area_id=a.body_area_id, code=a.code, name=a.name, count=a.count)
                 for a in areas
             ],
+        )
+
+    async def class_plan(self, coach_id: int, session_id: int) -> SessionClassPlan:
+        """The plan of the class with the coach's decisions (US5.2), in any session status."""
+        session = await self.get_session(coach_id, session_id)
+
+        def exercise(e: ClassExerciseRow) -> ClassExercise:
+            return ClassExercise(id=e.id, name=e.name, is_symmetric=e.is_symmetric)
+
+        items = [
+            ClassItem(
+                plan_item_id=r.plan_item_id,
+                phase=r.phase,
+                position=r.position,
+                side=r.side,
+                exercise=exercise(r.exercise),
+                reps_count=r.reps_count,
+                duration_sec=r.duration_sec,
+                replaced_exercise=exercise(r.replaced_exercise) if r.replaced_exercise else None,
+                alternatives=[
+                    ClassVersion(
+                        exercise=exercise(a.exercise), reps_count=a.reps_count, duration_sec=a.duration_sec
+                    )
+                    for a in r.alternatives
+                ],
+                keep_in_mind=r.keep_in_mind,
+            )
+            for r in await self._repo.class_plan(session_id)
+        ]
+        return SessionClassPlan(
+            session_id=session_id,
+            status=session.status,
+            duration_sec=sum(i.duration_sec for i in items),
+            items=items,
         )
 
     # ---- writes ----
@@ -272,7 +324,46 @@ class SessionService:
             session=await self.get_session(coach_id, session_id), warnings=warnings
         )
 
+    async def finish_class(
+        self, coach_id: int, session_id: int, participants_present: int | None
+    ) -> SessionDetail:
+        """ "Finish class": reviewed -> done; cannot be undone. A class without check-ins
+        that is still open needs the number present and goes open -> closed -> reviewed -> done
+        in this one transaction (no check-ins, so no recommendations to decide)."""
+        session = await self._locked(coach_id, session_id)
+        status = SessionStatus(session.status)
+        if status == SessionStatus.DONE:
+            raise SessionNotEditableError(f"Session {session_id} is already completed")
+        if status == SessionStatus.CLOSED:
+            raise SessionNotEditableError(f"Finish the preparation of session {session_id} first")
+        if status == SessionStatus.OPEN and session.checkin_count > 0:
+            raise SessionNotEditableError(
+                f"Session {session_id} has check-ins: close the check-in and prepare the class first"
+            )
+        if status == SessionStatus.OPEN:
+            if participants_present is None:
+                raise InvalidValueError("body.participants_present", "Required for a class without check-ins")
+            await self._ready_plan(coach_id, session.plan_id)
+            await self._repo.update_session(
+                session_id,
+                {"status": SessionStatus.CLOSED.value, "participants_present": participants_present},
+            )
+            await self._repo.update_session(session_id, {"status": SessionStatus.REVIEWED.value})
+        elif participants_present is not None:
+            raise InvalidValueError(
+                "body.participants_present",
+                "Only for a class without check-ins; the number present is already entered",
+            )
+        await self._repo.update_session(session_id, {"status": SessionStatus.DONE.value})
+        await self._repo.commit()
+        return await self.get_session(coach_id, session_id)
+
     # ---- helpers ----
+
+    async def _complete_ended(self, coach_id: int) -> None:
+        """The automatic "Finish class": ready classes 15 minutes after their planned end."""
+        if await self._repo.complete_ended(coach_id, self._now() - AUTO_COMPLETE_AFTER):
+            await self._repo.commit()
 
     async def _locked(self, coach_id: int, session_id: int) -> LockedSession:
         session = await self._repo.lock_session(coach_id, session_id)

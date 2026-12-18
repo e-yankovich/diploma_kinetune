@@ -10,6 +10,7 @@ import type {
   PlanDetail,
   PlanSummary,
   RecommendationCard,
+  SessionClassPlan,
   SessionDetail,
   SessionRecommendations,
   SessionSummary,
@@ -338,6 +339,78 @@ export function sessionRecommendations(
     checkin_count: 7,
     most_of_main_part_affected: false,
     items: recommendationCards(),
+    ...overrides,
+  };
+}
+
+/**
+ * The class plan of session 4 after the decisions: an accepted alternative in the
+ * warm-up, a replaced left/right pair in the main part, an accepted warning in
+ * the cool-down.
+ */
+export function classPlan(overrides: Partial<SessionClassPlan> = {}): SessionClassPlan {
+  const supine = { id: 41, name: 'Supine Hamstring Stretch – Static', is_symmetric: false };
+  const split = { id: 40, name: 'Half Split Hamstring Stretch – Static', is_symmetric: false };
+  return {
+    session_id: 4,
+    status: 'reviewed',
+    duration_sec: 300,
+    items: [
+      {
+        plan_item_id: 701,
+        phase: 'warm_up',
+        position: 1,
+        side: 'both',
+        exercise: { id: 2, name: 'Ankle Circles – Seated', is_symmetric: true },
+        reps_count: 10,
+        duration_sec: 20,
+        replaced_exercise: null,
+        alternatives: [
+          {
+            exercise: { id: 3, name: 'Ankle Circles – Standing', is_symmetric: false },
+            reps_count: 10,
+            duration_sec: 40,
+          },
+        ],
+        keep_in_mind: false,
+      },
+      {
+        plan_item_id: 702,
+        phase: 'main',
+        position: 1,
+        side: 'left',
+        exercise: supine,
+        reps_count: 5,
+        duration_sec: 75,
+        replaced_exercise: split,
+        alternatives: [],
+        keep_in_mind: false,
+      },
+      {
+        plan_item_id: 703,
+        phase: 'main',
+        position: 2,
+        side: 'right',
+        exercise: supine,
+        reps_count: 5,
+        duration_sec: 75,
+        replaced_exercise: split,
+        alternatives: [],
+        keep_in_mind: false,
+      },
+      {
+        plan_item_id: 704,
+        phase: 'cool_down',
+        position: 1,
+        side: 'both',
+        exercise: { id: 50, name: "Child's Pose – Static", is_symmetric: true },
+        reps_count: 8,
+        duration_sec: 130,
+        replaced_exercise: null,
+        alternatives: [],
+        keep_in_mind: true,
+      },
+    ],
     ...overrides,
   };
 }

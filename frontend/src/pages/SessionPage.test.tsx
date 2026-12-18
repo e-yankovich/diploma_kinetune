@@ -62,6 +62,11 @@ describe('SessionPage', () => {
 
     // check-ins: the session cannot be deleted any more
     expect(screen.getByRole('button', { name: 'Delete session' })).toBeDisabled();
+    // the plan can be taught from at any time
+    expect(screen.getByRole('link', { name: 'Open class view' })).toHaveAttribute(
+      'href',
+      '/sessions/4/class',
+    );
   });
 
   it('keeps the last number when a poll fails', async () => {
@@ -286,8 +291,8 @@ describe('SessionPage', () => {
       expect(await screen.findByText('Preparation finished')).toBeInTheDocument();
       const done = fetchMock.mock.calls.find(([url]) => String(url).endsWith('finish-preparation'));
       expect(JSON.parse(String(done?.[1]?.body))).toEqual({ confirm_warnings: false });
-      // decisions are final now
-      expect(screen.queryByRole('button', { name: /Undo/ })).not.toBeInTheDocument();
+      // the class starts: the class view opens
+      expect(screen.getByText('other page')).toBeInTheDocument();
     });
 
     it('asks before a new number present resets the decisions', async () => {

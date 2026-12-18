@@ -25,6 +25,7 @@ from app.repositories.session_repository import SqlAlchemySessionRepository
 from app.schemas.recommendation import Decision
 from app.schemas.session import SessionCreate, SessionUpdate
 from app.services.recommendation_service import RecommendationService
+from app.services.session_service import SessionService
 from tests.integration.test_plan_builder_db import rolled_back
 from tests.integration.test_sessions_db import service_for
 
@@ -231,5 +232,76 @@ def test_any_set_of_decisions_keeps_the_plan_rules(decision):
             await recs.decide(COACH_ID, session_id, card.id, decision)
         result = await service.finish_preparation(COACH_ID, session_id, False)
         assert (result.session.status, result.warnings) == ("reviewed", [])
+
+    rolled_back(test)
+
+
+def test_class_plan_shows_every_accepted_decision():
+    """The class view (US5.2) follows the decisions: an accepted replacement takes the place of
+    its item (both items of a pair), an accepted alternative is listed next to the original, an
+    accepted warning marks the item; declined cards change nothing."""
+
+    async def test(session):
+        service, _ = service_for(session)
+        recs = recommendations_for(session)
+        answers = [("low", True, ("knee",))] * 4 + [
+            ("normal", False, ("pelvis_hips",)),
+            ("normal", False, ()),
+        ]
+        session_id = await session_with_checkins(session, 1, answers)
+        await service.close_checkin(COACH_ID, session_id, 8)
+        cards = (await recs.list_for_session(COACH_ID, session_id)).items
+        assert cards
+        for card in cards:
+            await recs.decide(COACH_ID, session_id, card.id, Decision.ACCEPTED)
+
+        plan = await service.class_plan(COACH_ID, session_id)
+        items = {i.plan_item_id: i for i in plan.items}
+        assert len(items) == len(plan.items)  # every plan item once, in class order
+        assert plan.duration_sec == sum(i.duration_sec for i in plan.items)
+        for card in cards:
+            places = [card.place.plan_item_id, card.place.pair_plan_item_id]
+            for item_id in filter(None, places):
+                item = items[item_id]
+                if card.is_warning:
+                    assert item.keep_in_mind
+                elif card.form == "replacement":
+                    assert item.exercise.id == card.candidate.id
+                    assert item.replaced_exercise.id == card.place.exercise.id
+                else:
+                    assert card.candidate.id in [a.exercise.id for a in item.alternatives]
+                    assert item.exercise.id == card.place.exercise.id
+        untouched = set(items) - {
+            i for c in cards for i in (c.place.plan_item_id, c.place.pair_plan_item_id) if i
+        }
+        for item_id in untouched:
+            item = items[item_id]
+            assert (item.replaced_exercise, item.alternatives, item.keep_in_mind) == (None, [], False)
+
+    rolled_back(test)
+
+
+def test_finish_class_without_checkins_and_the_automatic_completion():
+    """A class without check-ins goes open -> done in one request (the status trigger allows only
+    one step at a time: three updates in one transaction). A ready class is done by itself 15
+    minutes after its planned end; closed and open sessions are never changed."""
+
+    async def test(session):
+        service, _ = service_for(session)
+        created = await service.create_session(
+            COACH_ID,
+            SessionCreate(plan_id=1, group_name="Check", starts_at=datetime.now(UTC) + timedelta(days=1)),
+        )
+        done = await service.finish_class(COACH_ID, created.id, 5)
+        assert (done.status, done.participants_present) == ("done", 5)
+        assert done.checkin_closed_at is not None
+
+        # S2 is ready (class in 30 minutes), S3 closed, S4 open (test data)
+        later = SessionService(
+            service._repo, service._recommendations, clock=lambda: datetime.now(UTC) + timedelta(days=3)
+        )
+        assert (await later.get_session(COACH_ID, 2)).status == "done"
+        assert (await later.get_session(COACH_ID, 3)).status == "closed"
+        assert (await later.get_session(COACH_ID, 4)).status == "open"
 
     rolled_back(test)

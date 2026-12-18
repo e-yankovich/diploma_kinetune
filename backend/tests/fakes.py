@@ -22,6 +22,7 @@ from app.repositories.recommendation_repository import (
     RecommendationRow,
 )
 from app.repositories.session_repository import (
+    ClassItemRow,
     DiscomfortRow,
     LockedSession,
     PlanState,
@@ -537,6 +538,8 @@ class FakeSessionRepository:
     deleted: list[int] = field(default_factory=list)
     commits: int = 0
     last_scope: SessionScope | None = None
+    class_items: dict[int, list[ClassItemRow]] = field(default_factory=dict)
+    completed: list[int] = field(default_factory=list)
 
     def _own(self, coach_id: int, session_id: int) -> SessionRow | None:
         return self.sessions.get(session_id) if coach_id == COACH.id else None
@@ -591,6 +594,20 @@ class FakeSessionRepository:
 
     async def checkin_summary(self, session_id):
         return self.summary, self.discomfort
+
+    async def class_plan(self, session_id):
+        return self.class_items.get(session_id, [])
+
+    async def complete_ended(self, coach_id, ended_before):
+        ended = [
+            r
+            for r in self.sessions.values()
+            if coach_id == COACH.id and r.status == "reviewed" and r.ends_at < ended_before
+        ]
+        for r in ended:
+            self.sessions[r.id] = replace(r, status="done")
+        self.completed.extend(r.id for r in ended)
+        return len(ended)
 
     async def commit(self):
         self.commits += 1

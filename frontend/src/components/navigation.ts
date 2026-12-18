@@ -26,5 +26,7 @@ export function parentPath(pathname: string): string {
   if (pathname.startsWith('/library/exercises/')) return '/library/exercises';
   if (pathname.startsWith('/plans/')) return '/plans';
   if (pathname === '/about') return '/settings';
+  const classView = /^\/sessions\/(\d+)\/class$/.exec(pathname);
+  if (classView) return `/sessions/${classView[1]}`;
   return '/sessions';
 }

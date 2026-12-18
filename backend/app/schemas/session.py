@@ -6,7 +6,7 @@ from typing import Annotated
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
 
-from app.schemas.plan import PlanDisplayStatus, PlanStatus, PlanWarning
+from app.schemas.plan import Phase, PlanDisplayStatus, PlanStatus, PlanWarning, Side
 
 GROUP_MAX = 80
 PRESENT_MAX = 200
@@ -156,3 +156,55 @@ class PreparationFinishResult(BaseModel):
         description="New warnings of the concrete session plan (BR1–BR8) that the plan itself did "
         "not have; empty = nothing new"
     )
+
+
+class ClassFinish(_Request):
+    participants_present: Present | None = Field(
+        default=None,
+        description="Only for a class without check-ins that is still open: how many people came "
+        '(required then). A session after "Finish preparation" already has the number',
+    )
+
+
+# ---- the class view (US5.2): the concrete plan of a session ----
+
+
+class ClassExercise(BaseModel):
+    id: int
+    name: str
+    is_symmetric: bool
+
+
+class ClassVersion(BaseModel):
+    """An accepted alternative (BR9): shown next to the original, both for the whole group."""
+
+    exercise: ClassExercise
+    reps_count: int = Field(gt=0)
+    duration_sec: int = Field(gt=0)
+
+
+class ClassItem(BaseModel):
+    plan_item_id: int
+    phase: Phase
+    position: int = Field(ge=1, description="Order within the phase, from 1")
+    side: Side
+    exercise: ClassExercise = Field(description="The exercise done: the candidate of an accepted replacement")
+    reps_count: int = Field(gt=0)
+    duration_sec: int = Field(gt=0)
+    replaced_exercise: ClassExercise | None = Field(
+        description="The exercise of the plan when an accepted replacement took its place (no mark in the UI)"
+    )
+    alternatives: list[ClassVersion] = Field(description="Accepted alternatives, shown next to this exercise")
+    keep_in_mind: bool = Field(
+        description="An accepted warning: fewer repetitions, a smaller amplitude, a slower pace"
+    )
+
+
+class SessionClassPlan(BaseModel):
+    """The plan of the class with the coach's decisions (view v_session_plan). Any session status;
+    before the check-in is closed it is the plan itself. No participant data (US5.2 AC1)."""
+
+    session_id: int
+    status: SessionStatus
+    duration_sec: int = Field(ge=0, description="Sum of the items (alternatives not counted)")
+    items: list[ClassItem] = Field(description="In class order: warm-up, main part, cool-down")

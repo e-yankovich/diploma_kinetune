@@ -3,7 +3,7 @@
   "info": {
     "title": "Kinetune API",
     "description": "Hybrid recommendation system for adapting group training plans. Prototype slice: coach login and account settings, the exercise library (read-only) and the coach's plans (plan builder and plan check) and sessions (create, check-in link, close the check-in, aggregated check-in counts), and the public anonymous check-in form. Guides and examples: docs/api/ in the repository.",
-    "version": "0.12.0"
+    "version": "0.13.0"
   },
   "paths": {
     "/health": {
@@ -3625,6 +3625,224 @@
         }
       }
     },
+    "/api/v1/sessions/{session_id}/plan": {
+      "get": {
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "The plan of the class (class view)",
+        "description": "The plan items in class order with the coach's decisions: an accepted replacement takes the place of the original (`replaced_exercise` names the original), accepted alternatives are listed next to the original, an accepted warning sets `keep_in_mind` (fewer repetitions, a smaller amplitude, a slower pace). Any session status; before the check-in is closed it is the plan itself. No participant data (US5.2).",
+        "operationId": "class_plan_api_v1_sessions__session_id__plan_get",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionClassPlan"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "POST, PATCH or DELETE sent by a page of another site (origin_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached; see the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid parameter or request body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sessions/{session_id}/finish": {
+      "post": {
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "Finish the class",
+        "description": "reviewed -> done; cannot be undone. Without this request a ready class is completed by itself 15 minutes after its planned end (applied when the sessions are read). A class without check-ins that is still open needs `participants_present` and goes open -> closed -> reviewed -> done at once. 409 `session_not_editable`: the check-in is open with check-ins, the preparation is not finished, or the class is already completed. 422: `participants_present` missing for an open class, or sent for a class that already has the number.",
+        "operationId": "finish_class_api_v1_sessions__session_id__finish_post",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Session Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClassFinish"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "POST, PATCH or DELETE sent by a page of another site (origin_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached; see the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid parameter or request body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The current state does not allow it (e.g. plan_locked)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/checkin/{token}": {
       "get": {
         "tags": [
@@ -4030,6 +4248,148 @@
         ],
         "title": "CheckinSummary",
         "description": "Aggregated answers of one session (US3.4): counts only, never an individual check-in."
+      },
+      "ClassExercise": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "is_symmetric": {
+            "type": "boolean",
+            "title": "Is Symmetric"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "is_symmetric"
+        ],
+        "title": "ClassExercise"
+      },
+      "ClassFinish": {
+        "properties": {
+          "participants_present": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 200.0,
+                "minimum": 1.0,
+                "description": "Number of participants at the class when the check-in closes"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Participants Present",
+            "description": "Only for a class without check-ins that is still open: how many people came (required then). A session after \"Finish preparation\" already has the number"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ClassFinish"
+      },
+      "ClassItem": {
+        "properties": {
+          "plan_item_id": {
+            "type": "integer",
+            "title": "Plan Item Id"
+          },
+          "phase": {
+            "$ref": "#/components/schemas/Phase"
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Position",
+            "description": "Order within the phase, from 1"
+          },
+          "side": {
+            "$ref": "#/components/schemas/Side"
+          },
+          "exercise": {
+            "$ref": "#/components/schemas/ClassExercise",
+            "description": "The exercise done: the candidate of an accepted replacement"
+          },
+          "reps_count": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Reps Count"
+          },
+          "duration_sec": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Duration Sec"
+          },
+          "replaced_exercise": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClassExercise"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The exercise of the plan when an accepted replacement took its place (no mark in the UI)"
+          },
+          "alternatives": {
+            "items": {
+              "$ref": "#/components/schemas/ClassVersion"
+            },
+            "type": "array",
+            "title": "Alternatives",
+            "description": "Accepted alternatives, shown next to this exercise"
+          },
+          "keep_in_mind": {
+            "type": "boolean",
+            "title": "Keep In Mind",
+            "description": "An accepted warning: fewer repetitions, a smaller amplitude, a slower pace"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan_item_id",
+          "phase",
+          "position",
+          "side",
+          "exercise",
+          "reps_count",
+          "duration_sec",
+          "replaced_exercise",
+          "alternatives",
+          "keep_in_mind"
+        ],
+        "title": "ClassItem"
+      },
+      "ClassVersion": {
+        "properties": {
+          "exercise": {
+            "$ref": "#/components/schemas/ClassExercise"
+          },
+          "reps_count": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Reps Count"
+          },
+          "duration_sec": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Duration Sec"
+          }
+        },
+        "type": "object",
+        "required": [
+          "exercise",
+          "reps_count",
+          "duration_sec"
+        ],
+        "title": "ClassVersion",
+        "description": "An accepted alternative (BR9): shown next to the original, both for the whole group."
       },
       "CoachAccount": {
         "properties": {
@@ -5597,6 +5957,40 @@
         ],
         "title": "RecommendedPlace",
         "description": "The place in the plan: one item, or a left/right pair of one exercise in one phase."
+      },
+      "SessionClassPlan": {
+        "properties": {
+          "session_id": {
+            "type": "integer",
+            "title": "Session Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SessionStatus"
+          },
+          "duration_sec": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Duration Sec",
+            "description": "Sum of the items (alternatives not counted)"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ClassItem"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "In class order: warm-up, main part, cool-down"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id",
+          "status",
+          "duration_sec",
+          "items"
+        ],
+        "title": "SessionClassPlan",
+        "description": "The plan of the class with the coach's decisions (view v_session_plan). Any session status;\nbefore the check-in is closed it is the plan itself. No participant data (US5.2 AC1)."
       },
       "SessionClose": {
         "properties": {

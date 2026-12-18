@@ -9,7 +9,8 @@
 // (Figma "9"): the class plan with the recommendation cards; the coach accepts
 // or declines each one (Undo until "Finish preparation"), then finishes the
 // preparation. A new number present recalculates the recommendations; when the
-// coach has decided any, a confirmation comes first.
+// coach has decided any, a confirmation comes first. "Finish preparation" opens
+// the class view (/sessions/:id/class), which is linked here in every status.
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../api/client';
@@ -219,7 +220,7 @@ export function SessionPage() {
       } else {
         setSheet(null);
         notify('Preparation finished', 'info');
-        loadedRecs.reload();
+        navigate(`/sessions/${sessionId}/class`);
       }
     } catch (cause) {
       const text = errorText(cause, 'The preparation could not be finished.');
@@ -373,6 +374,19 @@ export function SessionPage() {
                 {session.checkin_count === 0 ? 'Start class' : 'Finish preparation'}
               </Button>
             </div>
+          )}
+
+          {!preparing && (
+            <Link
+              to={`/sessions/${session.id}/class`}
+              className={buttonClass({
+                variant: session.status === 'reviewed' ? 'primary' : 'secondary',
+                size: 'large',
+                block: true,
+              })}
+            >
+              {session.status === 'done' ? 'Class plan as taught' : 'Open class view'}
+            </Link>
           )}
 
           <Link to={`/plans/${session.plan.id}`} className="card plan-link">

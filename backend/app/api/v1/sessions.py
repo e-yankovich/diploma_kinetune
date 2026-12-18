@@ -1,4 +1,4 @@
-"""Session endpoints (US3.1, US3.2, US3.4, US3.5). Coach only: every operation needs the current coach.
+"""Session endpoints (US3.1–US3.5, US4.2, US5.1, US5.2). Coach only: every operation needs the current coach.
 
 A session is one class that uses one ready plan. The participant link
 /c/{checkin_token} works from the creation of the session until the coach
@@ -19,8 +19,10 @@ from app.schemas.recommendation import DecisionCreate, SessionRecommendations
 from app.schemas.session import (
     CheckinCount,
     CheckinSummary,
+    ClassFinish,
     PreparationFinish,
     PreparationFinishResult,
+    SessionClassPlan,
     SessionClose,
     SessionCreate,
     SessionDetail,
@@ -250,3 +252,38 @@ async def finish_preparation(
     coach: CurrentCoach, service: SessionServiceDep, session_id: SessionId, data: PreparationFinish
 ) -> PreparationFinishResult:
     return await service.finish_preparation(coach.id, session_id, data.confirm_warnings)
+
+
+@router.get(
+    "/sessions/{session_id}/plan",
+    response_model=SessionClassPlan,
+    summary="The plan of the class (class view)",
+    description="The plan items in class order with the coach's decisions: an accepted replacement "
+    "takes the place of the original (`replaced_exercise` names the original), accepted alternatives "
+    "are listed next to the original, an accepted warning sets `keep_in_mind` (fewer repetitions, a "
+    "smaller amplitude, a slower pace). Any session status; before the check-in is closed it is the "
+    "plan itself. No participant data (US5.2).",
+    responses=NOT_FOUND,
+)
+async def class_plan(
+    coach: CurrentCoach, service: SessionServiceDep, session_id: SessionId
+) -> SessionClassPlan:
+    return await service.class_plan(coach.id, session_id)
+
+
+@router.post(
+    "/sessions/{session_id}/finish",
+    response_model=SessionDetail,
+    summary="Finish the class",
+    description="reviewed -> done; cannot be undone. Without this request a ready class is completed "
+    "by itself 15 minutes after its planned end (applied when the sessions are read). A class without "
+    "check-ins that is still open needs `participants_present` and goes open -> closed -> reviewed -> "
+    "done at once. 409 `session_not_editable`: the check-in is open with check-ins, the preparation is "
+    "not finished, or the class is already completed. 422: `participants_present` missing for an open "
+    "class, or sent for a class that already has the number.",
+    responses={**NOT_FOUND, **CONFLICT},
+)
+async def finish_class(
+    coach: CurrentCoach, service: SessionServiceDep, session_id: SessionId, data: ClassFinish
+) -> SessionDetail:
+    return await service.finish_class(coach.id, session_id, data.participants_present)

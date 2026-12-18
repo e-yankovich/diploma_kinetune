@@ -2,6 +2,7 @@
 
 import pytest
 
+from app.repositories.session_repository import ClassExerciseRow, ClassItemRow, ClassVersionRow
 from tests.fakes import card
 
 PROTECTED = [
@@ -18,6 +19,8 @@ PROTECTED = [
     ("POST", "/api/v1/sessions/1/recommendations/7/decision"),
     ("DELETE", "/api/v1/sessions/1/recommendations/7/decision"),
     ("POST", "/api/v1/sessions/1/finish-preparation"),
+    ("GET", "/api/v1/sessions/1/plan"),
+    ("POST", "/api/v1/sessions/1/finish"),
 ]
 NEW = {"plan_id": 3, "group_name": "Evening flow", "starts_at": "2026-12-22T19:00:00+02:00"}
 
@@ -218,3 +221,61 @@ class TestDecisions:
             "/api/v1/sessions/1", json={"participants_present": 6, "confirm_recalculation": True}
         )
         assert confirmed.status_code == 200 and confirmed.json()["participants_present"] == 6
+
+
+class TestClassView:
+    def test_the_plan_with_the_decisions(self, client, sessions):
+        neck = ClassExerciseRow(1, "Neck Circles – Dynamic", True)
+        legs = ClassExerciseRow(2, "Leg Swings", False)
+        pigeon = ClassExerciseRow(30, "Pigeon Stretch – Dynamic", False)
+        sessions.class_items[1] = [
+            ClassItemRow(
+                101, "warm_up", 1, "both", neck, 20, 80, None, [ClassVersionRow(legs, 10, 40)], False
+            ),
+            ClassItemRow(112, "main", 1, "left", pigeon, 6, 90, None, [], True),
+        ]
+        body = client.get("/api/v1/sessions/1/plan").json()
+        assert (body["session_id"], body["status"], body["duration_sec"]) == (1, "open", 170)
+        first, second = body["items"]
+        assert first == {
+            "plan_item_id": 101,
+            "phase": "warm_up",
+            "position": 1,
+            "side": "both",
+            "exercise": {"id": 1, "name": "Neck Circles – Dynamic", "is_symmetric": True},
+            "reps_count": 20,
+            "duration_sec": 80,
+            "replaced_exercise": None,
+            "alternatives": [
+                {
+                    "exercise": {"id": 2, "name": "Leg Swings", "is_symmetric": False},
+                    "reps_count": 10,
+                    "duration_sec": 40,
+                }
+            ],
+            "keep_in_mind": False,
+        }
+        assert second["keep_in_mind"] is True
+
+    def test_unknown_session_is_404(self, client):
+        assert client.get("/api/v1/sessions/999/plan").status_code == 404
+
+
+class TestFinishClass:
+    def test_a_class_without_checkins_is_finished_with_the_number_present(self, client):
+        missing = client.post("/api/v1/sessions/2/finish", json={})
+        assert missing.status_code == 422
+        assert missing.json()["error"]["details"][0]["location"] == "body.participants_present"
+        done = client.post("/api/v1/sessions/2/finish", json={"participants_present": 5})
+        assert done.status_code == 200
+        assert (done.json()["status"], done.json()["display_status"]) == ("done", "completed")
+        again = client.post("/api/v1/sessions/2/finish", json={})
+        assert again.status_code == 409 and again.json()["error"]["code"] == "session_not_editable"
+
+    def test_open_with_checkins_is_refused(self, client):
+        response = client.post("/api/v1/sessions/1/finish", json={"participants_present": 4})
+        assert response.status_code == 409 and response.json()["error"]["code"] == "session_not_editable"
+
+    @pytest.mark.parametrize("body", [{"participants_present": 0}, {"participants_present": 201}, {"x": 1}])
+    def test_invalid_body_is_422(self, client, body):
+        assert client.post("/api/v1/sessions/2/finish", json=body).status_code == 422

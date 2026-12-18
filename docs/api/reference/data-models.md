@@ -179,6 +179,14 @@ All fields of SessionSummary, plus `checkin_token` (43 characters; the participa
 - **PreparationFinish**: `confirm_warnings` (boolean, default false: "Finish anyway").
 - **PreparationFinishResult**: `session` ([SessionDetail](#sessiondetail): `reviewed` when finished, still `closed` when not), `warnings` (PlanWarning: the new warnings of the session plan).
 
+## SessionClassPlan, ClassItem, ClassFinish
+
+- **SessionClassPlan** (`GET /sessions/{id}/plan`): `session_id`, `status`, `duration_sec` (sum of the items), `items` (ClassItem, class order, not paginated).
+- **ClassItem**: `plan_item_id`, `phase`, `position`, `side`, `exercise` (ClassExercise: what is done), `reps_count`, `duration_sec`, `replaced_exercise` (ClassExercise or null), `alternatives` (ClassVersion), `keep_in_mind` (boolean).
+- **ClassVersion**: `exercise` (ClassExercise), `reps_count`, `duration_sec`.
+- **ClassExercise**: `id`, `name`, `is_symmetric`.
+- **ClassFinish** (`POST /sessions/{id}/finish`): `participants_present` (1–200, only for an open class without check-ins). Unknown fields are refused.
+
 ## CheckinForm, CheckinCreate (public)
 
 - **CheckinForm** (`GET /checkin/{token}`): `status` (`open`, `closed`), `coach_name`, `starts_at`, `body_areas` (`id`, `code`, `name_en`, `name_ru`). No group name, no session id, no counts.
