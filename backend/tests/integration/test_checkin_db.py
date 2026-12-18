@@ -12,11 +12,10 @@ from sqlalchemy import select, text
 from app.core.errors import CheckinClosedError, CheckinFullError
 from app.models.session import MAX_CHECKINS, TrainingSession
 from app.repositories.checkin_repository import SqlAlchemyCheckinRepository
-from app.repositories.session_repository import SqlAlchemySessionRepository
 from app.schemas.checkin import CheckinCreate
 from app.services.checkin_service import CheckinService
-from app.services.session_service import SessionService
 from tests.integration.test_plan_builder_db import rolled_back
+from tests.integration.test_sessions_db import service_for
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("TEST_DATABASE") != "1", reason="needs a database (TEST_DATABASE=1)"
@@ -40,7 +39,7 @@ def test_form_answers_and_the_coach_summary():
         await service.submit(
             token, CheckinCreate(energy="low", poor_sleep=True, discomfort=[knee], language="ru")
         )
-        summary = await SessionService(SqlAlchemySessionRepository(session)).checkin_summary(2, 4)
+        summary = await service_for(session)[0].checkin_summary(2, 4)
         assert summary.checkin_count == 3
         assert next(d.count for d in summary.discomfort if d.code == "knee") >= 1
 

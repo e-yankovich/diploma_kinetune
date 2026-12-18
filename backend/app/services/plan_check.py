@@ -28,7 +28,9 @@ migration 0007 (17 Dec 2026):
 """
 
 from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import Protocol
 
 STATIC_SHARE_LIMIT = 0.40  # BR5
 DURATION_TOLERANCE_SEC = 5 * 60  # BR8: ±5 minutes
@@ -37,6 +39,17 @@ RELAXATION_FAMILY = "relaxation"  # BR4 is not checked for its members
 PHASES = ("warm_up", "main", "cool_down")
 PHASE_NAMES = {"warm_up": "warm-up", "main": "main part", "cool_down": "cool-down"}
 MODE_NAMES = {"static": "static", "stato_dynamic": "stato-dynamic", "dynamic": "dynamic"}
+
+
+class Placed(Protocol):
+    """An item with its place in the class (plan check items, recommendation items)."""
+
+    @property
+    def seq(self) -> int: ...
+    @property
+    def phase(self) -> str: ...
+    @property
+    def side(self) -> str: ...
 
 
 @dataclass(frozen=True)
@@ -88,23 +101,26 @@ class _Collector:
         return sorted(self._warnings.values(), key=lambda w: (w.rule_id, min(w.item_ids, default=0)))
 
 
-def _pairs(items: list[CheckItem]) -> list[list[CheckItem]]:
-    """Group the items into exercises: a left item and a right item of the same exercise
-    in the same phase form one pair (in class order); every other item stands alone."""
-    groups: list[list[CheckItem]] = []
-    open_sides: dict[tuple[int, str, str], list[list[CheckItem]]] = defaultdict(list)
+def pair_groups[T: Placed](items: list[T], exercise_id: Callable[[T], int]) -> list[list[T]]:
+    """Group items (with seq, phase and side) into places: a left item and a right item of the
+    same exercise in the same phase form one pair, joined in class order (the first left with
+    the first right); every other item stands alone. Used by the plan check (BR5, BR6) and by
+    the recommendations (one recommendation per place)."""
+    groups: list[list[T]] = []
+    open_sides: dict[tuple[int, str, str], list[list[T]]] = defaultdict(list)
     for item in sorted(items, key=lambda i: i.seq):
         if item.side == "both":
             groups.append([item])
             continue
+        key = (exercise_id(item), item.phase)
         other = "right" if item.side == "left" else "left"
-        waiting = open_sides[(item.exercise.id, item.phase, other)]
+        waiting = open_sides[(*key, other)]
         if waiting:
             waiting.pop(0).append(item)
         else:
             group = [item]
             groups.append(group)
-            open_sides[(item.exercise.id, item.phase, item.side)].append(group)
+            open_sides[(*key, item.side)].append(group)
     return groups
 
 
@@ -146,7 +162,7 @@ def check_plan(
             if not warmed:
                 out.add(4, (ex.id,), [item.id], exercise=ex.name)
 
-    groups = _pairs(items)
+    groups = pair_groups(items, lambda i: i.exercise.id)
 
     # BR5: static exercises are at most 40 % of the main part (pairs count once)
     main = [g for g in groups if g[0].phase == "main"]

@@ -20,18 +20,18 @@ from app.main import create_app
 from app.services.checkin_service import CheckinService
 from app.services.exercise_service import ExerciseService
 from app.services.plan_service import PlanService
-from app.services.session_service import SessionService
 from tests.fakes import (
     COACH,
-    NOW,
     FakeAccountRepository,
     FakeCheckinRepository,
     FakeExerciseRepository,
     FakePlanRepository,
+    FakeRecommendationRepository,
     FakeSessionRepository,
     ankle_library,
     demo_plans,
     demo_sessions,
+    session_service,
 )
 
 TEST_JWT_SECRET = "test-only-signing-key-of-forty-chars-...."
@@ -71,6 +71,11 @@ def sessions() -> FakeSessionRepository:
 
 
 @pytest.fixture
+def recommendations() -> FakeRecommendationRepository:
+    return FakeRecommendationRepository()
+
+
+@pytest.fixture
 def checkins() -> FakeCheckinRepository:
     return FakeCheckinRepository()
 
@@ -81,13 +86,11 @@ def settings() -> Settings:
 
 
 @pytest.fixture
-def app(repository, plans, sessions, checkins, settings):
+def app(repository, plans, sessions, recommendations, checkins, settings):
     application = create_app()
     application.dependency_overrides[get_exercise_service] = lambda: ExerciseService(repository)
     application.dependency_overrides[get_plan_service] = lambda: PlanService(plans)
-    application.dependency_overrides[get_session_service] = lambda: SessionService(
-        sessions, clock=lambda: NOW
-    )
+    application.dependency_overrides[get_session_service] = lambda: session_service(sessions, recommendations)
     application.dependency_overrides[get_checkin_service] = lambda: CheckinService(checkins)
     application.dependency_overrides[get_account_repository] = lambda: FakeAccountRepository()
     application.dependency_overrides[get_settings] = lambda: settings

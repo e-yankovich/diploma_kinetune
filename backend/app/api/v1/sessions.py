@@ -15,6 +15,7 @@ from app.api.deps import SessionServiceDep
 from app.api.pagination import PageParamsDep
 from app.schemas.errors import COACH_ONLY, CONFLICT, NOT_FOUND, UNAVAILABLE, VALIDATION
 from app.schemas.pagination import Page
+from app.schemas.recommendation import SessionRecommendations
 from app.schemas.session import (
     CheckinCount,
     CheckinSummary,
@@ -104,7 +105,7 @@ async def get_session(
     "(409 `session_not_editable`); after the first check-in the date is fixed and the time can move "
     "within the same day (409 `session_date_fixed`). A new plan must be ready. "
     "`participants_present` only after the check-in is closed and before the preparation is "
-    "finished.",
+    "finished; a new number recalculates all recommendations (their decisions are deleted).",
     responses={**NOT_FOUND, **CONFLICT},
 )
 async def update_session(
@@ -133,7 +134,8 @@ async def delete_session(coach: CurrentCoach, service: SessionServiceDep, sessio
     description="open -> closed with the number of participants present (1–200). Fewer than the "
     "check-ins is allowed: the shares are then counted from the check-ins (see the summary). The "
     "plan must be ready (409 `plan_not_ready`); a closed check-in answers 409 `checkin_closed`. "
-    "From now on the plan is locked.",
+    "From now on the plan is locked. The recommendations (BR9–BR11) are calculated in the same "
+    "transaction; read them with `GET /sessions/{session_id}/recommendations`.",
     responses={**NOT_FOUND, **CONFLICT},
 )
 async def close_checkin(
@@ -168,3 +170,21 @@ async def checkin_summary(
     coach: CurrentCoach, service: SessionServiceDep, session_id: SessionId
 ) -> CheckinSummary:
     return await service.checkin_summary(coach.id, session_id)
+
+
+@router.get(
+    "/sessions/{session_id}/recommendations",
+    response_model=SessionRecommendations,
+    summary="Recommendations of the session",
+    description="Calculated when the check-in is closed, and again when the number of participants "
+    "present changes (the old ones and their decisions are then deleted). In class order, at most "
+    "one per place of the plan (an item or a left/right pair), so the list is not paginated. Empty "
+    "while the check-in is open and when there were no check-ins. `rule_id` 9 = alternative, 10 = "
+    "replacement, 11 = warning without a candidate. Candidates come only from the library and keep "
+    "the plan rules for any set of decisions.",
+    responses=NOT_FOUND,
+)
+async def recommendations(
+    coach: CurrentCoach, service: SessionServiceDep, session_id: SessionId
+) -> SessionRecommendations:
+    return await service.recommendations(coach.id, session_id)

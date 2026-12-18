@@ -22,8 +22,8 @@ from app.schemas.session import (
     SessionScope,
     SessionUpdate,
 )
-from app.services.session_service import SessionService, new_checkin_token, session_display_status
-from tests.fakes import COACH, NOW, demo_sessions, make_session_row
+from app.services.session_service import new_checkin_token, session_display_status
+from tests.fakes import COACH, NOW, demo_sessions, make_session_row, session_service
 
 OTHER_COACH = 99
 
@@ -39,7 +39,7 @@ def repo():
 
 @pytest.fixture
 def service(repo):
-    return SessionService(repo, clock=lambda: NOW)
+    return session_service(repo)
 
 
 def at(day: int, hour: int, minute: int = 0) -> datetime:

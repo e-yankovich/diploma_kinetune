@@ -10,11 +10,13 @@ from app.repositories.account_repository import AccountRepository, SqlAlchemyAcc
 from app.repositories.checkin_repository import SqlAlchemyCheckinRepository
 from app.repositories.exercise_repository import SqlAlchemyExerciseRepository
 from app.repositories.plan_repository import SqlAlchemyPlanRepository
+from app.repositories.recommendation_repository import SqlAlchemyRecommendationRepository
 from app.repositories.session_repository import SqlAlchemySessionRepository
 from app.services.account_service import AccountService
 from app.services.checkin_service import CheckinService
 from app.services.exercise_service import ExerciseService
 from app.services.plan_service import PlanService
+from app.services.recommendation_service import RecommendationService
 from app.services.session_service import SessionService
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
@@ -35,7 +37,10 @@ PlanServiceDep = Annotated[PlanService, Depends(get_plan_service)]
 
 
 def get_session_service(session: SessionDep) -> SessionService:
-    return SessionService(SqlAlchemySessionRepository(session))
+    # one database session: the recommendations are saved in the transaction of the session change
+    sessions = SqlAlchemySessionRepository(session)
+    recommendations = RecommendationService(SqlAlchemyRecommendationRepository(session), sessions)
+    return SessionService(sessions, recommendations)
 
 
 SessionServiceDep = Annotated[SessionService, Depends(get_session_service)]

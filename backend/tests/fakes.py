@@ -15,6 +15,7 @@ from app.repositories.plan_repository import (
     PlanItemRow,
     PlanRow,
 )
+from app.repositories.recommendation_repository import EngineInput, RecommendationRow
 from app.repositories.session_repository import (
     DiscomfortRow,
     LockedSession,
@@ -25,6 +26,8 @@ from app.repositories.session_repository import (
 from app.schemas.pagination import PageParams
 from app.schemas.session import SessionScope
 from app.services.plan_check import CheckExercise, CheckItem
+from app.services.recommendation_service import RecommendationService
+from app.services.session_service import SessionService
 
 
 def make_exercise(
@@ -545,7 +548,9 @@ class FakeSessionRepository:
         row = self._own(coach_id, session_id)
         if row is None:
             return None
-        return LockedSession(row.id, row.status, row.starts_at, row.plan_id, row.checkin_count)
+        return LockedSession(
+            row.id, row.status, row.starts_at, row.plan_id, row.checkin_count, row.participants_present
+        )
 
     async def get_plan_state(self, coach_id, plan_id):
         if coach_id != COACH.id or plan_id not in self.plan_status:
@@ -597,6 +602,42 @@ def demo_sessions() -> FakeSessionRepository:
         summary=SummaryRow("closed", 3, 4, 4, True, 1, 2),
         discomfort=[DiscomfortRow(1, "lower_back", "Lower back", 2), DiscomfortRow(5, "knee", "Knee", 0)],
     )
+
+
+@dataclass
+class FakeRecommendationRepository:
+    """The input of the calculation and the saved recommendations of the sessions.
+
+    The calculation itself is covered by test_recommendation_engine.py, the
+    queries by the database tests; the fake records what the service writes.
+    """
+
+    data: EngineInput = field(default_factory=lambda: EngineInput([], None, {}, [], {}))
+    rows: dict[int, list[RecommendationRow]] = field(default_factory=dict)
+    inserted: list[tuple[int, list]] = field(default_factory=list)
+    deleted: list[int] = field(default_factory=list)
+
+    async def plan_items(self, plan_id):
+        return self.data.items
+
+    async def engine_input(self, plan_id):
+        return self.data
+
+    async def insert(self, session_id, recommendations):
+        self.inserted.append((session_id, recommendations))
+
+    async def delete_for_session(self, session_id):
+        self.deleted.append(session_id)
+        self.rows.pop(session_id, None)
+
+    async def list_for_session(self, session_id):
+        return self.rows.get(session_id, [])
+
+
+def session_service(sessions, recommendations=None, clock=lambda: NOW):
+    """The session service on fakes, with the recommendations on the same session repository."""
+    recs = recommendations if recommendations is not None else FakeRecommendationRepository()
+    return SessionService(sessions, RecommendationService(recs, sessions), clock=clock)
 
 
 # ---------------------------------------------------------------------

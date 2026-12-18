@@ -13,6 +13,7 @@ Base path: `/api/v1` · Authentication: **coach** (the same as [plans](plans.md#
 - [POST /api/v1/sessions/{session_id}/close](#post-apiv1sessionssession_idclose) — close the check-in
 - [GET /api/v1/sessions/{session_id}/checkins/count](#get-apiv1sessionssession_idcheckinscount) — live counter
 - [GET /api/v1/sessions/{session_id}/checkins/summary](#get-apiv1sessionssession_idcheckinssummary) — aggregated answers
+- [GET /api/v1/sessions/{session_id}/recommendations](#get-apiv1sessionssession_idrecommendations) — recommendations BR9–BR11
 
 ## Life cycle
 
@@ -142,7 +143,7 @@ Only the fields sent change; `null` is refused (every field of a session is requ
 | `plan_id` | While `open`; the new plan must be ready (`409 plan_not_ready`) |
 | `group_name` | While `open` |
 | `starts_at` | While `open`; not on a past day; after the first check-in only within the same day (`409 session_date_fixed`) |
-| `participants_present` | Only while `closed` (1–200). In plan step 7 a changed number recalculates the recommendations |
+| `participants_present` | Only while `closed` (1–200). A changed number recalculates all recommendations in the same transaction; the old ones and their decisions are deleted (T10). The same number changes nothing |
 
 ```http
 PATCH /api/v1/sessions/4
@@ -177,7 +178,7 @@ Only while `open` and nobody has checked in. Later the session is class history 
 
 ## POST /api/v1/sessions/{session_id}/close
 
-Closes the check-in: `open` → `closed`, with the number of participants present (US3.5). From now on new check-ins are refused and the plan of the session is locked.
+Closes the check-in: `open` → `closed`, with the number of participants present (US3.5). From now on new check-ins are refused and the plan of the session is locked. The recommendations are calculated and saved in the same transaction (T2), so a closed session always has its recommendations ([GET …/recommendations](#get-apiv1sessionssession_idrecommendations)).
 
 | Field | Type | Required | Rules |
 |---|---|---|---|
@@ -233,3 +234,49 @@ Aggregated answers (US3.4): counts only, never a single check-in. Every body par
 ```
 
 `base_count` is the number the recommendations count shares from (BR9, BR10): the participants present, or the number of check-ins when it is higher (as here: 7 check-ins, 5 present, so `checkins_exceed_present` is true and the coach sees a warning) or when the number present is not entered yet. The counts come from the database views `v_checkin_summary` and `v_checkin_discomfort` (migration 0005).
+
+## GET /api/v1/sessions/{session_id}/recommendations
+
+The recommendations of the session (US4.1–US4.3), in class order. They are calculated when the check-in is closed and again when the number of participants present changes; reading them never calculates anything. While the check-in is open, and after a class without check-ins, `items` is empty.
+
+```json
+{
+  "session_id": 3, "status": "closed", "base_count": 7, "checkin_count": 7,
+  "most_of_main_part_affected": false,
+  "items": [
+    {
+      "id": 12, "rule_id": 9, "form": "alternative", "is_warning": false,
+      "place": {
+        "plan_item_id": 207, "pair_plan_item_id": null, "phase": "main", "side": "both",
+        "exercise": {"id": 41, "name": "Bow Pose – Prone – Dynamic"},
+        "reps_count": 10, "pair_reps_count": null
+      },
+      "candidate": {"id": 57, "name": "Thoracic Extension – Prone on Forearms – Dynamic"},
+      "candidate_reps_count": 10, "pair_candidate_reps_count": null,
+      "affected_count": 3,
+      "factors": [{"factor": "discomfort", "body_area_id": 6, "body_area_name": "Lower back", "count": 3}],
+      "explanation": "3 of 7 participants (43%) reported discomfort in the lower back. \"Thoracic Extension – Prone on Forearms – Dynamic\" is offered next to \"Bow Pose – Prone – Dynamic\" for those who need it: same level, another execution, no load on the lower back.",
+      "explanation_source": "template",
+      "decision": null
+    }
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `rule_id` | 9 = alternative (BR9, offered next to the original), 10 = replacement for the whole group (BR10), 11 = warning: no suitable candidate, general advice (BR11). The UI shows the meaning, not the code |
+| `form` | `replacement` if any factor reaches 50 % of `base_count` with at least 2 people, else `alternative`; a warning keeps the form of its factors |
+| `place` | One plan item, or a left/right pair of one exercise in one phase (`pair_plan_item_id`): one card and one decision for both sides |
+| `candidate_reps_count` | The original's repetitions, or changed one at a time so the class stays within its target ±5 minutes for any set of decisions (both sides of a pair together, at least 1) |
+| `factors` | All check-in factors that fire for this exercise, strongest first; `affected_count` is the highest |
+| `most_of_main_part_affected` | More than half of the main-part places have a card: the coach sees a notice |
+| `decision` | `accepted`, `declined` or `null` (decisions come with plan step 7.3) |
+
+How a candidate is chosen (rules 9–11 of the database `rule` table, the source of truth): a direct neighbour in the library graphs (a family member of the same level, or a direct regression; never a harder version), active, sharing a main muscle, not already in the plan or proposed above, asymmetric for a one-side item or a pair. A cascade of steps per factor (discomfort: no load on the body part, a lower load, any regression; balance with low energy or poor sleep: a variation without balance, a regression without balance, any regression; difficulty 3: a regression), on each step a same-level variation first. The candidate keeps the plan rules BR2–BR6 whatever the coach decides on the other cards (alternatives are not counted for BR5) and never adds a factor the original does not trigger.
+
+**Not paginated.** At most one card per place of the plan, so the list is bounded by the plan size (about 20 items); the pagination rule of the other lists is for lists that grow with use.
+
+| Error | When |
+|---|---|
+| 404 `not_found` | The session does not exist or belongs to another coach |

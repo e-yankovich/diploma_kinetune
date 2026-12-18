@@ -165,6 +165,14 @@ All fields of SessionSummary, plus `checkin_token` (43 characters; the participa
 - **CheckinCount**: `count`, `status`.
 - **CheckinSummary**: `session_id`, `status`, `checkin_count`, `participants_present`, `base_count`, `checkins_exceed_present`, `low_energy_count`, `poor_sleep_count`, `discomfort` (`body_area_id`, `code`, `name`, `count` for every body part of the check-in form). Counts only, never a single answer.
 
+## SessionRecommendations, RecommendationCard
+
+- **SessionRecommendations** (`GET /sessions/{id}/recommendations`): `session_id`, `status`, `base_count`, `checkin_count`, `most_of_main_part_affected`, `items` (RecommendationCard, class order, not paginated).
+- **RecommendationCard**: `id`, `rule_id` (9, 10, 11), `form` ([RecommendationForm](#recommendationform)), `is_warning`, `place` (RecommendedPlace), `candidate` (RecommendedExercise or null for a warning), `candidate_reps_count`, `pair_candidate_reps_count`, `affected_count`, `factors` (FactorCount, strongest first), `explanation`, `explanation_source` (`template`, `llm`), `decision` ([Decision](#decision) or null).
+- **RecommendedPlace**: `plan_item_id`, `pair_plan_item_id` (the other side of a left/right pair or null), `phase`, `side`, `exercise` (RecommendedExercise), `reps_count`, `pair_reps_count`.
+- **RecommendedExercise**: `id`, `name`.
+- **FactorCount**: `factor` ([CheckinFactor](#checkinfactor)), `body_area_id` and `body_area_name` (only for discomfort), `count`.
+
 ## CheckinForm, CheckinCreate (public)
 
 - **CheckinForm** (`GET /checkin/{token}`): `status` (`open`, `closed`), `coach_name`, `starts_at`, `body_areas` (`id`, `code`, `name_en`, `name_ru`). No group name, no session id, no counts.
@@ -217,3 +225,12 @@ See [errors](errors.md).
 
 ### Side
 `left`, `right`, `both`
+
+### RecommendationForm
+`alternative` (BR9, next to the original), `replacement` (BR10, for the whole group)
+
+### CheckinFactor
+`discomfort`, `low_energy`, `poor_sleep`
+
+### Decision
+`accepted`, `declined`

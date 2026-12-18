@@ -1,6 +1,6 @@
 # Backend
 
-Report on the backend criteria (`back-requirements.md`). The backend is the FastAPI application in `backend/`. In the current prototype slice it serves the **exercise library** (US1.2) end to end and the coach's **plans** with the plan builder (US2.1) and the plan check BR1–BR8 (US2.2); sessions, check-in and recommendations are built on the same structure next.
+Report on the backend criteria (`back-requirements.md`). The backend is the FastAPI application in `backend/`. In the current prototype slice it serves the **exercise library** (US1.2) end to end and the coach's **plans** with the plan builder (US2.1) and the plan check BR1–BR8 (US2.2), the sessions with the anonymous check-in (US3.1–US3.5) and the recommendations BR9–BR11 (US4.1–US4.3); the coach's decisions are built on the same structure next.
 
 How to run it and its tests: [README → Quick start](../../README.md#quick-start), [README → Running the tests](../../README.md#running-the-tests). Related reports: [API](../api/README.md), [database](../database/README.md), [containers](../containers/README.md), [testing](../testing.md).
 
@@ -51,13 +51,14 @@ flowchart TB
             au[auth.py<br/>CurrentCoach]
         end
         subgraph svc[Business logic: services/]
-            s[exercise_service.py, plan_service.py<br/>ExerciseService, PlanService]
+            s[exercise_service.py, plan_service.py, session_service.py,<br/>recommendation_service.py, ...]
             chk[plan_check.py<br/>BR1–BR8, pure functions]
+            rec[recommendation_engine.py<br/>BR9–BR11, pure functions]
         end
         subgraph data[Data access: repositories/, models/, db/]
-            p[ExerciseRepository, PlanRepository,<br/>AccountRepository: Protocols]
+            p[ExerciseRepository, PlanRepository, SessionRepository,<br/>RecommendationRepository, ...: Protocols]
             impl[SqlAlchemy*Repository]
-            m[models/library.py, models/plan.py<br/>ORM models]
+            m[models/library.py, plan.py, session.py,<br/>recommendation.py: ORM models]
             ses[db/session.py<br/>engine, session per request]
         end
         core[core/: config, errors, error_handlers]
@@ -67,6 +68,8 @@ flowchart TB
     r --> d --> s
     r --> au --> d
     s --> chk
+    s --> rec
+    rec --> chk
     s --> p
     impl -. implements .-> p
     impl --> m
@@ -82,7 +85,8 @@ flowchart TB
 | Accounts | Settings (name, password) and the account script (create, reset password, deactivate, list) share one service and one password rule | `app/services/account_service.py`, `app/cli/accounts.py` |
 | Rate limits | per coach account and per login e-mail, sliding window in process memory | `app/core/rate_limit.py` |
 | Business logic | rules of the library read side (e.g. the level of a variation from the two graphs); the plan builder: positions without gaps, paired sides, lock and version checks, the display status, Finish; not-found handling (also for another coach's plan) | `app/services/exercise_service.py`, `app/services/plan_service.py` |
-| Training rules | the plan check BR1–BR8 as pure functions over a list of items (no database, no framework), so the same code can later check the concrete plan of a session and the recommendation candidates; message texts from the `rule` table | `app/services/plan_check.py` |
+| Training rules | the plan check BR1–BR8 and the recommendations BR9–BR11 as pure functions over a list of items (no database, no framework); message texts from the `rule` table. The recommendations: triggers per factor, one card per place (item or left/right pair), candidates one graph step away, the merged cascade, the plan rules for any set of the coach's decisions, the candidate's repetitions for the ±5 min window, the ranking | `app/services/plan_check.py`, `app/services/recommendation_engine.py` |
+| Recommendations in the life cycle | calculated and saved in the transaction that closes the check-in (T2), recalculated when the number present changes (T10), read as cards in class order | `app/services/recommendation_service.py`, `app/repositories/recommendation_repository.py` |
 | Data access | queries through the ORM, behind a protocol; plan queries always limited to one coach, calculated columns (duration, lock, last use) in one query | `app/repositories/` |
 | Models | ORM mapping of the existing tables and views (the schema is owned by the migrations in `db/`) | `app/models/` |
 | Session | async engine, one session (unit of work) per request | `app/db/session.py` |

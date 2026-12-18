@@ -14,7 +14,7 @@ def test_public_no_coach_needed_and_marked_public(client):
     assert client.get(f"/api/v1/checkin/{OPEN_TOKEN}").status_code == 200
     assert client.post(f"/api/v1/checkin/{OPEN_TOKEN}", json=ANSWER).status_code == 204
     spec = client.get("/openapi.json").json()
-    assert spec["info"]["version"] == "0.10.0"
+    assert spec["info"]["version"] == "0.11.0"
     for method in ("get", "post"):
         assert spec["paths"]["/api/v1/checkin/{token}"][method]["security"] == []
 

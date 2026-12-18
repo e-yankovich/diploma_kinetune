@@ -2,7 +2,14 @@
 
 All notable changes to the Kinetune API. Versions follow semantic versioning.
 
-## Unreleased
+## 0.11.0 — 2026-12-18
+
+Added (recommendations, US4.1–US4.3):
+- `GET /api/v1/sessions/{session_id}/recommendations`: the recommendations BR9–BR11 of a session in class order, with their factors, the candidate and its repetitions, the template explanation and the decision; `most_of_main_part_affected` for the notice.
+
+Changed:
+- `POST /api/v1/sessions/{session_id}/close` calculates and saves the recommendations in the same transaction.
+- `PATCH /api/v1/sessions/{session_id}` with a new `participants_present` recalculates all recommendations; the old ones and their decisions are deleted.
 
 Changed (no change of the specification):
 - The development fallback `DEV_COACH_ID` is removed: a coach request without the session cookie answers `401` in every environment, the local one too. The frontend now has a login page.

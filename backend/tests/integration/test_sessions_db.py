@@ -22,9 +22,11 @@ from app.core.errors import (
     SessionHasCheckinsError,
     SessionNotEditableError,
 )
+from app.repositories.recommendation_repository import SqlAlchemyRecommendationRepository
 from app.repositories.session_repository import SqlAlchemySessionRepository
 from app.schemas.pagination import PageParams
 from app.schemas.session import SessionCreate, SessionScope, SessionUpdate
+from app.services.recommendation_service import RecommendationService
 from app.services.session_service import SessionService
 from tests.integration.test_plan_builder_db import rolled_back
 
@@ -37,7 +39,8 @@ pytestmark = pytest.mark.skipif(
 
 def service_for(session) -> tuple[SessionService, SqlAlchemySessionRepository]:
     repo = SqlAlchemySessionRepository(session)
-    return SessionService(repo), repo
+    recommendations = RecommendationService(SqlAlchemyRecommendationRepository(session), repo)
+    return SessionService(repo, recommendations), repo
 
 
 def in_days(days: int, hour: int = 18) -> datetime:

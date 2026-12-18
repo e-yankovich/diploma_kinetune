@@ -12,6 +12,7 @@ PROTECTED = [
     ("POST", "/api/v1/sessions/1/close"),
     ("GET", "/api/v1/sessions/1/checkins/count"),
     ("GET", "/api/v1/sessions/1/checkins/summary"),
+    ("GET", "/api/v1/sessions/1/recommendations"),
 ]
 NEW = {"plan_id": 3, "group_name": "Evening flow", "starts_at": "2026-12-22T19:00:00+02:00"}
 
@@ -150,3 +151,20 @@ class TestCheckin:
             "name": "Lower back",
             "count": 2,
         }
+
+
+class TestRecommendations:
+    def test_empty_while_the_checkin_is_open(self, client):
+        body = client.get("/api/v1/sessions/1/recommendations").json()
+        assert body["items"] == [] and body["most_of_main_part_affected"] is False
+        assert set(body) == {
+            "session_id",
+            "status",
+            "base_count",
+            "checkin_count",
+            "most_of_main_part_affected",
+            "items",
+        }
+
+    def test_unknown_session_is_404(self, client):
+        assert client.get("/api/v1/sessions/999/recommendations").status_code == 404

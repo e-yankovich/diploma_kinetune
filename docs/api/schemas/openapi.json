@@ -3,7 +3,7 @@
   "info": {
     "title": "Kinetune API",
     "description": "Hybrid recommendation system for adapting group training plans. Prototype slice: coach login and account settings, the exercise library (read-only) and the coach's plans (plan builder and plan check) and sessions (create, check-in link, close the check-in, aggregated check-in counts), and the public anonymous check-in form. Guides and examples: docs/api/ in the repository.",
-    "version": "0.10.0"
+    "version": "0.11.0"
   },
   "paths": {
     "/health": {
@@ -2631,7 +2631,7 @@
           "Sessions"
         ],
         "summary": "Change a session",
-        "description": "Only the fields sent change. Plan, group and start only while the check-in is open (409 `session_not_editable`); after the first check-in the date is fixed and the time can move within the same day (409 `session_date_fixed`). A new plan must be ready. `participants_present` only after the check-in is closed and before the preparation is finished.",
+        "description": "Only the fields sent change. Plan, group and start only while the check-in is open (409 `session_not_editable`); after the first check-in the date is fixed and the time can move within the same day (409 `session_date_fixed`). A new plan must be ready. `participants_present` only after the check-in is closed and before the preparation is finished; a new number recalculates all recommendations (their decisions are deleted).",
         "operationId": "update_session_api_v1_sessions__session_id__patch",
         "security": [
           {
@@ -2850,7 +2850,7 @@
           "Sessions"
         ],
         "summary": "Close the check-in",
-        "description": "open -> closed with the number of participants present (1–200). Fewer than the check-ins is allowed: the shares are then counted from the check-ins (see the summary). The plan must be ready (409 `plan_not_ready`); a closed check-in answers 409 `checkin_closed`. From now on the plan is locked.",
+        "description": "open -> closed with the number of participants present (1–200). Fewer than the check-ins is allowed: the shares are then counted from the check-ins (see the summary). The plan must be ready (409 `plan_not_ready`); a closed check-in answers 409 `checkin_closed`. From now on the plan is locked. The recommendations (BR9–BR11) are calculated in the same transaction; read them with `GET /sessions/{session_id}/recommendations`.",
         "operationId": "close_checkin_api_v1_sessions__session_id__close_post",
         "security": [
           {
@@ -3094,6 +3094,105 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CheckinSummary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "POST, PATCH or DELETE sent by a page of another site (origin_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached; see the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid parameter or request body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sessions/{session_id}/recommendations": {
+      "get": {
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "Recommendations of the session",
+        "description": "Calculated when the check-in is closed, and again when the number of participants present changes (the old ones and their decisions are then deleted). In class order, at most one per place of the plan (an item or a left/right pair), so the list is not paginated. Empty while the check-in is open and when there were no check-ins. `rule_id` 9 = alternative, 10 = replacement, 11 = warning without a candidate. Candidates come only from the library and keep the plan rules for any set of decisions.",
+        "operationId": "recommendations_api_v1_sessions__session_id__recommendations_get",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionRecommendations"
                 }
               }
             }
@@ -3446,6 +3545,15 @@
         "title": "CheckinCreate",
         "description": "One anonymous answer. Repeated answers are prevented only in the browser (localStorage)."
       },
+      "CheckinFactor": {
+        "type": "string",
+        "enum": [
+          "discomfort",
+          "low_energy",
+          "poor_sleep"
+        ],
+        "title": "CheckinFactor"
+      },
       "CheckinForm": {
         "properties": {
           "status": {
@@ -3590,6 +3698,14 @@
         ],
         "title": "CoachAccount",
         "description": "The logged-in coach. The e-mail is shown read-only in Settings."
+      },
+      "Decision": {
+        "type": "string",
+        "enum": [
+          "accepted",
+          "declined"
+        ],
+        "title": "Decision"
       },
       "DiscomfortCount": {
         "properties": {
@@ -3925,6 +4041,59 @@
           "families"
         ],
         "title": "ExerciseSummary"
+      },
+      "ExplanationSource": {
+        "type": "string",
+        "enum": [
+          "template",
+          "llm"
+        ],
+        "title": "ExplanationSource"
+      },
+      "FactorCount": {
+        "properties": {
+          "factor": {
+            "$ref": "#/components/schemas/CheckinFactor"
+          },
+          "body_area_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body Area Id",
+            "description": "Only for discomfort"
+          },
+          "body_area_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body Area Name",
+            "description": "Only for discomfort, e.g. Knee"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Count",
+            "description": "Participants who reported it"
+          }
+        },
+        "type": "object",
+        "required": [
+          "factor",
+          "body_area_id",
+          "body_area_name",
+          "count"
+        ],
+        "title": "FactorCount"
       },
       "FamilyOut": {
         "properties": {
@@ -4822,6 +4991,199 @@
         ],
         "title": "PlanWarning"
       },
+      "RecommendationCard": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "rule_id": {
+            "type": "integer",
+            "title": "Rule Id",
+            "description": "9 alternative, 10 replacement, 11 warning (no candidate found)"
+          },
+          "form": {
+            "$ref": "#/components/schemas/RecommendationForm"
+          },
+          "is_warning": {
+            "type": "boolean",
+            "title": "Is Warning",
+            "description": "No suitable candidate: general advice only (BR11)"
+          },
+          "place": {
+            "$ref": "#/components/schemas/RecommendedPlace"
+          },
+          "candidate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecommendedExercise"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "candidate_reps_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidate Reps Count",
+            "description": "Repetitions of the candidate: those of the original, or changed to keep the class within its target ±5 min"
+          },
+          "pair_candidate_reps_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pair Candidate Reps Count",
+            "description": "The same for the other side of a pair"
+          },
+          "affected_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Affected Count",
+            "description": "The highest count of its factors"
+          },
+          "factors": {
+            "items": {
+              "$ref": "#/components/schemas/FactorCount"
+            },
+            "type": "array",
+            "title": "Factors",
+            "description": "Strongest first"
+          },
+          "explanation": {
+            "type": "string",
+            "title": "Explanation"
+          },
+          "explanation_source": {
+            "$ref": "#/components/schemas/ExplanationSource"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Decision"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null while the coach has not decided"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "rule_id",
+          "form",
+          "is_warning",
+          "place",
+          "candidate",
+          "candidate_reps_count",
+          "pair_candidate_reps_count",
+          "affected_count",
+          "factors",
+          "explanation",
+          "explanation_source",
+          "decision"
+        ],
+        "title": "RecommendationCard"
+      },
+      "RecommendationForm": {
+        "type": "string",
+        "enum": [
+          "alternative",
+          "replacement"
+        ],
+        "title": "RecommendationForm"
+      },
+      "RecommendedExercise": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "RecommendedExercise"
+      },
+      "RecommendedPlace": {
+        "properties": {
+          "plan_item_id": {
+            "type": "integer",
+            "title": "Plan Item Id"
+          },
+          "pair_plan_item_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pair Plan Item Id",
+            "description": "The other side of a left/right pair"
+          },
+          "phase": {
+            "type": "string",
+            "title": "Phase"
+          },
+          "side": {
+            "type": "string",
+            "title": "Side",
+            "description": "Side of the first item: both, left or right"
+          },
+          "exercise": {
+            "$ref": "#/components/schemas/RecommendedExercise"
+          },
+          "reps_count": {
+            "type": "integer",
+            "title": "Reps Count",
+            "description": "Repetitions of the first item in the plan"
+          },
+          "pair_reps_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pair Reps Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan_item_id",
+          "pair_plan_item_id",
+          "phase",
+          "side",
+          "exercise",
+          "reps_count",
+          "pair_reps_count"
+        ],
+        "title": "RecommendedPlace",
+        "description": "The place in the plan: one item, or a left/right pair of one exercise in one phase."
+      },
       "SessionClose": {
         "properties": {
           "participants_present": {
@@ -5009,6 +5371,51 @@
           "item_count"
         ],
         "title": "SessionPlan"
+      },
+      "SessionRecommendations": {
+        "properties": {
+          "session_id": {
+            "type": "integer",
+            "title": "Session Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SessionStatus"
+          },
+          "base_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Base Count",
+            "description": "Participants present, or the check-ins if more"
+          },
+          "checkin_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Checkin Count"
+          },
+          "most_of_main_part_affected": {
+            "type": "boolean",
+            "title": "Most Of Main Part Affected",
+            "description": "More than half of the main part has a recommendation: the coach sees a notice"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RecommendationCard"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id",
+          "status",
+          "base_count",
+          "checkin_count",
+          "most_of_main_part_affected",
+          "items"
+        ],
+        "title": "SessionRecommendations",
+        "description": "All recommendations of a session in class order. Not paginated: at most one per place of\nthe plan, so the list is bounded by the plan size (about 20 items)."
       },
       "SessionScope": {
         "type": "string",

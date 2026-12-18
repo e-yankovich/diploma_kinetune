@@ -9,6 +9,8 @@ Life cycle (decided 10 Dec 2026, revised 15 Dec 2026): open -> closed -> reviewe
 - A session is deleted only while open and without check-ins.
 - Closing the check-in needs the number of participants present and a ready plan;
   the number can change only while the session is closed.
+- The recommendations (BR9–BR11) are calculated in the same transaction as the
+  closed check-in (T2), and again when the number present changes (T10).
 The database triggers check the same rules (migration 0006) and stay the final
 guarantee; the service checks first to answer with a clear error code.
 """
@@ -31,6 +33,7 @@ from app.repositories.session_repository import LockedSession, SessionRepository
 from app.schemas.pagination import Page, PageParams
 from app.schemas.plan import PlanStatus
 from app.schemas.plan import display_status as plan_display_status
+from app.schemas.recommendation import SessionRecommendations
 from app.schemas.session import (
     CheckinCount,
     CheckinSummary,
@@ -44,6 +47,7 @@ from app.schemas.session import (
     SessionSummary,
     SessionUpdate,
 )
+from app.services.recommendation_service import RecommendationService
 
 MAX_DAYS_AHEAD = 366
 TOKEN_BYTES = 32  # 43 URL-safe characters (the database checks the format)
@@ -92,9 +96,13 @@ def _summary_fields(row: SessionRow, now: datetime) -> dict:
 
 class SessionService:
     def __init__(
-        self, repository: SessionRepository, clock: Callable[[], datetime] = lambda: datetime.now(UTC)
+        self,
+        repository: SessionRepository,
+        recommendations: RecommendationService,
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self._repo = repository
+        self._recommendations = recommendations
         self._now = clock
 
     # ---- reading ----
@@ -153,6 +161,9 @@ class SessionService:
             ],
         )
 
+    async def recommendations(self, coach_id: int, session_id: int) -> SessionRecommendations:
+        return await self._recommendations.list_for_session(coach_id, session_id)
+
     # ---- writes ----
 
     async def create_session(self, coach_id: int, data: SessionCreate) -> SessionDetail:
@@ -193,8 +204,11 @@ class SessionService:
         if "starts_at" in details:
             self._check_new_start(session, details["starts_at"])
         if changes:
-            # the recommendations follow a changed number of participants present (plan step 7)
             await self._repo.update_session(session_id, changes)
+            new_present = changes.get("participants_present", session.participants_present)
+            if new_present != session.participants_present:
+                # a new base: all recommendations again, the old ones and their decisions go (T10)
+                await self._recommendations.recalculate(session_id, session.plan_id)
             await self._repo.commit()
         return await self.get_session(coach_id, session_id)
 
@@ -222,6 +236,8 @@ class SessionService:
         await self._repo.update_session(
             session_id, {"status": SessionStatus.CLOSED.value, "participants_present": participants_present}
         )
+        # the check-ins cannot change any more (§3.4): the recommendations in the same transaction (T2)
+        await self._recommendations.generate(session_id, session.plan_id)
         await self._repo.commit()
         return await self.get_session(coach_id, session_id)
 

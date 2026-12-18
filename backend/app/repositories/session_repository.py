@@ -57,6 +57,7 @@ class LockedSession:
     starts_at: datetime
     plan_id: int
     checkin_count: int
+    participants_present: int | None = None
 
 
 @dataclass(frozen=True)
@@ -200,6 +201,7 @@ class SqlAlchemySessionRepository:
             starts_at=session.starts_at,
             plan_id=session.plan_id,
             checkin_count=count or 0,
+            participants_present=session.participants_present,
         )
 
     async def get_plan_state(self, coach_id: int, plan_id: int) -> PlanState | None:
