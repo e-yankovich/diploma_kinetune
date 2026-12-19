@@ -108,6 +108,9 @@ jobs:
       - name: Deploy, check, roll back on failure (scripts/deploy.sh)
         env:
           SIMULATE_FAILURE: ${{ inputs.simulate_failure && '--simulate-failure' || '' }}
+        # "shell: bash" runs the step with -o pipefail: without it the exit code
+        # of "| tee" hid a failed deployment and the job ended green
+        shell: bash
         run: |
           # shellcheck disable=SC2086
           scripts/deploy.sh --version "$VERSION" --deploy-dir "$DEPLOY_DIR" $SIMULATE_FAILURE 2>&1 | tee deploy.log
