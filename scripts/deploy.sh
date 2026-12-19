@@ -70,10 +70,14 @@ check() {
         echo "FAIL frontend does not answer on port $WEB_PORT"; return 1
     fi
     echo "ok   frontend answers on port $WEB_PORT"
-    if ! curl -fsS -o /dev/null "http://127.0.0.1:$WEB_PORT/api/v1/exercises"; then
-        echo "FAIL API does not answer through the frontend"; return 1
+    # every coach endpoint needs a login: without a session the API must answer
+    # 401 (the backend healthcheck has already checked the database)
+    local code
+    code="$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:$WEB_PORT/api/v1/auth/me" || true)"
+    if [ "$code" != "401" ]; then
+        echo "FAIL API through the frontend: GET /api/v1/auth/me answered '$code', expected 401"; return 1
     fi
-    echo "ok   API answers through the frontend"
+    echo "ok   API answers through the frontend (401 without a session)"
 }
 
 start() {

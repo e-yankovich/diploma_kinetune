@@ -482,7 +482,7 @@ All values are read from `.env` (template: `.env.example`). `.env` is git-ignore
 | `WEB_PORT` | frontend | Host port of the frontend (default 8080, bound to 127.0.0.1) |
 | `LOG_LEVEL` | backend | `DEBUG`, `INFO` (default), `WARNING`, `ERROR` (dev: always `DEBUG`, prod: always `INFO`) |
 | `JWT_SECRET` | backend (local, dev, test) | Key that signs the coach access tokens, at least 32 characters; empty = a random key per start (coaches logged out on restart). Prod: the Docker secret `jwt_secret` (`JWT_SECRET_FILE`) |
-| `RATE_LIMIT_COACH_PER_MINUTE` | backend (test stacks only) | Requests per coach account a minute (default 120); `docker-compose.test.yml` sets 2000, because the end-to-end tests run 12 flows in parallel as one coach |
+| `RATE_LIMIT_COACH_PER_MINUTE` | backend (test stacks only) | Requests per coach account a minute (default 120); `docker-compose.test.yml` sets 2000, because the end-to-end tests run 12 flows in parallel as one coach; `scripts/docker-build.sh --cold-start` lifts it for its load sample (1000 requests as one coach); empty in the base and prod stacks |
 | `COOKIE_SECURE` | backend | `Secure` flag of the session cookie; empty = off locally, on in prod |
 | `POSTGRES_PASSWORD_FILE`, `MIGRATOR_PASSWORD_FILE`, `API_PASSWORD_FILE`, `READER_PASSWORD_FILE`, `ADMIN_PASSWORD_FILE` | db (prod) | Paths of the Docker secrets instead of the password variables (set in `docker-compose.prod.yml`) |
 | `DB_PASSWORD_FILE`, `PGPASSWORD_FILE` | backend, migrate (`POSTGRES_PASSWORD_FILE`), import-library (prod) | Path of the service's own secret |
@@ -562,7 +562,7 @@ The cold and warm start take about the same time: initialising the small cluster
 | `cadvisor` | 0.1–0.6 % / 34–55 MB | — | 0.5 CPU / 256 MB |
 | `fluent-bit` | 0.1 % / 12–23 MB | — | 0.5 CPU / 128 MB |
 
-Load sample: 1000 requests `GET /api/v1/exercises` (the full library, ~21 KB each) through nginx, 10 in parallel — all answered 200 in 5.2 s (~190 requests/s). The backend reaches its CPU limit of one core; memory stays far below the limits. The pilot load (one coach, up to 30 check-ins per session) is several orders of magnitude lower. The same values are visible over time in Prometheus (cAdvisor metrics), see [Monitoring](#monitoring).
+Load sample: 1000 requests `GET /api/v1/exercises?limit=100` (the full library, ~21 KB each) through nginx, 10 in parallel, as one logged-in coach (the script creates a throw-away coach in the cold-start project, logs in once and lifts the per-coach limit with `RATE_LIMIT_COACH_PER_MINUTE`) — all answered 200 in 5.2 s (~190 requests/s; 6.2 s on 18 Dec 2026). The backend reaches its CPU limit of one core; memory stays far below the limits. The pilot load (one coach, up to 30 check-ins per session) is several orders of magnitude lower. The same values are visible over time in Prometheus (cAdvisor metrics), see [Monitoring](#monitoring).
 
 ## Resource requirements
 

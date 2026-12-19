@@ -202,8 +202,9 @@ stats() {
 if [ "$COLD" -eq 1 ]; then
     section "Cold start (project $COLD_PROJECT, empty volume, images already built)"
     cold() {
+        # the load sample is one coach: lift the per-coach limit of 120/min
         DB_PORT="$COLD_DB_PORT" API_PORT="$COLD_API_PORT" WEB_PORT="$COLD_WEB_PORT" \
-            docker compose --env-file "$ENV_FILE" -p "$COLD_PROJECT" "$@"
+            RATE_LIMIT_COACH_PER_MINUTE=1000000 docker compose --env-file "$ENV_FILE" -p "$COLD_PROJECT" "$@"
     }
     cold --profile import down -v --remove-orphans >/dev/null 2>&1 || true
 
@@ -230,10 +231,20 @@ if [ "$COLD" -eq 1 ]; then
     stats
 
     section "Resource usage under load ($LOAD_REQUESTS requests, $LOAD_PARALLEL in parallel)"
-    url="http://127.0.0.1:$COLD_WEB_PORT/api/v1/exercises"
+    # the library needs a login: a throw-away coach of this project logs in once
+    web="http://127.0.0.1:$COLD_WEB_PORT"
+    jar="${TMPDIR:-/tmp}/kinetune_load_cookies.$$"
+    password="$(head -c 24 /dev/urandom | base64 | tr -d '/+=\n')"
+    printf '%s\n' "$password" | cold exec -T backend python -m app.cli.accounts create \
+        --email load@kinetune.test --name "Load sample" --password-stdin >/dev/null \
+        || { echo "load sample: coach account not created" >&2; exit 1; }
+    curl -fsS -o /dev/null -c "$jar" -H "Origin: $web" -H 'Content-Type: application/json' \
+        -d "{\"email\":\"load@kinetune.test\",\"password\":\"$password\"}" "$web/api/v1/auth/login" \
+        || { echo "load sample: login failed" >&2; exit 1; }
+    url="$web/api/v1/exercises?limit=100"
     t0=$(now_ms)
     seq "$LOAD_REQUESTS" | xargs -P "$LOAD_PARALLEL" -I{} \
-        curl -s -o /dev/null -w '%{http_code}\n' "$url" > "${TMPDIR:-/tmp}/kinetune_load.$$" &
+        curl -s -o /dev/null -b "$jar" -w '%{http_code}\n' "$url" > "${TMPDIR:-/tmp}/kinetune_load.$$" &
     load_pid=$!
     sleep 1
     printf '| Container | CPU | Memory / limit |\n|---|---|---|\n'
@@ -241,7 +252,7 @@ if [ "$COLD" -eq 1 ]; then
     wait "$load_pid"
     load_ms=$(( $(now_ms) - t0 ))
     ok=$(grep -c '^200$' "${TMPDIR:-/tmp}/kinetune_load.$$" || true)
-    rm -f "${TMPDIR:-/tmp}/kinetune_load.$$"
+    rm -f "${TMPDIR:-/tmp}/kinetune_load.$$" "$jar"
     echo "load: $ok/$LOAD_REQUESTS answered 200 in $(secs "$load_ms") s"
 fi
 

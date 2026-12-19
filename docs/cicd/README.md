@@ -118,7 +118,7 @@ The environments are separated by Compose project, volume and port, so they run 
 2. **Pull** the images of the version from GHCR. If a pull fails (e.g. the tag does not exist), nothing is changed and the running version keeps working.
 3. **Start** the stack; the one-shot `migrate` service applies new migrations before the backend starts (automatic database migration).
 4. **Import** the exercise library if the database is new.
-5. **Check:** every service healthy or completed, backend and frontend run the new tag, the frontend and the API answer.
+5. **Check:** every service healthy or completed (the backend healthcheck includes the database), backend and frontend run the new tag, the frontend answers, and the API answers through the frontend with 401 to `GET /api/v1/auth/me` without a session (every coach endpoint needs a login since API 0.9.0; until 18 Dec 2026 the check asked for 200 from the library, which the login closed).
 6. **Good:** the version is written to `last-good-version`. **Failed:** the last good version is started again and checked; the job fails, so the failure is visible.
 
 Manual run: Actions → Deploy → Run workflow, with a version (to roll back to an older release) and the option "simulate failure", which makes the check of the new version fail on purpose to demonstrate the rollback. Only one deployment runs at a time (`concurrency`).

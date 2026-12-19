@@ -153,6 +153,9 @@ services:
       JWT_SECRET: ${JWT_SECRET:-}
       # Secure flag of the session cookie; empty = off (on in production)
       COOKIE_SECURE: ${COOKIE_SECURE:-}
+      # requests per minute per coach account; empty = 120. Raised only by test
+      # stacks (end-to-end tests, the load sample of scripts/docker-build.sh)
+      RATE_LIMIT_COACH_PER_MINUTE: ${RATE_LIMIT_COACH_PER_MINUTE:-}
     networks: [data, web]
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000"
