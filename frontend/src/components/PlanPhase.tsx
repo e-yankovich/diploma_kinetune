@@ -36,9 +36,11 @@ export function PlanPhase({ phase, items, highlighted, onAdd, onReps, onSide, on
           {formatClock(seconds)} · {plural(items.length, 'exercise')}
         </span>
         <button type="button" className="button button--secondary plan-phase__add" onClick={onAdd}>
-          <span aria-hidden="true">+</span> Add
-          <span className="plan-phase__add-word"> exercise</span>
-          <span className="visually-hidden"> to the {PHASE_LABEL[phase].toLowerCase()}</span>
+          {/* the spaces stay outside the spans: an accessible name does not
+              keep a space at the start of an inline element */}
+          <span aria-hidden="true">+</span> Add{' '}
+          <span className="plan-phase__add-word">exercise</span>{' '}
+          <span className="visually-hidden">to the {PHASE_LABEL[phase].toLowerCase()}</span>
         </button>
       </div>
       {items.length > 0 && (
