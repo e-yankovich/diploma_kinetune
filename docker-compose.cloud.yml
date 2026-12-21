@@ -1,0 +1,53 @@
+# Kinetune — cloud override (on top of docker-compose.yml + docker-compose.prod.yml)
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.cloud.yml up -d
+#
+# Adds Caddy as the only service with public ports (80, 443): HTTPS with an
+# automatic Let's Encrypt certificate for SITE_ADDRESS (a domain name, or
+# <ip-with-dashes>.sslip.io before the domain works). The frontend port stays
+# on 127.0.0.1 for the deployment check. Used by scripts/deploy.sh when .env
+# sets SITE_ADDRESS. Guide: docs/cloud/README.md
+
+services:
+  caddy:
+    image: caddy:2.11.2-alpine@sha256:834468128c7696cec0ceea6172f7d692daf645ae51983ca76e39da54a97c570d
+    restart: unless-stopped
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # certificates and the ACME account; kept between deployments
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [web]
+    depends_on:
+      frontend:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp:size=8m
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      # the admin API listens only inside the container
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    stop_grace_period: 10s
+    deploy:
+      resources:
+        limits: {cpus: "0.5", memory: 128M}
+        reservations: {memory: 32M}
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+
+volumes:
+  caddy_data:
+  caddy_config:

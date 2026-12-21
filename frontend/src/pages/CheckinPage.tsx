@@ -59,8 +59,8 @@ function LanguageSwitch({
           onClick={() => onChange(code)}
         >
           {/* the accessible name starts with the visible text (WCAG 2.5.3) */}
-          {LANGUAGE_LABEL[code].short}
-          <span className="visually-hidden"> {LANGUAGE_LABEL[code].name}</span>
+          {LANGUAGE_LABEL[code].short}{' '}
+          <span className="visually-hidden">{LANGUAGE_LABEL[code].name}</span>
         </button>
       ))}
     </div>

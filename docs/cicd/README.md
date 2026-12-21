@@ -100,26 +100,27 @@ Nothing is uploaded by hand: every artifact and image is produced by the pipelin
 
 | | Dev | Test | Production |
 |---|---|---|---|
-| Where | the developer's machine | GitHub-hosted Ubuntu runners | the author's machine (self-hosted runner `kinetune-prod`) |
+| Where | the developer's machine | GitHub-hosted Ubuntu runners | AWS EC2 server in `eu-central-1` ([cloud](../cloud/README.md)); before it was set up, the author's machine — both with a self-hosted runner labelled `kinetune-prod` |
 | Started by | `docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build` | CI jobs Integration tests and End-to-end tests | Deploy workflow (`scripts/deploy.sh`) |
 | Compose project | `kinetune` | `kinetune_test`, `kinetune_e2e` (created and removed per run) | `kinetune_prod` in `~/kinetune-prod` |
 | Images | built locally | built in the job | from GHCR, the tested `sha-<commit>` |
 | Database | volume `kinetune_pgdata` | tmpfs, empty on every run | volume `kinetune_prod_pgdata` |
-| Passwords | `.env` | random per run (`scripts/ci/make-test-env.sh`) | secrets of the GitHub environment `production`, written as Docker secret files |
-| Address | 127.0.0.1:8080 | none (no host ports) | 127.0.0.1:8090 |
+| Passwords | `.env` | random per run (`scripts/ci/make-test-env.sh`) | cloud: AWS Parameter Store, read by the server's role (`PROD_SECRETS=ssm`); local runner: secrets of the GitHub environment `production`; written as Docker secret files |
+| Address | 127.0.0.1:8080 | none (no host ports) | `https://<SITE_ADDRESS>` through Caddy; 127.0.0.1:8090 on the server |
 
-The environments are separated by Compose project, volume and port, so they run side by side on one machine. Details of each environment: [containers → Environments](../containers/README.md#environments-dev--test--prod).
+There is no staging environment on purpose: the test stack is started in CI from the same images, the e2e tests run against it, the deployment checks the new version and rolls back, and every deployment needs a manual approval. Dev and test are separated by Compose project, volume and port, so they run side by side on one machine. Details of each environment: [containers → Environments](../containers/README.md#environments-dev--test--prod).
 
 ## Deployment (CD)
 
 `scripts/deploy.sh --version sha-<commit>`, run by `deploy.yml` on the self-hosted runner:
 
-1. **Prepare:** copy the Compose files and mounted files of the tested commit to `~/kinetune-prod`; write `.env` (settings) and `secrets/*.txt` (passwords from the environment secrets); create `secrets/jwt_secret.txt` (the key that signs coach access tokens) once on the runner if it is missing — it never leaves that machine and is kept between deployments.
+0. **Approval:** the job uses the GitHub environment `production`, whose protection rule asks the author to approve the deployment (Actions → the run → Review deployments). Several merges can wait; approving only the newest deploys them together.
+1. **Prepare:** copy the Compose files and mounted files of the tested commit to `~/kinetune-prod` (also the Caddy config, `backup-db.sh` and `compose.sh`); write `.env` (settings, including `SITE_ADDRESS`) and `secrets/*.txt`. Cloud (`PROD_SECRETS=ssm`): all passwords and the token key from AWS Parameter Store (`scripts/fetch-ssm-secrets.sh`). Local runner: passwords from the environment secrets, and `secrets/jwt_secret.txt` (the key that signs coach access tokens) created once on the runner if it is missing.
 2. **Pull** the images of the version from GHCR. If a pull fails (e.g. the tag does not exist), nothing is changed and the running version keeps working.
 3. **Start** the stack; the one-shot `migrate` service applies new migrations before the backend starts (automatic database migration).
 4. **Import** the exercise library if the database is new.
-5. **Check:** every service healthy or completed (the backend healthcheck includes the database), backend and frontend run the new tag, the frontend answers, and the API answers through the frontend with 401 to `GET /api/v1/auth/me` without a session (every coach endpoint needs a login since API 0.9.0; until 18 Dec 2026 the check asked for 200 from the library, which the login closed).
-6. **Good:** the version is written to `last-good-version`. **Failed:** the last good version is started again and checked; the job fails, so the failure is visible.
+5. **Check:** every service healthy or completed (the backend healthcheck includes the database), backend and frontend run the new tag, the frontend answers, and the API answers through the frontend with 401 to `GET /api/v1/auth/me` without a session (every coach endpoint needs a login since API 0.9.0; until 18 Dec 2026 the check asked for 200 from the library, which the login closed). With `SITE_ADDRESS` set, the same request goes to `https://<SITE_ADDRESS>` (DNS, firewall, certificate, Caddy; it waits up to 90 s for the first certificate).
+6. **Good:** the version is written to `last-good-version`; older `kinetune-*` images are removed, the new and the previous good version stay (disk space, rollback). **Failed:** the last good version is started again and checked; the job fails, so the failure is visible.
 
 Manual run: Actions → Deploy → Run workflow, with a version (to roll back to an older release) and the option "simulate failure", which makes the check of the new version fail on purpose to demonstrate the rollback. Only one deployment runs at a time (`concurrency`).
 
@@ -208,9 +209,11 @@ Examples of successful and failed runs (logs of every stage, test and linter rep
 | "One command inside one job" | 13 jobs in CI, one per check, plus the deploy job |
 | No tests | unit, API, database, integration and end-to-end tests run on every push |
 | No pipeline documentation | this document |
-| Fully manual deployment | automatic after every green CI run on `main` |
+| Fully manual deployment | automatic after every green CI run on `main`; one approval click, no manual steps |
 
 ## Setting up the runner (once)
+
+Cloud server: [cloud → First setup](../cloud/README.md#first-setup-once) (runner, environment variables, approval, ruleset). The steps below are for a runner on the author's machine.
 
 1. Repository → Settings → Actions → Runners → New self-hosted runner (macOS, ARM64); download into `~/actions-runner` and configure with the label: `./config.sh --url https://github.com/e-yankovich/diploma_kinetune --token <token> --name kinetune-mac --labels kinetune-prod --unattended`; start with `./run.sh` or as a service (`./svc.sh install && ./svc.sh start`). Docker must be running.
 2. Settings → Environments → `production` → five environment secrets: `POSTGRES_PASSWORD`, `MIGRATOR_PASSWORD`, `API_PASSWORD`, `READER_PASSWORD`, `ADMIN_PASSWORD` (e.g. `openssl rand -hex 16` each).

@@ -1,0 +1,20 @@
+# Caddy: the public entry point of the cloud deployment (docker-compose.cloud.yml).
+# Gets and renews the Let's Encrypt certificate for SITE_ADDRESS by itself,
+# redirects HTTP to HTTPS and passes every request to the frontend (nginx),
+# which serves the SPA and forwards /api to the backend.
+{
+	# no access log: requests are not written with IP addresses (NFR7, LR1)
+	servers {
+		# HTTP/3 needs UDP 443, which the firewall does not open
+		protocols h1 h2
+	}
+}
+
+{$SITE_ADDRESS} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	reverse_proxy frontend:8080
+}
