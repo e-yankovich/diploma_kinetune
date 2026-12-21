@@ -294,6 +294,10 @@ The script prints the report of every suite, removes the project (also after a f
 - **Hardening:** backend, frontend, migrate and import-library run with a read-only root file system (`/tmp` and the rendered nginx config in tmpfs), `cap_drop: [ALL]` (checked: effective capabilities `0`) and `no-new-privileges`; db keeps the default capabilities (PostgreSQL switches to its user at start) but gets `no-new-privileges`.
 - **Secrets:** passwords are Docker secrets (files in `secrets/`), not environment variables — see "Secrets management".
 
+### Cloud: Caddy in front (`docker-compose.cloud.yml`)
+
+On the AWS server ([cloud](../cloud/README.md)) a third file is added on top of prod: `docker-compose.yml` + `docker-compose.prod.yml` + `docker-compose.cloud.yml` (`scripts/deploy.sh` adds it when `.env` sets `SITE_ADDRESS`). It adds one service, `caddy` (official image, pinned by version and digest): the only service with public ports, 80 and 443; it gets and renews the Let's Encrypt certificate for `SITE_ADDRESS`, redirects HTTP to HTTPS, sets HSTS and passes every request to the frontend on the `web` network. No access log (no IP addresses, NFR7). Hardening as the other services: read-only root file system, all capabilities dropped except `NET_BIND_SERVICE`, `no-new-privileges`, 128 MB limit, healthcheck on its admin API (inside the container only). Certificates are kept in the volume `caddy_data`. Checked on 21 Dec 2026 in a separate project with `SITE_ADDRESS=localhost` (Caddy's local CA): HTTPS 200, HTTP → 308 to HTTPS, HSTS header, the `Host` header reaches nginx unchanged (the backend's Origin check needs it).
+
 ## Secrets management
 
 | Environment | Where the passwords are | How a service gets them |
@@ -312,7 +316,7 @@ Every component accepts both forms, as the official PostgreSQL image does: `NAME
 | `backend` | `DB_PASSWORD_FILE`, `JWT_SECRET_FILE` (key that signs the coach access tokens) | `backend/app/core/config.py` (unit tests in `tests/unit/test_core.py`) |
 | `import-library` | `PGPASSWORD_FILE` | `db/library/import_library.py` |
 
-Least privilege: a container sees only its own secrets — `backend` only `api_password` and `jwt_secret`, `migrate` only `migrator_password`, `import-library` only `admin_password`; only `db` gets the five passwords (it creates the login roles). `jwt_secret.txt` (48 characters) is created by `scripts/generate-secrets.sh`, random unless `.env` sets `JWT_SECRET`; the Deploy workflow creates it once on the runner and keeps it between deployments (a new key logs every coach out).
+Least privilege: a container sees only its own secrets — `backend` only `api_password` and `jwt_secret`, `migrate` only `migrator_password`, `import-library` only `admin_password`; only `db` gets the five passwords (it creates the login roles). `jwt_secret.txt` (48 characters) is created by `scripts/generate-secrets.sh`, random unless `.env` sets `JWT_SECRET`; the Deploy workflow creates it once on the runner and keeps it between deployments (a new key logs every coach out). On the AWS server all six values come from AWS Parameter Store instead (`scripts/fetch-ssm-secrets.sh`, created once by `deploy/aws/create-secrets.sh` in CloudShell); the files and their use by the containers stay the same ([cloud](../cloud/README.md)).
 
 Checked (4 Dec 2026, prod stack with an env file that contains **no** password):
 

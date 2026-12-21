@@ -7,9 +7,14 @@
 #
 # Security (public repository + self-hosted runner): this workflow never runs
 # for pull requests; the automatic path accepts only CI runs of pushes to
-# main in this repository. Passwords come from the secrets of the
-# "production" environment and are written as Docker secret files outside
-# the repository checkout.
+# main in this repository. The "production" environment asks for a manual
+# approval before the job starts (environment protection rule).
+# Passwords: on the cloud server (variable PROD_SECRETS = ssm) from AWS
+# Parameter Store with the server's role; otherwise from the secrets of the
+# "production" environment. Either way they are written as Docker secret
+# files outside the repository checkout.
+# Variables of the environment: PROD_SECRETS (ssm or empty), SITE_ADDRESS
+# (public host name; empty = no Caddy, local port only), PROD_URL (link).
 # Documentation: docs/cicd/README.md
 name: Deploy
 
@@ -47,7 +52,7 @@ jobs:
     runs-on: [self-hosted, kinetune-prod]
     environment:
       name: production
-      url: http://127.0.0.1:8090
+      url: ${{ vars.PROD_URL || 'http://127.0.0.1:8090' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -69,6 +74,8 @@ jobs:
 
       - name: Settings and Docker secrets of the production stack
         env:
+          PROD_SECRETS: ${{ vars.PROD_SECRETS }}
+          SITE_ADDRESS: ${{ vars.SITE_ADDRESS }}
           POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
           MIGRATOR_PASSWORD: ${{ secrets.MIGRATOR_PASSWORD }}
           API_PASSWORD: ${{ secrets.API_PASSWORD }}
@@ -80,21 +87,26 @@ jobs:
           echo "DEPLOY_DIR=$deploy_dir" >> "$GITHUB_ENV"
           mkdir -p "$deploy_dir/secrets"
           chmod 700 "$deploy_dir/secrets"
-          # one file per password (docker-compose.prod.yml); 0644 because the
-          # services read them as other users inside the containers
-          for name in postgres migrator api reader admin; do
-            var="$(echo "${name}_PASSWORD" | tr '[:lower:]' '[:upper:]')"
-            value="${!var}"
-            [ -n "$value" ] || { echo "::error::secret $var is not set in the production environment"; exit 1; }
-            printf '%s' "$value" > "$deploy_dir/secrets/${name}_password.txt"
-            chmod 644 "$deploy_dir/secrets/${name}_password.txt"
-          done
-          # the key that signs coach access tokens never leaves this machine:
-          # created once, kept between deployments (a new key logs every coach out)
-          jwt="$deploy_dir/secrets/jwt_secret.txt"
-          if [ ! -s "$jwt" ]; then
-            head -c 36 /dev/urandom | base64 | tr -d '\n' > "$jwt"
-            chmod 644 "$jwt"
+          if [ "$PROD_SECRETS" = "ssm" ]; then
+            # cloud: every password and the token key from Parameter Store
+            scripts/fetch-ssm-secrets.sh "$deploy_dir"
+          else
+            # one file per password (docker-compose.prod.yml); 0644 because the
+            # services read them as other users inside the containers
+            for name in postgres migrator api reader admin; do
+              var="$(echo "${name}_PASSWORD" | tr '[:lower:]' '[:upper:]')"
+              value="${!var}"
+              [ -n "$value" ] || { echo "::error::secret $var is not set in the production environment"; exit 1; }
+              printf '%s' "$value" > "$deploy_dir/secrets/${name}_password.txt"
+              chmod 644 "$deploy_dir/secrets/${name}_password.txt"
+            done
+            # the key that signs coach access tokens never leaves this machine:
+            # created once, kept between deployments (a new key logs every coach out)
+            jwt="$deploy_dir/secrets/jwt_secret.txt"
+            if [ ! -s "$jwt" ]; then
+              head -c 36 /dev/urandom | base64 | tr -d '\n' > "$jwt"
+              chmod 644 "$jwt"
+            fi
           fi
           # settings without secrets
           cat > "$deploy_dir/.env" <<EOF
@@ -103,6 +115,7 @@ jobs:
           WEB_PORT=8090
           LOG_LEVEL=INFO
           IMAGE_REGISTRY=$IMAGE_REGISTRY
+          SITE_ADDRESS=$SITE_ADDRESS
           EOF
 
       - name: Deploy, check, roll back on failure (scripts/deploy.sh)

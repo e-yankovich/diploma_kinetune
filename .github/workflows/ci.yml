@@ -148,6 +148,9 @@ jobs:
             docker compose --env-file .env.example -f docker-compose.yml -f "docker-compose.$override.yml" \
               --profile import --profile test config -q
           done
+          echo "--- docker-compose.cloud.yml (on top of prod)"
+          SITE_ADDRESS=example.test docker compose --env-file .env.example -f docker-compose.yml \
+            -f docker-compose.prod.yml -f docker-compose.cloud.yml config -q
       - name: actionlint (workflow files)
         id: actionlint
         if: always()

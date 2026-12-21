@@ -1,0 +1,348 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Kinetune production on AWS: one small EC2 instance (Docker Compose stack,
+  Caddy with HTTPS, GitHub self-hosted runner), Elastic IP, firewall with only
+  80/443 open, no SSH (Session Manager), passwords in SSM Parameter Store,
+  daily database backups in S3, automatic recovery, budget and alarm e-mails.
+  Guide: docs/cloud/README.md
+
+Parameters:
+  AlertEmail:
+    Type: String
+    Description: E-mail for the budget and alarm notifications (confirm the subscription e-mail)
+    AllowedPattern: "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+  InstanceType:
+    Type: String
+    Default: t4g.micro
+    AllowedValues: [t4g.micro, t4g.small]
+    Description: ARM (Graviton) instance; 1 GB is enough with the swap file (docs/cloud/README.md)
+  RootVolumeGiB:
+    Type: Number
+    Default: 16
+    MinValue: 10
+    MaxValue: 40
+  MonthlyBudgetUsd:
+    Type: Number
+    Default: 12
+    Description: Monthly cost (before credits) that triggers the budget e-mails
+  SsmPrefix:
+    Type: String
+    Default: /kinetune/prod
+    AllowedPattern: "^/[a-z0-9/_-]+[a-z0-9]$"
+    Description: Parameter Store path of the passwords (deploy/aws/create-secrets.sh)
+  BackupRetentionDays:
+    Type: Number
+    Default: 30
+    MinValue: 7
+  AmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64
+    Description: Latest Amazon Linux 2023 for ARM, resolved when the stack is created or updated
+
+Resources:
+  # --- Network: own VPC, one public subnet, no NAT gateway (it would cost more than the server)
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.20.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags: [{Key: Name, Value: kinetune}]
+
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags: [{Key: Name, Value: kinetune}]
+
+  GatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref Vpc
+      InternetGatewayId: !Ref InternetGateway
+
+  PublicSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.20.1.0/24
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      MapPublicIpOnLaunch: false
+      Tags: [{Key: Name, Value: kinetune-public}]
+
+  RouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags: [{Key: Name, Value: kinetune}]
+
+  DefaultRoute:
+    Type: AWS::EC2::Route
+    DependsOn: GatewayAttachment
+    Properties:
+      RouteTableId: !Ref RouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+
+  SubnetRouteTable:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PublicSubnet
+      RouteTableId: !Ref RouteTable
+
+  # --- Firewall: only HTTP (redirect + certificate check) and HTTPS; no SSH port
+  WebSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Kinetune web server - HTTP and HTTPS only
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0, Description: HTTP to HTTPS redirect and Let's Encrypt}
+        - {IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: HTTPS}
+      SecurityGroupEgress:
+        - {IpProtocol: "-1", CidrIp: 0.0.0.0/0, Description: "GitHub, GHCR, Let's Encrypt, AWS APIs, OS updates"}
+      Tags: [{Key: Name, Value: kinetune-web}]
+
+  # --- Backups: private, encrypted, TLS only, old dumps expire
+  BackupBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules: [{ObjectOwnership: BucketOwnerEnforced}]
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-old-dumps
+            Status: Enabled
+            Prefix: db/
+            ExpirationInDays: !Ref BackupRetentionDays
+
+  BackupBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref BackupBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: TlsOnly
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt BackupBucket.Arn
+              - !Sub "${BackupBucket.Arn}/*"
+            Condition: {Bool: {"aws:SecureTransport": "false"}}
+
+  # --- Permissions of the server (least privilege): Session Manager, read its
+  # own passwords, write (not read or delete) backups
+  InstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: ec2.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Policies:
+        - PolicyName: kinetune-server
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ReadOwnPasswords
+                Effect: Allow
+                Action: [ssm:GetParameter, ssm:GetParameters, ssm:GetParametersByPath]
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SsmPrefix}"
+                  - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SsmPrefix}/*"
+              - Sid: DecryptThroughParameterStoreOnly
+                Effect: Allow
+                Action: kms:Decrypt
+                Resource: "*"
+                Condition:
+                  StringEquals: {"kms:ViaService": !Sub "ssm.${AWS::Region}.amazonaws.com"}
+              - Sid: WriteBackups
+                Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub "${BackupBucket.Arn}/db/*"
+
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref InstanceRole]
+
+  # --- Server
+  LaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        # IMDSv2 only; hop limit 1 = containers cannot reach the server's AWS role
+        MetadataOptions:
+          HttpTokens: required
+          HttpPutResponseHopLimit: 1
+          HttpEndpoint: enabled
+
+  Instance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref AmiId
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref InstanceProfile
+      SubnetId: !Ref PublicSubnet
+      SecurityGroupIds: [!Ref WebSecurityGroup]
+      LaunchTemplate:
+        LaunchTemplateId: !Ref LaunchTemplate
+        Version: !GetAtt LaunchTemplate.LatestVersionNumber
+      CreditSpecification: {CPUCredits: standard}
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs: {VolumeType: gp3, VolumeSize: !Ref RootVolumeGiB, Encrypted: true, DeleteOnTermination: true}
+      Tags: [{Key: Name, Value: kinetune-prod}]
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          # First boot only. Log: /var/log/cloud-init-output.log
+          set -euxo pipefail
+
+          dnf -y upgrade --refresh
+          dnf -y install docker git rsync libicu dnf-automatic
+
+          # Docker Compose plugin, pinned version, checked against its published hash
+          mkdir -p /usr/local/lib/docker/cli-plugins
+          curl -fsSL -o /usr/local/lib/docker/cli-plugins/docker-compose \
+            https://github.com/docker/compose/releases/download/v5.1.1/docker-compose-linux-aarch64
+          echo "4b5c42952b7dd81f508d01a771df2a9e5dbffe9b8c5c7d983e738504ad38f056  /usr/local/lib/docker/cli-plugins/docker-compose" | sha256sum -c -
+          chmod 755 /usr/local/lib/docker/cli-plugins/docker-compose
+          systemctl enable --now docker
+
+          # 1 GB swap: room for image pulls and migrations next to the running stack
+          fallocate -l 1G /swapfile
+          chmod 600 /swapfile
+          mkswap /swapfile
+          swapon /swapfile
+          echo "/swapfile swap swap defaults 0 0" >> /etc/fstab
+
+          # security updates installed automatically every day
+          sed -i 's/^upgrade_type.*/upgrade_type = security/; s/^apply_updates.*/apply_updates = yes/' /etc/dnf/automatic.conf
+          systemctl enable --now dnf-automatic.timer
+
+          # the account that runs the GitHub runner and the stack
+          useradd --create-home --shell /bin/bash kinetune
+          usermod -aG docker kinetune
+
+          # settings for scripts/fetch-ssm-secrets.sh and scripts/backup-db.sh (no secrets)
+          cat > /etc/kinetune.env <<EOF
+          AWS_REGION=${AWS::Region}
+          SSM_PREFIX=${SsmPrefix}
+          BACKUP_BUCKET=${BackupBucket}
+          EOF
+          chmod 644 /etc/kinetune.env
+
+          # daily database backup to S3 (the script is copied by each deployment)
+          cat > /etc/systemd/system/kinetune-backup.service <<EOF
+          [Unit]
+          Description=Kinetune database backup to S3
+          After=docker.service
+          [Service]
+          Type=oneshot
+          User=kinetune
+          ExecStart=/home/kinetune/kinetune-prod/backup-db.sh
+          EOF
+          cat > /etc/systemd/system/kinetune-backup.timer <<EOF
+          [Unit]
+          Description=Daily Kinetune database backup
+          [Timer]
+          OnCalendar=*-*-* 02:30:00 UTC
+          Persistent=true
+          [Install]
+          WantedBy=timers.target
+          EOF
+          systemctl daemon-reload
+          systemctl enable kinetune-backup.timer
+
+  ElasticIp:
+    Type: AWS::EC2::EIP
+    DependsOn: GatewayAttachment
+    Properties:
+      Domain: vpc
+      InstanceId: !Ref Instance
+      Tags: [{Key: Name, Value: kinetune}]
+
+  # --- Notifications, automatic recovery, budget
+  AlarmTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      Subscription: [{Protocol: email, Endpoint: !Ref AlertEmail}]
+
+  # AWS hardware problem: the instance is moved to healthy hardware (same IP and disk)
+  SystemCheckAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: AWS system check failed - recover the instance
+      Namespace: AWS/EC2
+      MetricName: StatusCheckFailed_System
+      Dimensions: [{Name: InstanceId, Value: !Ref Instance}]
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 2
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      AlarmActions:
+        - !Sub "arn:${AWS::Partition}:automate:${AWS::Region}:ec2:recover"
+        - !Ref AlarmTopic
+
+  # operating system stuck (e.g. out of memory): reboot
+  InstanceCheckAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Instance status check failed - reboot
+      Namespace: AWS/EC2
+      MetricName: StatusCheckFailed_Instance
+      Dimensions: [{Name: InstanceId, Value: !Ref Instance}]
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 3
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      AlarmActions:
+        - !Sub "arn:${AWS::Partition}:automate:${AWS::Region}:ec2:reboot"
+        - !Ref AlarmTopic
+
+  # cost before credits, so the e-mail also shows how fast the credits are used
+  MonthlyBudget:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: kinetune-monthly
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit: {Amount: !Ref MonthlyBudgetUsd, Unit: USD}
+        CostTypes: {IncludeCredit: false, IncludeRefund: false}
+      NotificationsWithSubscribers:
+        - Notification: {NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 80, ThresholdType: PERCENTAGE}
+          Subscribers: [{SubscriptionType: EMAIL, Address: !Ref AlertEmail}]
+        - Notification: {NotificationType: FORECASTED, ComparisonOperator: GREATER_THAN, Threshold: 100, ThresholdType: PERCENTAGE}
+          Subscribers: [{SubscriptionType: EMAIL, Address: !Ref AlertEmail}]
+
+Outputs:
+  PublicIp:
+    Description: Elastic IP - the DNS A record of the domain points here
+    Value: !Ref ElasticIp
+  SslipAddress:
+    Description: Temporary site address until the own domain works
+    Value: !Join ["", [!Join ["-", !Split [".", !Ref ElasticIp]], ".sslip.io"]]
+  InstanceId:
+    Description: Connect with Session Manager (EC2 console - Connect - Session Manager)
+    Value: !Ref Instance
+  BackupBucketName:
+    Value: !Ref BackupBucket
