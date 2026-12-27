@@ -130,7 +130,7 @@ Limits:
 - A rollback changes the images, not the database: migrations only go forward, so a rollback is safe as long as migrations add objects and do not remove them.
 - An automatic rollback works only to a version with the same migrations. The `migrate` service of an older image does not know a newer revision and stops ("Can't locate revision identified by '0007'", seen on 19 Dec 2026 when the deployment of `sha-54d3892` failed its check and the rollback to `sha-f6062b8` from before migrations 0006–0007 could not start); the stack then needs a fixed version deployed, or a manual `alembic downgrade` with the newer image before the older one starts.
 - Until 19 Dec 2026 the deploy step piped the script through `tee` without `pipefail`, so a failed deployment ended with a green job; the step now runs with `shell: bash` (`-eo pipefail`) and the job fails when `scripts/deploy.sh` fails.
-- CI builds `linux/amd64` images; on the author's Apple Silicon machine Docker runs them with emulation (slower, works).
+- The images job runs on an ARM runner and publishes `linux/arm64` images only: the cloud server (EC2 t4g) and the author's Apple Silicon machine are both ARM. The test jobs run on x86. Images published before this change (up to `sha-62095fd`) are `linux/amd64` and do not start on the cloud server, so a rollback there cannot go back to them.
 - The production stack is not reachable from the internet yet (planned: a tunnel or a server in the EU).
 
 ## Quality and error handling
