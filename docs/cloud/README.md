@@ -180,6 +180,14 @@ codes only after this step: a check-in link contains the address.
 | Change a password | below |
 | Pause costs (e.g. after the pilot) | delete the stack (the backup bucket is kept); create it again before the defence, restore the last backup |
 
+### Do not update the running stack without a check
+
+The template takes the latest Amazon Linux image. If a newer image exists, a
+stack update replaces the server, and its disk with the database is deleted.
+Before any update: make a backup, create a change set and check that `Instance`
+does not show "Replacement: True". Changes to the first-boot script (`UserData`)
+do not reach a running server; make them there by hand as well.
+
 ### Restore a backup
 
 The server may write but not read backups. Download in CloudShell
