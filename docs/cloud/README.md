@@ -173,7 +173,7 @@ codes only after this step: a check-in link contains the address.
 | Shell on the server | EC2 → Connect → Session Manager; then `sudo -iu kinetune` |
 | Stack status | `~/kinetune-prod/compose.sh ps` |
 | Logs | `~/kinetune-prod/compose.sh logs --tail 100 backend` |
-| Roll back | Actions → Deploy → Run workflow → an older version (same migrations only, see [CI/CD](../cicd/README.md)) |
+| Roll back | Actions → Deploy → Run workflow → an older version (same migrations and ARM images only: newer than `sha-62095fd`, see [CI/CD](../cicd/README.md)) |
 | Backup now | `~/kinetune-prod/backup-db.sh` |
 | Backup timer | `systemctl list-timers kinetune-backup.timer`; log: `journalctl -u kinetune-backup` |
 | Restore a backup | below |

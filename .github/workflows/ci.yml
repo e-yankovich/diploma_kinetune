@@ -436,7 +436,8 @@ jobs:
   images:
     name: Docker images (build, scan, publish to GHCR)
     needs: [test-integration, test-e2e, sonar, lint-infra, api-spec, security]
-    runs-on: ubuntu-24.04
+    # ARM runner: the images run on an ARM server (EC2 t4g, deploy/aws/kinetune.yaml)
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     permissions:
       contents: read
