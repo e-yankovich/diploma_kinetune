@@ -268,7 +268,8 @@ Resources:
           WantedBy=timers.target
           EOF
           systemctl daemon-reload
-          systemctl enable kinetune-backup.timer
+          # --now: without it the timer starts only after the next reboot
+          systemctl enable --now kinetune-backup.timer
 
   ElasticIp:
     Type: AWS::EC2::EIP
