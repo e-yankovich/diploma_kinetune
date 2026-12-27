@@ -96,10 +96,10 @@ Resources:
       GroupDescription: Kinetune web server - HTTP and HTTPS only
       VpcId: !Ref Vpc
       SecurityGroupIngress:
-        - {IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0, Description: HTTP to HTTPS redirect and Let's Encrypt}
+        - {IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0, Description: HTTP to HTTPS redirect and the Lets Encrypt check}
         - {IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: HTTPS}
       SecurityGroupEgress:
-        - {IpProtocol: "-1", CidrIp: 0.0.0.0/0, Description: "GitHub, GHCR, Let's Encrypt, AWS APIs, OS updates"}
+        - {IpProtocol: "-1", CidrIp: 0.0.0.0/0, Description: "GitHub, GHCR, Lets Encrypt, AWS APIs, OS updates"}
       Tags: [{Key: Name, Value: kinetune-web}]
 
   # --- Backups: private, encrypted, TLS only, old dumps expire

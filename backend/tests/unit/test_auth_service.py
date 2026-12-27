@@ -36,7 +36,9 @@ def _hs512_token() -> str:
 
 PASSWORD = "Test-Only-2026!"
 PASSWORD_HASH = hash_password(PASSWORD)
-NOW = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
+# relative to the real clock: read_token checks "exp" against it, so a fixed
+# date made the round trip fail seven days later (27 Dec 2026)
+NOW = datetime.now(UTC).replace(microsecond=0)
 
 
 class TestPasswords:
