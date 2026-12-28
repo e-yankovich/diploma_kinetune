@@ -34,7 +34,7 @@ Where each item of the frontend criterion (`front-requirements.md`, Minimum) is 
 | Skeleton / loading for all async operations | list and card skeletons, "Loading…" on "Show more" | `src/components/Skeleton.tsx` |
 | Unit tests (≥ 3 components or services) | API client, reducer, validation, plan texts, filter bar, tables, error boundary, buttons, chips, shell | `src/**/*.test.ts(x)` |
 | Integration / e2e tests | pages with hooks, API client and state (`fetch` stubbed); Playwright flows in a real browser | `src/pages/*.test.tsx`, `src/App.test.tsx`, `e2e/tests/` |
-| Result | **167 tests, 92 % coverage**; 19 end-to-end runs (9 flows × desktop and phone, plus the setup login) | [`docs/testing.md`](../testing.md) |
+| Result | **168 tests, 92 % coverage**; 23 end-to-end runs (11 flows × desktop and phone, plus the setup login) | [`docs/testing.md`](../testing.md) |
 
 ## Architecture diagram
 
@@ -49,6 +49,7 @@ flowchart TB
         R7["/plans<br/>PlansPage"]
         R1["/library/exercises<br/>ExerciseListPage"]
         R3["/library/families<br/>FamiliesPage"]
+        R14["/rules<br/>RulesPage"]
         R9["/library, /exercises, /families,<br/>/exercises/:id → redirects"]
     end
     subgraph Inner[inner screens: Layout inner, Back button]
@@ -161,11 +162,11 @@ The shell (`components/Layout.tsx`) is the same on every screen; the main sectio
 
 | | Desktop (≥ 48em) | Mobile (< 48em) |
 |---|---|---|
-| Main sections (Sessions, Plans, Library) | Top bar: Kinetune · Sessions · Plans · Library · gear (Settings) | Top bar: Kinetune · gear; floating bottom tab bar Sessions · Plans · Library |
+| Main sections (Sessions, Plans, Library, Rules) | Top bar: Kinetune · Sessions · Plans · Library · Rules · gear (Settings) | Top bar: Kinetune · gear; floating bottom tab bar Sessions · Plans · Library · Rules |
 | Inner screens (exercise card, Settings, About, 404) | Same top bar | Only a Back button in the top bar, no tab bar |
 | Login | No shell: "Kinetune" in the corner, the form in a white card in the middle | No shell: "Kinetune" above the form |
 
-Back returns to the previous page of the app; when the screen was opened directly, it goes to the parent screen (exercise card → library, a plan → plans list, About → Settings, others → Sessions). The active section is marked with `aria-current="page"`; a "Skip to content" link is the first focusable element. The Library section has two tabs, Exercises and Families, which are routes (`/library/exercises`, `/library/families`); the old addresses `/exercises`, `/exercises/:id` and `/families` redirect to them. About is not in the main navigation: it is linked from Settings and from the login page, and it is readable without a login.
+Back returns to the previous page of the app; when the screen was opened directly, it goes to the parent screen (exercise card → library, a plan → plans list, About → Settings, others → Sessions). The active section is marked with `aria-current="page"`; a "Skip to content" link is the first focusable element. The Library section has two tabs, Exercises and Families, which are routes (`/library/exercises`, `/library/families`); the old addresses `/exercises`, `/exercises/:id` and `/families` redirect to them. **Rules** (`/rules`) describes the training rules in plain words: the plan check (the same titles as in the builder), when a change is suggested and how a substitute is chosen. The text is static and has no rule codes; its source is the `rule` table, so a changed rule is changed on this page too. About is not in the main navigation: it is linked from Settings and from the login page, and it is readable without a login.
 
 The **login page** (`/login`) has e-mail, password (with a Show / Hide button), "Log in" and two notes: participants need no account, and "No account or forgot the password? Ask the studio admin." (no sign-up and no reset: the account script makes accounts and resets passwords). A wrong e-mail or password shows one message, "Wrong email or password. Check them and try again.", and marks both fields, so the page never tells which e-mail has an account; after 5 failed attempts the API locks the e-mail for 15 minutes and the page shows its message. **Settings** (`/settings`, 640 px wide) has Profile (the name, which participants see on the check-in page, with Save, enabled only when the name changed; the e-mail read-only with a lock: "Your login. Only the admin can change it."), Password ("Change password" opens a dialog, a bottom sheet on phones: current, new with "At least 10 characters.", repeat; "You stay logged in on this device. Other devices will need the new password."), the About link and "Log out". English is the only coach language in the MVP, so there is no language switch. It is one text card: what the platform does, how a class works, families and easier/harder versions, privacy of check-ins. It shows no version number and no build status.
 
@@ -207,6 +208,7 @@ flowchart LR
     locked -- Duplicate to edit --> plan
     locked -- Schedule a session --> sessions
     sessions -- tab Library --> list["/library/exercises<br/>list + filters"]
+    sessions -- tab Rules --> rules["/rules<br/>training rules"]
     sessions -- gear --> settings["/settings"] -- About Kinetune --> about["/about"]
     settings -- name / Change password --> settings
     settings -- Log out --> login

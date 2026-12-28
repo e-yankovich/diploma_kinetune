@@ -18,6 +18,7 @@ import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { PlanBuilderPage } from './pages/PlanBuilderPage';
 import { PlansPage } from './pages/PlansPage';
+import { RulesPage } from './pages/RulesPage';
 import { SessionPage } from './pages/SessionPage';
 import { SessionQrPage } from './pages/SessionQrPage';
 import { SessionsPage } from './pages/SessionsPage';
@@ -52,6 +53,7 @@ export function App() {
             <Route path="/library" element={<Navigate to="/library/exercises" replace />} />
             <Route path="/library/exercises" element={<ExerciseListPage />} />
             <Route path="/library/families" element={<FamiliesPage />} />
+            <Route path="/rules" element={<RulesPage />} />
             <Route path="/exercises" element={<Navigate to="/library/exercises" replace />} />
             <Route path="/families" element={<Navigate to="/library/families" replace />} />
             <Route path="/exercises/:id" element={<OldExerciseRedirect />} />
