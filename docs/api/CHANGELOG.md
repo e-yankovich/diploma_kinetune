@@ -2,6 +2,15 @@
 
 All notable changes to the Kinetune API. Versions follow semantic versioning.
 
+## 0.14.0 — 2026-12-28
+
+Added (group history, US6.2 without feedback ratings):
+- `GET /api/v1/groups/summary`: completed classes of a group, participants per class, share of check-ins, and in how many of the latest 10 classes with check-ins each factor was reported.
+- `GET /api/v1/groups/sessions`: the completed classes, latest first, with counts and accepted recommendations; paginated.
+
+Changed:
+- `GET /api/v1/sessions/groups` lists names that differ only in letter case or spaces once, as written in the latest session.
+
 ## 0.13.0 — 2026-12-18
 
 Added (class view and "Finish class", US5.2):

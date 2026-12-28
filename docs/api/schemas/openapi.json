@@ -3,7 +3,7 @@
   "info": {
     "title": "Kinetune API",
     "description": "Hybrid recommendation system for adapting group training plans. Prototype slice: coach login and account settings, the exercise library (read-only) and the coach's plans (plan builder and plan check) and sessions (create, check-in link, close the check-in, aggregated check-in counts), and the public anonymous check-in form. Guides and examples: docs/api/ in the repository.",
-    "version": "0.13.0"
+    "version": "0.14.0"
   },
   "paths": {
     "/health": {
@@ -3843,6 +3843,217 @@
         }
       }
     },
+    "/api/v1/groups/summary": {
+      "get": {
+        "tags": [
+          "Groups"
+        ],
+        "summary": "Summary of a group",
+        "description": "Completed classes of the group: how many, participants per class, share of check-ins, and in how many of the latest 10 classes with check-ins each factor was reported. Counts only, never a single answer. A name without completed classes answers `class_count` 0.",
+        "operationId": "group_summary_api_v1_groups_summary_get",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "group_name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "description": "Name of the group; letter case and repeated spaces do not matter",
+              "title": "Group Name"
+            },
+            "description": "Name of the group; letter case and repeated spaces do not matter"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupSummary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "POST, PATCH or DELETE sent by a page of another site (origin_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached; see the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid parameter or request body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/groups/sessions": {
+      "get": {
+        "tags": [
+          "Groups"
+        ],
+        "summary": "Completed classes of a group (paginated)",
+        "description": "Latest first: the plan, participants, check-ins, reported factors as counts and the accepted recommendations.",
+        "operationId": "group_sessions_api_v1_groups_sessions_get",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "group_name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "description": "Name of the group; letter case and repeated spaces do not matter",
+              "title": "Group Name"
+            },
+            "description": "Name of the group; letter case and repeated spaces do not matter"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Page size, 1–100",
+              "default": 20,
+              "title": "Limit"
+            },
+            "description": "Page size, 1–100"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Number of items to skip",
+              "default": 0,
+              "title": "Offset"
+            },
+            "description": "Number of items to skip"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_GroupSession_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "POST, PATCH or DELETE sent by a page of another site (origin_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached; see the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid parameter or request body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/checkin/{token}": {
       "get": {
         "tags": [
@@ -3991,6 +4202,46 @@
   },
   "components": {
     "schemas": {
+      "AcceptedChange": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/AcceptedChangeKind"
+          },
+          "exercise_name": {
+            "type": "string",
+            "title": "Exercise Name",
+            "description": "The exercise of the plan"
+          },
+          "new_exercise_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Exercise Name",
+            "description": "The accepted exercise; null for an advice"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "exercise_name",
+          "new_exercise_name"
+        ],
+        "title": "AcceptedChange"
+      },
+      "AcceptedChangeKind": {
+        "type": "string",
+        "enum": [
+          "replacement",
+          "alternative",
+          "advice"
+        ],
+        "title": "AcceptedChangeKind"
+      },
       "AccountUpdate": {
         "properties": {
           "display_name": {
@@ -4882,6 +5133,216 @@
         ],
         "title": "FormLanguage"
       },
+      "GroupFactor": {
+        "properties": {
+          "factor": {
+            "$ref": "#/components/schemas/GroupFactorKind"
+          },
+          "body_area_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Body Area Id",
+            "description": "Only for discomfort"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "Name of the body part; only for discomfort"
+          },
+          "class_count": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Class Count",
+            "description": "Recent classes in which at least one participant reported it"
+          }
+        },
+        "type": "object",
+        "required": [
+          "factor",
+          "body_area_id",
+          "name",
+          "class_count"
+        ],
+        "title": "GroupFactor"
+      },
+      "GroupFactorKind": {
+        "type": "string",
+        "enum": [
+          "discomfort",
+          "low_energy",
+          "poor_sleep"
+        ],
+        "title": "GroupFactorKind",
+        "description": "What participants report in the check-in (the factors of the recommendations)."
+      },
+      "GroupSession": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Starts At"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/GroupSessionPlan"
+          },
+          "participants_present": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Participants Present"
+          },
+          "checkin_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Checkin Count"
+          },
+          "base_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Base Count",
+            "description": "Shares are counted from it, as in the check-in summary"
+          },
+          "low_energy_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Low Energy Count"
+          },
+          "poor_sleep_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Poor Sleep Count"
+          },
+          "discomfort": {
+            "items": {
+              "$ref": "#/components/schemas/DiscomfortCount"
+            },
+            "type": "array",
+            "title": "Discomfort",
+            "description": "Only body parts that were reported"
+          },
+          "accepted_changes": {
+            "items": {
+              "$ref": "#/components/schemas/AcceptedChange"
+            },
+            "type": "array",
+            "title": "Accepted Changes",
+            "description": "In class order"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "starts_at",
+          "plan",
+          "participants_present",
+          "checkin_count",
+          "base_count",
+          "low_energy_count",
+          "poor_sleep_count",
+          "discomfort",
+          "accepted_changes"
+        ],
+        "title": "GroupSession",
+        "description": "One completed class: group counts and accepted recommendations, never a single answer."
+      },
+      "GroupSessionPlan": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "title": "GroupSessionPlan"
+      },
+      "GroupSummary": {
+        "properties": {
+          "group_name": {
+            "type": "string",
+            "title": "Group Name",
+            "description": "As written in the latest completed class"
+          },
+          "class_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Class Count",
+            "description": "Completed classes (status done)"
+          },
+          "average_present": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Present",
+            "description": "Participants per class; null without classes"
+          },
+          "checkin_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checkin Share",
+            "description": "Check-ins divided by participants, 0–1, from the sums over all completed classes (as KPI K2); null without classes"
+          },
+          "recent_class_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Recent Class Count",
+            "description": "The classes `factors` are counted in: the latest completed ones with check-ins"
+          },
+          "factors": {
+            "items": {
+              "$ref": "#/components/schemas/GroupFactor"
+            },
+            "type": "array",
+            "title": "Factors",
+            "description": "Most frequent first; only factors that were reported"
+          }
+        },
+        "type": "object",
+        "required": [
+          "group_name",
+          "class_count",
+          "average_present",
+          "checkin_share",
+          "recent_class_count",
+          "factors"
+        ],
+        "title": "GroupSummary",
+        "description": "Totals over the completed classes of a group and what its participants report repeatedly."
+      },
       "JointLoad": {
         "properties": {
           "joint": {
@@ -4997,6 +5458,44 @@
           "offset"
         ],
         "title": "Page[ExerciseSummary]"
+      },
+      "Page_GroupSession_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/GroupSession"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total",
+            "description": "Number of items that match the filters (all pages)"
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "description": "Page size that was used"
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Offset",
+            "description": "Number of items skipped before this page"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "Page[GroupSession]"
       },
       "Page_PlanSummary_": {
         "properties": {
@@ -6448,6 +6947,10 @@
     {
       "name": "Sessions",
       "description": "Classes and their check-in (coach only)"
+    },
+    {
+      "name": "Groups",
+      "description": "History of a group, counts only (coach only)"
     },
     {
       "name": "Check-in",

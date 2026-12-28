@@ -192,6 +192,12 @@ Content-Type: application/json
 
 {"confirm_warnings": false}
 
+### History of a group (US6.2): completed classes only, counts only
+GET {{baseUrl}}/groups/summary?group_name=Tuesday%20evening
+
+###
+GET {{baseUrl}}/groups/sessions?group_name=Tuesday%20evening&limit=5
+
 ### Class view: the plan of the class with the decisions (any status)
 GET {{base}}/api/v1/sessions/2/plan
 

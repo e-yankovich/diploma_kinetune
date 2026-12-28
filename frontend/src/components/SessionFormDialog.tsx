@@ -10,6 +10,7 @@ import { ApiError } from '../api/client';
 import { listGroupNames, type SessionFields } from '../api/sessions';
 import type { PlanSummary, SessionDetail } from '../types/api';
 import { formatDay, formatMinutes } from '../utils/format';
+import { GROUP_SUGGESTIONS, sameGroup } from '../utils/groupText';
 import { formatTime, studioInputs, studioIso } from '../utils/sessionTime';
 import {
   GROUP_MAX,
@@ -85,6 +86,11 @@ export function SessionFormDialog({ session, plan: preselected, onSubmit, onClos
     return `${formatDay(startsAt)} · ${time}–${formatTime(end)} (${formatMinutes(plan.duration_sec)})`;
   }, [date, time, plan, editing, today]);
 
+  function changeGroup(name: string) {
+    setGroup(name);
+    setErrors((e) => ({ ...e, group: undefined }));
+  }
+
   async function submit() {
     const found: FieldErrors = {};
     const dateError = validateSessionDate(date, dateFixed ? '' : today);
@@ -153,6 +159,12 @@ export function SessionFormDialog({ session, plan: preselected, onSubmit, onClos
   }
 
   const recentGroups = groups.slice(0, 3);
+  // a name typed differently would start a separate history; the list is complete below the limit
+  const newGroup =
+    groups.length > 0 &&
+    groups.length < GROUP_SUGGESTIONS &&
+    group.trim() !== '' &&
+    !groups.some((name) => sameGroup(name, group));
   return (
     <Dialog title={editing ? 'Edit session' : 'New session'} onClose={onClose}>
       <form
@@ -216,8 +228,10 @@ export function SessionFormDialog({ session, plan: preselected, onSubmit, onClos
             placeholder="e.g. Tuesday evening"
             autoComplete="off"
             aria-invalid={errors.group ? true : undefined}
-            aria-describedby={errors.group ? 'session-group-error' : undefined}
-            onChange={(e) => setGroup(e.target.value)}
+            aria-describedby={
+              errors.group ? 'session-group-error' : newGroup ? 'session-group-hint' : undefined
+            }
+            onChange={(e) => changeGroup(e.target.value)}
           />
           <datalist id="session-groups">
             {groups.map((name) => (
@@ -229,6 +243,12 @@ export function SessionFormDialog({ session, plan: preselected, onSubmit, onClos
               {errors.group}
             </p>
           )}
+          {newGroup && !errors.group && (
+            <p id="session-group-hint" className="field__hint">
+              New group. If you meant one of your groups, choose its name so that the history stays
+              together.
+            </p>
+          )}
           {recentGroups.length > 0 && (
             <div className="chip-list" role="group" aria-label="Recent groups">
               {recentGroups.map((name) => (
@@ -236,8 +256,8 @@ export function SessionFormDialog({ session, plan: preselected, onSubmit, onClos
                   key={name}
                   type="button"
                   className="suggestion"
-                  aria-pressed={group.trim() === name}
-                  onClick={() => setGroup(name)}
+                  aria-pressed={sameGroup(group, name)}
+                  onClick={() => changeGroup(name)}
                 >
                   {name}
                 </button>

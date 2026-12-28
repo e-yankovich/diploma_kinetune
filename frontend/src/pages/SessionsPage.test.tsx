@@ -85,7 +85,14 @@ describe('SessionsPage', () => {
     const tomorrow = studioInputs(new Date(Date.now() + 86_400_000)).date;
     fireEvent.change(dialog.getByLabelText('Date'), { target: { value: tomorrow } });
     fireEvent.change(dialog.getByLabelText('Start time'), { target: { value: '19:00' } });
-    await userEvent.click(await dialog.findByRole('button', { name: 'Morning group' }));
+    // a new name gets a hint (a typo would split the history); case and spaces do not matter
+    await dialog.findByRole('button', { name: 'Morning group' });
+    await userEvent.type(dialog.getByLabelText('Group'), 'Tue evening');
+    expect(dialog.getByText(/^New group\./)).toBeInTheDocument();
+    await userEvent.clear(dialog.getByLabelText('Group'));
+    await userEvent.type(dialog.getByLabelText('Group'), 'tuesday EVENING');
+    expect(dialog.queryByText(/^New group\./)).not.toBeInTheDocument();
+    await userEvent.click(dialog.getByRole('button', { name: 'Morning group' }));
     expect(dialog.getByLabelText('Group')).toHaveValue('Morning group');
 
     await userEvent.click(dialog.getByRole('button', { name: /Plan Choose a plan/ }));

@@ -1,5 +1,5 @@
 // Routes of the SPA. Main sections use the shell with the tab bar on mobile;
-// inner screens (exercise card, plan, session, Settings, About, 404) use the shell with a Back
+// inner screens (exercise card, plan, session, group history, Settings, About, 404) use the shell with a Back
 // button; the full-screen QR code, the login page and the participant's check-in (/c/:token)
 // have no shell. Coach screens sit inside RequireAuth (login first); /login and /about are
 // public; /c/:token is outside the auth state altogether.
@@ -13,6 +13,7 @@ import { ClassViewPage } from './pages/ClassViewPage';
 import { ExerciseDetailPage } from './pages/ExerciseDetailPage';
 import { ExerciseListPage } from './pages/ExerciseListPage';
 import { FamiliesPage } from './pages/FamiliesPage';
+import { GroupHistoryPage } from './pages/GroupHistoryPage';
 import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { PlanBuilderPage } from './pages/PlanBuilderPage';
@@ -61,6 +62,8 @@ export function App() {
             <Route path="/plans/:id" element={<PlanBuilderPage />} />
             <Route path="/sessions/:id" element={<SessionPage />} />
             <Route path="/sessions/:id/class" element={<ClassViewPage />} />
+            {/* ?name=<group>: a group is only a name, it may contain any character */}
+            <Route path="/groups" element={<GroupHistoryPage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>

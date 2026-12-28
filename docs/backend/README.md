@@ -17,7 +17,7 @@ How to run it and its tests: [README → Quick start](../../README.md#quick-star
 | Global error handling | one JSON error body, correct status codes | `app/core/error_handlers.py`, [Errors](#global-error-handling) |
 | Structured logging | JSON to stdout, request id, central collector | `app/core/logging.py`, [Logging](#logging) |
 | Production deployment | Docker image, prod Compose file with secrets and hardening, automatic deployment by CD | [Deployment](#deployment) — **not yet reachable from the internet** |
-| Test coverage ≥ 70 % | 493 tests, **99 %** with the database, 90 % without; the run fails below 80 % | [`docs/testing.md`](../testing.md) |
+| Test coverage ≥ 70 % | 512 tests, **99 %** with the database, 90 % without; the run fails below 80 % | [`docs/testing.md`](../testing.md) |
 
 ## Stack
 
@@ -46,7 +46,7 @@ flowchart TB
     subgraph app[backend/app]
         mw[Middleware<br/>core/logging.py: request log + request id<br/>core/metrics.py: Prometheus metrics]
         subgraph api[Presentation: api/]
-            r[v1/exercises.py, v1/plans.py, v1/sessions.py, v1/checkin.py, health.py<br/>routes, query validation]
+            r[v1/exercises.py, v1/plans.py, v1/sessions.py, v1/groups.py, v1/checkin.py, health.py<br/>routes, query validation]
             d[deps.py<br/>composition root]
             au[auth.py<br/>CurrentCoach]
         end
@@ -79,7 +79,7 @@ flowchart TB
 
 | Layer / module | Responsibility | Files |
 |---|---|---|
-| Presentation | HTTP routes, parameter validation, response models, status codes | `app/api/v1/auth.py`, `app/api/v1/exercises.py`, `app/api/v1/plans.py`, `app/api/v1/sessions.py`, `app/api/v1/checkin.py`, `app/api/health.py` |
+| Presentation | HTTP routes, parameter validation, response models, status codes | `app/api/v1/auth.py`, `app/api/v1/exercises.py`, `app/api/v1/plans.py`, `app/api/v1/sessions.py`, `app/api/v1/groups.py`, `app/api/v1/checkin.py`, `app/api/health.py` |
 | Current coach | one dependency, `CurrentCoach`, for every coach endpoint: checks the session cookie and the request origin ([Configuration](#configuration-secrets-and-security)) | `app/api/auth.py`, `app/services/auth_service.py`, `app/core/security.py` |
 | Composition root | builds service → repository → session for each request | `app/api/deps.py` |
 | Accounts | Settings (name, password) and the account script (create, reset password, deactivate, list) share one service and one password rule | `app/services/account_service.py`, `app/cli/accounts.py` |
@@ -88,6 +88,7 @@ flowchart TB
 | Training rules | the plan check BR1–BR8 and the recommendations BR9–BR11 as pure functions over a list of items (no database, no framework); message texts from the `rule` table. The recommendations: triggers per factor, one card per place (item or left/right pair), candidates one graph step away, the merged cascade, the plan rules for any set of the coach's decisions, the candidate's repetitions for the ±5 min window, the ranking | `app/services/plan_check.py`, `app/services/recommendation_engine.py` |
 | Recommendations in the life cycle | calculated and saved in the transaction that closes the check-in (T2), recalculated when the number present changes (T10, confirmed by the coach when decisions exist), read as cards in class order; decisions and Undo only while the session is closed (T4); "Finish preparation" checks the concrete session plan by BR1–BR8 again and reports only new warnings (T8) | `app/services/recommendation_service.py`, `app/repositories/recommendation_repository.py` |
 | Class view and completion | the plan of the class from `v_session_plan` with the accepted replacements, alternatives and warnings, in any status; "Finish class" `reviewed` → `done`, a class without check-ins `open` → `done` in one transaction (three status steps, as the trigger allows one at a time); `reviewed` sessions become `done` 15 minutes after the planned end, applied with one UPDATE when the coach's sessions are read (no scheduler) (T6) | `app/services/session_service.py`, `app/repositories/session_repository.py` |
+| Group history | completed classes of a group (a free text name, compared without case and repeated spaces): totals, the factors reported in the latest 10 classes with check-ins, the classes with accepted recommendations; reads the check-ins only through the aggregated views (US6.2 without feedback ratings) | `app/services/group_service.py`, `app/repositories/group_repository.py` |
 | Data access | queries through the ORM, behind a protocol; plan queries always limited to one coach, calculated columns (duration, lock, last use) in one query | `app/repositories/` |
 | Models | ORM mapping of the existing tables and views (the schema is owned by the migrations in `db/`) | `app/models/` |
 | Session | async engine, one session (unit of work) per request | `app/db/session.py` |
@@ -135,6 +136,8 @@ REST over JSON, versioned under `/api/v1`; resources are nouns.
 | POST | `/api/v1/plans/{id}/finish` | Finish the plan: check, then ready ("Finish anyway" with warnings) | coach |
 | GET | `/api/v1/sessions` | Upcoming (soonest first) or past sessions; paginated | coach |
 | GET | `/api/v1/sessions/groups` | Group names of earlier sessions (suggestions) | coach |
+| GET | `/api/v1/groups/summary` | History of a group: totals and repeated factors (counts only) | coach |
+| GET | `/api/v1/groups/sessions` | Completed classes of a group with accepted recommendations; paginated | coach |
 | POST | `/api/v1/sessions` | Create a session with a ready plan; random check-in token | coach |
 | GET | `/api/v1/sessions/{id}` | One session with its check-in token | coach |
 | PATCH | `/api/v1/sessions/{id}` | Change plan, group, start (while open) or participants present (while closed) | coach |
@@ -243,7 +246,7 @@ DB_PASSWORD=<API_PASSWORD from .env> \
 
 ## Tests and code quality
 
-- 493 tests: unit (the plan check rule by rule with the edge cases decided by the author, the recommendation engine (triggers, the merged cascade, pairs, repetitions for the class length, BR1–BR8 for any set of decisions), decisions with Undo, Finish preparation, the class view, Finish class and the automatic completion, services including the plan builder, Finish, the session rules and the public check-in, passwords, tokens and login, Settings, the account script and the rate limiter, plan display status, settings including the token key, logging, errors), API integration with fake repositories (NFR5 over every operation of the application, login, logout, the cookie flags, the origin check, Settings, password change logs out other sessions, 429 per coach and after failed logins, status codes including 401, 403, 409, 412, validation of bodies, error body, database errors translated, metrics, the security scheme in OpenAPI), tests on the real database with the imported library and the test data (repositories, the plan builder and Finish with the triggers, sessions with the life cycle triggers, check-ins up to the limit of 30, login with the test accounts and the password-change trigger, Settings and every account-script operation, the check of the test plans, the rule texts in the database, NFR2 timing; each test rolled back). Coverage **99 %** with the database, **90 %** without (threshold 80 %: the criteria ask 70 %, their maximum level 80 %).
+- 512 tests: unit (the plan check rule by rule with the edge cases decided by the author, the recommendation engine (triggers, the merged cascade, pairs, repetitions for the class length, BR1–BR8 for any set of decisions), decisions with Undo, Finish preparation, the class view, Finish class and the automatic completion, the group history, services including the plan builder, Finish, the session rules and the public check-in, passwords, tokens and login, Settings, the account script and the rate limiter, plan display status, settings including the token key, logging, errors), API integration with fake repositories (NFR5 over every operation of the application, login, logout, the cookie flags, the origin check, Settings, password change logs out other sessions, 429 per coach and after failed logins, status codes including 401, 403, 409, 412, validation of bodies, error body, database errors translated, metrics, the security scheme in OpenAPI), tests on the real database with the imported library and the test data (repositories, the plan builder and Finish with the triggers, sessions with the life cycle triggers, check-ins up to the limit of 30, login with the test accounts and the password-change trigger, Settings and every account-script operation, the check of the test plans, the rule texts in the database, NFR2 timing; each test rolled back). Coverage **99 %** with the database, **90 %** without (threshold 80 %: the criteria ask 70 %, their maximum level 80 %).
 - All suites run in containers with one command: `scripts/test-in-docker.sh`. Strategy and numbers: [`docs/testing.md`](../testing.md).
 - Linters: `ruff check`, `ruff format --check` (no errors, no warnings in the test output).
 

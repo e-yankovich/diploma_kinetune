@@ -50,6 +50,7 @@ import type {
   SessionRecommendations,
 } from '../types/api';
 import { plural } from '../utils/format';
+import { groupPath } from '../utils/groupText';
 import { undecidedHint } from '../utils/recommendationText';
 import { notCompletedHint, planLine, startText } from '../utils/sessionText';
 
@@ -274,6 +275,9 @@ export function SessionPage() {
         <p className="session-page__facts">
           <span className="muted">{planLine(session)}</span>
           <SessionStatusChip session={session} />
+          <Link to={groupPath(session.group_name)} className="text-link">
+            Group history
+          </Link>
         </p>
       </header>
 
