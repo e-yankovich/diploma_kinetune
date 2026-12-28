@@ -4,15 +4,14 @@
 // with Undo until "Finish preparation"; then the decision is final. No rule codes.
 import type { Decision, RecommendationCard } from '../types/api';
 import {
-  KIND_TAG,
   cardKind,
   decisionButtons,
   decisionText,
   factorText,
   repsText,
-  type CardKind,
 } from '../utils/recommendationText';
 import { Button } from './Button';
+import { RecTag } from './RecTag';
 
 interface Props {
   card: RecommendationCard;
@@ -25,48 +24,6 @@ interface Props {
   busy: boolean;
   onDecide: (decision: Decision) => void;
   onUndo: () => void;
-}
-
-function KindIcon({ kind }: { kind: CardKind }) {
-  const common = {
-    viewBox: '0 0 16 16',
-    width: 14,
-    height: 14,
-    fill: 'none',
-    stroke: 'currentColor',
-    strokeWidth: 1.5,
-    strokeLinecap: 'round' as const,
-    'aria-hidden': true,
-  };
-  if (kind === 'replacement') {
-    return (
-      <svg {...common}>
-        <path d="M2.5 5.5h10l-2.5-2.5M13.5 10.5h-10l2.5 2.5" />
-      </svg>
-    );
-  }
-  if (kind === 'alternative') {
-    return (
-      <svg {...common}>
-        <path d="M8 14V9M8 9 4 4M8 9l4-5M4 4v2.5M4 4h2.5M12 4v2.5M12 4H9.5" />
-      </svg>
-    );
-  }
-  return (
-    <svg {...common}>
-      <circle cx="8" cy="8" r="6" />
-      <path d="M8 4.75v3.75M8 11v.25" />
-    </svg>
-  );
-}
-
-function Tag({ kind }: { kind: CardKind }) {
-  return (
-    <span className={`rec-tag rec-tag--${kind}`}>
-      <KindIcon kind={kind} />
-      {KIND_TAG[kind]}
-    </span>
-  );
 }
 
 export function RecommendationItem({
@@ -99,7 +56,7 @@ export function RecommendationItem({
           <span className="rec-done__name">{name}</span>
         </span>
         <span className="rec-done__line rec-done__meta">
-          <Tag kind={kind} />
+          <RecTag kind={kind} />
           <span className="rec-done__decision">
             {card.decision === 'accepted' && <span aria-hidden="true">✓ </span>}
             {card.decision === null ? 'No decision' : decisionText(card)}
@@ -126,7 +83,7 @@ export function RecommendationItem({
     <li className={`rec-card rec-card--${kind}`} aria-labelledby={titleId}>
       <div className="rec-card__head">
         <span className="locked-item__number">{position}</span>
-        <Tag kind={kind} />
+        <RecTag kind={kind} />
       </div>
       <p className="rec-card__trigger">
         {card.factors.map((f, i) => (
