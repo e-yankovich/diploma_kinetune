@@ -56,16 +56,73 @@ describe('SessionsPage', () => {
     const table = await screen.findByRole('table', { name: 'Upcoming sessions' });
     const rows = within(table).getAllByRole('row');
     expect(rows).toHaveLength(2); // header + Saturday open (the next session is the card)
-    expect(within(rows[1]).getByRole('link', { name: 'Saturday open' })).toHaveAttribute(
-      'href',
-      '/sessions/4',
-    );
+    expect(
+      within(rows[1]).getByRole('link', { name: /^Open session: Saturday open/ }),
+    ).toHaveAttribute('href', '/sessions/4');
+    expect(
+      within(rows[1]).getByRole('link', { name: 'Saturday open: group history' }),
+    ).toHaveAttribute('href', '/groups?name=Saturday%20open');
     expect(within(rows[1]).getByText('Scheduled')).toBeInTheDocument();
     expect(within(rows[1]).getAllByText('19:00–19:45').length).toBeGreaterThan(0);
 
     await userEvent.click(screen.getByRole('button', { name: 'Past' }));
     const past = await screen.findByRole('table', { name: 'Past sessions' });
     expect(within(past).getByText('Completed')).toBeInTheDocument();
+  });
+
+  it('lists the groups in their own tab, kept in the address', async () => {
+    const group = { class_count: 0, last_class_at: null, next_session_at: null };
+    api([
+      [
+        /GET \/api\/v1\/groups\?/,
+        () =>
+          jsonResponse(
+            pageOf([
+              {
+                group_name: 'Tuesday evening',
+                class_count: 6,
+                last_class_at: '2025-12-02T17:00:00Z',
+                next_session_at: '2025-12-09T17:00:00Z',
+              },
+              { ...group, group_name: 'A & B' },
+            ]),
+          ),
+      ],
+    ]);
+    const { unmount } = renderAt('/sessions', '/sessions', <SessionsPage />);
+    await userEvent.click(screen.getByRole('button', { name: 'Groups' }));
+    const list = within(await screen.findByRole('list', { name: 'Groups' }));
+    expect(
+      list.getByText('6 completed classes · last Tue, 2 Dec 2025 · next Tue, 9 Dec 2025'),
+    ).toBeInTheDocument();
+    expect(list.getByRole('link', { name: /A & B No completed classes yet/ })).toHaveAttribute(
+      'href',
+      '/groups?name=A%20%26%20B',
+    );
+    unmount();
+
+    // opened with the tab in the address (Back from a group)
+    renderAt('/sessions?tab=groups', '/sessions', <SessionsPage />);
+    expect(await screen.findByRole('list', { name: 'Groups' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Groups' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('shows an empty state and an error of the groups', async () => {
+    let fail = true;
+    api([
+      [
+        /GET \/api\/v1\/groups\?/,
+        () =>
+          fail
+            ? jsonResponse({ error: { code: 'service_unavailable', message: 'Down' } }, 503)
+            : jsonResponse(pageOf([])),
+      ],
+    ]);
+    renderAt('/sessions?tab=groups', '/sessions', <SessionsPage />);
+    expect(await screen.findByText('The groups could not be loaded')).toBeInTheDocument();
+    fail = false;
+    await userEvent.click(screen.getByRole('button', { name: /try again|retry/i }));
+    expect(await screen.findByText('No groups yet')).toBeInTheDocument();
   });
 
   it('creates a session: date, time, a recent group, a plan from the picker', async () => {

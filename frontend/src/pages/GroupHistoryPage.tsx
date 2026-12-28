@@ -133,8 +133,8 @@ function GroupHistory({ name }: { name: string }) {
   const left = classes.total === null ? 0 : classes.total - classes.items.length;
   return (
     <div className="session-page">
-      <Link to="/sessions" className="breadcrumb">
-        ‹ Sessions
+      <Link to="/sessions?tab=groups" className="breadcrumb">
+        ‹ Groups
       </Link>
       <header className="session-page__head">
         <p className="muted">Group history</p>

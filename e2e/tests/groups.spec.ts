@@ -6,8 +6,12 @@ import { expect, test } from '@playwright/test';
 test('US6.2: from a past session to the history of its group and back to a class', async ({
   page,
 }, testInfo) => {
-  await page.goto('/sessions/1');
-  await page.getByRole('link', { name: 'Group history' }).click();
+  // the row of a past session opens the session, which links to the history of its group
+  await page.goto('/sessions');
+  await page.getByRole('button', { name: 'Past' }).click();
+  await page.getByRole('link', { name: /^Open session: Tuesday evening/ }).last().click();
+  await expect(page).toHaveURL(/\/sessions\/1$/);
+  await page.getByRole('link', { name: 'Group history', exact: true }).click();
 
   await expect(page.getByRole('heading', { name: 'Tuesday evening' })).toBeVisible();
   const totals = page.getByRole('region', { name: 'Totals' });
@@ -33,4 +37,20 @@ test('US6.2: from a past session to the history of its group and back to a class
 
   await page.getByRole('link', { name: /Hips and hamstrings/ }).click();
   await expect(page).toHaveURL(/\/sessions\/1$/);
+
+  // the same history from the group name in the list and from the Groups tab; Back keeps the tab
+  await page.goto('/sessions?tab=past');
+  await expect(page.getByRole('table', { name: 'Past sessions' })).toBeVisible();
+  await page.screenshot({ path: `reports/past-${testInfo.project.name}.png`, fullPage: true });
+  await page.getByRole('link', { name: 'Tuesday evening: group history' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Tuesday evening' })).toBeVisible();
+  await page.goBack();
+  await page.getByRole('button', { name: 'Groups' }).click();
+  await expect(page.getByRole('list', { name: 'Groups' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: `reports/groups-tab-${testInfo.project.name}.png`, fullPage: true });
+  await page.getByRole('link', { name: /^Tuesday evening/ }).click();
+  await expect(page.getByRole('heading', { name: 'Tuesday evening' })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('list', { name: 'Groups' })).toBeVisible();
 });

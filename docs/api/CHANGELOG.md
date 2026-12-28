@@ -2,6 +2,11 @@
 
 All notable changes to the Kinetune API. Versions follow semantic versioning.
 
+## 0.15.0 — 2026-12-28
+
+Added:
+- `GET /api/v1/groups`: the coach's groups, the most recently used first, with the number of completed classes, the latest completed class and the next planned session; paginated.
+
 ## 0.14.0 — 2026-12-28
 
 Added (group history, US6.2 without feedback ratings):

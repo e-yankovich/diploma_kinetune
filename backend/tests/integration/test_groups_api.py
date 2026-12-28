@@ -51,3 +51,22 @@ def test_sessions_are_a_page_with_counts_only(client):
         "accepted_changes",
     }
     assert client.get("/api/v1/groups/sessions", params={"group_name": "G", "limit": 0}).status_code == 422
+
+
+def test_list_of_groups(client):
+    body = client.get("/api/v1/groups").json()
+    assert body == {
+        "items": [
+            {
+                "group_name": "Tuesday evening",
+                "class_count": 2,
+                "last_class_at": "2026-12-08T17:00:00Z",
+                "next_session_at": None,
+            }
+        ],
+        "total": 1,
+        "limit": 20,
+        "offset": 0,
+    }
+    client.cookies.clear()
+    assert client.get("/api/v1/groups").status_code == 401

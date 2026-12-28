@@ -17,7 +17,7 @@ How to run it and its tests: [README → Quick start](../../README.md#quick-star
 | Global error handling | one JSON error body, correct status codes | `app/core/error_handlers.py`, [Errors](#global-error-handling) |
 | Structured logging | JSON to stdout, request id, central collector | `app/core/logging.py`, [Logging](#logging) |
 | Production deployment | Docker image, prod Compose file with secrets and hardening, automatic deployment by CD | [Deployment](#deployment) — **not yet reachable from the internet** |
-| Test coverage ≥ 70 % | 512 tests, **99 %** with the database, 90 % without; the run fails below 80 % | [`docs/testing.md`](../testing.md) |
+| Test coverage ≥ 70 % | 514 tests, **99 %** with the database, 90 % without; the run fails below 80 % | [`docs/testing.md`](../testing.md) |
 
 ## Stack
 
@@ -136,6 +136,7 @@ REST over JSON, versioned under `/api/v1`; resources are nouns.
 | POST | `/api/v1/plans/{id}/finish` | Finish the plan: check, then ready ("Finish anyway" with warnings) | coach |
 | GET | `/api/v1/sessions` | Upcoming (soonest first) or past sessions; paginated | coach |
 | GET | `/api/v1/sessions/groups` | Group names of earlier sessions (suggestions) | coach |
+| GET | `/api/v1/groups` | The coach's groups with completed classes, latest class and next session; paginated | coach |
 | GET | `/api/v1/groups/summary` | History of a group: totals and repeated factors (counts only) | coach |
 | GET | `/api/v1/groups/sessions` | Completed classes of a group with accepted recommendations; paginated | coach |
 | POST | `/api/v1/sessions` | Create a session with a ready plan; random check-in token | coach |
@@ -246,7 +247,7 @@ DB_PASSWORD=<API_PASSWORD from .env> \
 
 ## Tests and code quality
 
-- 512 tests: unit (the plan check rule by rule with the edge cases decided by the author, the recommendation engine (triggers, the merged cascade, pairs, repetitions for the class length, BR1–BR8 for any set of decisions), decisions with Undo, Finish preparation, the class view, Finish class and the automatic completion, the group history, services including the plan builder, Finish, the session rules and the public check-in, passwords, tokens and login, Settings, the account script and the rate limiter, plan display status, settings including the token key, logging, errors), API integration with fake repositories (NFR5 over every operation of the application, login, logout, the cookie flags, the origin check, Settings, password change logs out other sessions, 429 per coach and after failed logins, status codes including 401, 403, 409, 412, validation of bodies, error body, database errors translated, metrics, the security scheme in OpenAPI), tests on the real database with the imported library and the test data (repositories, the plan builder and Finish with the triggers, sessions with the life cycle triggers, check-ins up to the limit of 30, login with the test accounts and the password-change trigger, Settings and every account-script operation, the check of the test plans, the rule texts in the database, NFR2 timing; each test rolled back). Coverage **99 %** with the database, **90 %** without (threshold 80 %: the criteria ask 70 %, their maximum level 80 %).
+- 514 tests: unit (the plan check rule by rule with the edge cases decided by the author, the recommendation engine (triggers, the merged cascade, pairs, repetitions for the class length, BR1–BR8 for any set of decisions), decisions with Undo, Finish preparation, the class view, Finish class and the automatic completion, the group history, services including the plan builder, Finish, the session rules and the public check-in, passwords, tokens and login, Settings, the account script and the rate limiter, plan display status, settings including the token key, logging, errors), API integration with fake repositories (NFR5 over every operation of the application, login, logout, the cookie flags, the origin check, Settings, password change logs out other sessions, 429 per coach and after failed logins, status codes including 401, 403, 409, 412, validation of bodies, error body, database errors translated, metrics, the security scheme in OpenAPI), tests on the real database with the imported library and the test data (repositories, the plan builder and Finish with the triggers, sessions with the life cycle triggers, check-ins up to the limit of 30, login with the test accounts and the password-change trigger, Settings and every account-script operation, the check of the test plans, the rule texts in the database, NFR2 timing; each test rolled back). Coverage **99 %** with the database, **90 %** without (threshold 80 %: the criteria ask 70 %, their maximum level 80 %).
 - All suites run in containers with one command: `scripts/test-in-docker.sh`. Strategy and numbers: [`docs/testing.md`](../testing.md).
 - Linters: `ruff check`, `ruff format --check` (no errors, no warnings in the test output).
 

@@ -2,7 +2,7 @@
 
 Kinetune is a hybrid recommendation system that helps a coach of group stretching classes adapt a training plan to the group's condition. This folder documents its HTTP API.
 
-> **Status: prototype (v0.14.0).** Available: **coach login** (session cookie) and **account settings** (name, password; rate limits), the **exercise library** (read-only), the coach's **plans with the plan builder and the plan check BR1–BR8**, **sessions** (create, change, close the check-in, aggregated check-in counts, recommendations BR9–BR11 with the coach's decisions, the class plan) and the **history of a group** (coach endpoints), and the participant's **anonymous check-in** (public). See the [changelog](CHANGELOG.md).
+> **Status: prototype (v0.15.0).** Available: **coach login** (session cookie) and **account settings** (name, password; rate limits), the **exercise library** (read-only), the coach's **plans with the plan builder and the plan check BR1–BR8**, **sessions** (create, change, close the check-in, aggregated check-in counts, recommendations BR9–BR11 with the coach's decisions, the class plan) and the **history of a group** (coach endpoints), and the participant's **anonymous check-in** (public). See the [changelog](CHANGELOG.md).
 
 ## Contents
 
@@ -14,7 +14,7 @@ Kinetune is a hybrid recommendation system that helps a coach of group stretchin
 | [Reference: exercise library](reference/exercises.md) | Every endpoint with parameters, examples and status codes |
 | [Reference: plans](reference/plans.md) | The coach's plans: list, one plan, the builder (items, paired sides, copies), versions, the plan check BR1–BR8 and Finish |
 | [Reference: sessions](reference/sessions.md) | Sessions: life cycle, create, change, delete, close the check-in, live counter (polling), aggregated answers |
-| [Reference: groups](reference/groups.md) | History of a group: totals, repeated factors, completed classes |
+| [Reference: groups](reference/groups.md) | The coach's groups; history of a group: totals, repeated factors, completed classes |
 | [Reference: check-in](reference/checkin.md) | The public anonymous check-in form: privacy, limit of 30 answers, validation |
 | [Reference: health](reference/health.md) | Service and database status |
 | [Reference: data models](reference/data-models.md) | JSON objects and enumerations |

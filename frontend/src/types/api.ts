@@ -302,6 +302,15 @@ export interface CheckinSummary {
 
 // ---- group history (docs/api/reference/groups.md) ----
 
+/** One group of the Groups tab. */
+export interface GroupListItem {
+  group_name: string;
+  /** completed classes */
+  class_count: number;
+  last_class_at: string | null;
+  next_session_at: string | null;
+}
+
 export interface GroupFactor {
   factor: 'discomfort' | 'low_energy' | 'poor_sleep';
   /** only for discomfort */

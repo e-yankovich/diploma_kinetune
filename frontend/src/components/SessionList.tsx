@@ -1,10 +1,12 @@
 // Sessions as a table (Figma "5 · Home · sessions"): date, time, group, plan,
 // status. On small screens each row is a card (date tile, group, time · plan,
-// status): one markup, no horizontal scroll. The group link covers the row.
+// status): one markup, no horizontal scroll. The row opens the session; the
+// group name opens the history of the group.
 import { Link } from 'react-router-dom';
 import type { SessionSummary } from '../types/api';
 import { formatDay } from '../utils/format';
-import { SESSION_STATUS_LABEL, SESSION_STATUS_TONE } from '../utils/sessionText';
+import { groupPath } from '../utils/groupText';
+import { SESSION_STATUS_LABEL, SESSION_STATUS_TONE, startText } from '../utils/sessionText';
 import { dateTile, formatTimeRange } from '../utils/sessionTime';
 import { Chip } from './Chip';
 
@@ -48,6 +50,12 @@ export function SessionList({ sessions, caption, now = new Date() }: Props) {
             return (
               <tr key={session.id}>
                 <td className="session-table__date">
+                  {/* covers the row; the group name above it opens the group history */}
+                  <Link
+                    to={`/sessions/${session.id}`}
+                    className="session-table__open"
+                    aria-label={`Open session: ${session.group_name}, ${startText(session.starts_at, now)}`}
+                  />
                   <span className="session-table__day">{formatDay(session.starts_at, now)}</span>
                   <span className="date-tile" aria-hidden="true">
                     <span>{tile.weekday}</span>
@@ -56,7 +64,11 @@ export function SessionList({ sessions, caption, now = new Date() }: Props) {
                 </td>
                 <td className="session-table__wide">{time}</td>
                 <td className="session-table__group">
-                  <Link to={`/sessions/${session.id}`} className="table__link">
+                  <Link
+                    to={groupPath(session.group_name)}
+                    className="session-table__history"
+                    aria-label={`${session.group_name}: group history`}
+                  >
                     {session.group_name}
                   </Link>
                   <span className="session-table__facts">

@@ -2048,8 +2048,13 @@
   margin-bottom: var(--space-4);
 }
 
+.sessions-tabs {
+  max-width: 100%;
+}
+
+/* equal tabs that shrink: three of them fit into 360 px */
 .sessions-tabs .segmented__item {
-  min-width: 7.5rem;
+  flex: 0 1 7.5rem;
 }
 
 /* Sessions table: the group link covers the row */
@@ -2057,10 +2062,34 @@
   position: relative;
 }
 
-.session-table .table__link::after {
-  content: '';
+.session-table__open {
   position: absolute;
   inset: 0;
+  border-radius: var(--radius-card);
+}
+
+/* above the link that covers the row */
+.session-table__history {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-target);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+  text-underline-offset: 0.2em;
+}
+
+/* phones: the text keeps its own height, the touch area reaches 44 px around it */
+@media (max-width: 47.99em) {
+  .session-table__history {
+    min-height: 0;
+  }
+
+  .session-table__history::before {
+    content: '';
+    position: absolute;
+    inset: -0.625rem 0;
+  }
 }
 
 .session-table tbody tr:hover {
@@ -3839,4 +3868,25 @@ input:checked + .area-chip__box {
 .group-class__changes {
   margin: var(--space-1) 0 0;
   padding-left: var(--space-4);
+}
+
+/* Groups tab of the sessions home */
+.group-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--touch-target);
+  color: inherit;
+  text-decoration: none;
+}
+
+.group-row:hover {
+  background: var(--bg-canvas);
+}
+
+.group-row__name {
+  display: block;
+  font-weight: var(--font-weight-semibold);
+  overflow-wrap: anywhere;
 }

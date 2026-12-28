@@ -12,6 +12,7 @@ from datetime import datetime
 from typing import Protocol
 
 from sqlalchemy import ColumnElement, func, select
+from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.library import Exercise
@@ -21,6 +22,14 @@ from app.models.session import TrainingSession, v_checkin_discomfort, v_checkin_
 from app.schemas.pagination import PageParams
 from app.schemas.recommendation import Decision
 from app.schemas.session import SessionStatus
+
+
+@dataclass(frozen=True)
+class GroupRow:
+    group_name: str
+    class_count: int
+    last_class_at: datetime | None
+    next_session_at: datetime | None
 
 
 @dataclass(frozen=True)
@@ -74,6 +83,9 @@ class GroupSessionRow:
 
 
 class GroupRepository(Protocol):
+    async def list_groups(
+        self, coach_id: int, now: datetime, page: PageParams
+    ) -> tuple[list[GroupRow], int]: ...
     async def totals(self, coach_id: int, group_name: str) -> GroupTotalsRow: ...
     async def recent_factors(self, coach_id: int, group_name: str, classes: int) -> RecentFactorsRow: ...
     async def list_sessions(
@@ -84,6 +96,11 @@ class GroupRepository(Protocol):
 def group_key(name) -> ColumnElement[str]:
     """The name in lower case with single spaces: what makes two labels the same group."""
     return func.lower(func.btrim(func.regexp_replace(name, r"\s+", " ", "g")))
+
+
+def latest_group_name() -> ColumnElement[str]:
+    """In a query grouped by group_key(): the name as written in the latest session."""
+    return func.array_agg(aggregate_order_by(TrainingSession.group_name, TrainingSession.starts_at.desc()))[1]
 
 
 def _completed(coach_id: int, group_name: str) -> tuple[ColumnElement[bool], ...]:
@@ -97,6 +114,31 @@ def _completed(coach_id: int, group_name: str) -> tuple[ColumnElement[bool], ...
 class SqlAlchemyGroupRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
+
+    async def list_groups(self, coach_id: int, now: datetime, page: PageParams) -> tuple[list[GroupRow], int]:
+        """Every group of the coach's sessions, also without completed classes; the most
+        recently used first (the same order as the suggestions of the session form)."""
+        s = TrainingSession
+        key = group_key(s.group_name)
+        done = s.status == SessionStatus.DONE
+        own = s.coach_id == coach_id
+        total = await self._session.scalar(select(func.count(func.distinct(key))).where(own))
+        rows = await self._session.execute(
+            select(
+                latest_group_name().label("group_name"),
+                func.count().filter(done).label("class_count"),
+                func.max(s.starts_at).filter(done).label("last_class_at"),
+                func.min(s.starts_at).filter(~done, s.starts_at >= now).label("next_session_at"),
+            )
+            .where(own)
+            .group_by(key)
+            .order_by(func.max(s.starts_at).desc(), key)
+            .limit(page.limit)
+            .offset(page.offset)
+        )
+        return [
+            GroupRow(r.group_name, r.class_count, r.last_class_at, r.next_session_at) for r in rows
+        ], total or 0
 
     async def totals(self, coach_id: int, group_name: str) -> GroupTotalsRow:
         counts = v_checkin_summary.c
