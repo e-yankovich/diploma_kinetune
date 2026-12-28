@@ -124,7 +124,7 @@ Workflows: `.github/workflows/ci.yml` (CI), `.github/workflows/deploy.yml` (CD).
 | Deployment cancelled on a failed build | Deploy runs only after a successful CI run | a red CI run on `main`: the Deploy run is `skipped` |
 | Check that the containers started | `scripts/deploy.sh`: services healthy, image tags, frontend and API answer; rollback otherwise | Deploy → Run workflow with "simulate failure": the job fails and the previous version keeps running |
 | **Minimum — security** | | |
-| Secrets in secure storage, none in code or YAML | environment `production` secrets, `SONAR_TOKEN`, `GITHUB_TOKEN`; random passwords in test stacks | `git grep -nE 'PASSWORD=[^$]' .github` → nothing |
+| Secrets in secure storage, none in code or YAML | production passwords in AWS Parameter Store, `SONAR_TOKEN` (repository secret), `GITHUB_TOKEN`; random passwords in test stacks | `git grep -nE 'PASSWORD=[^$]' .github` → nothing |
 | Static security analysis | job `Dependency audit` (pip-audit, npm audit), Trivy in `Docker images`, SonarCloud | the job summaries |
 | **Maximum — direction 1: advanced CD** | | |
 | Automatic database migration in CD | service `migrate` runs before the backend in every deployment | Deploy job log: `migrate` exited 0 before `backend` started |

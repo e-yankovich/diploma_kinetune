@@ -141,7 +141,7 @@ Limits:
 
 ## Security
 
-- **Secrets:** database passwords of production in the secrets of the GitHub environment `production`; `SONAR_TOKEN` as a repository secret; the registry login uses the short-lived `GITHUB_TOKEN`. No secret is in the code or the YAML files; the test stacks use random passwords created during the run.
+- **Secrets:** the production passwords and the token key are in AWS Parameter Store (encrypted); the server reads them with its own role during a deployment, so they are not stored in GitHub (the secrets of the GitHub environment `production` are only a fallback for a runner outside AWS); `SONAR_TOKEN` as a repository secret; the registry login uses the short-lived `GITHUB_TOKEN`. No secret is in the code or the YAML files; the test stacks use random passwords created during the run.
 - **Least privilege:** `permissions: contents: read` for the workflows; only the Images job gets `packages: write`.
 - **Static security analysis:** `pip-audit` and `npm audit` (dependencies), Trivy (images), SonarCloud (code); all block the pipeline.
 - **Supply chain:** actions pinned to commit SHAs, tool images to exact versions; Python packages installed only from lock files with hashes, npm from `package-lock.json`.
