@@ -3890,3 +3890,32 @@ input:checked + .area-chip__box {
   font-weight: var(--font-weight-semibold);
   overflow-wrap: anywhere;
 }
+
+/* Rules page: cards of definitions (title + one or two sentences) */
+.rules {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.rules__lead {
+  margin: 0;
+}
+
+.rules .card__title {
+  margin-top: 0;
+}
+
+.rules__list {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-3) 0;
+}
+
+.rules__list dt {
+  font-weight: var(--font-weight-semibold);
+}
+
+.rules__list dd {
+  margin: 0;
+  color: var(--text-secondary);
+}

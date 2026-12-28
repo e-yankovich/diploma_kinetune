@@ -86,6 +86,20 @@ describe('App routes', () => {
     expect(screen.queryByText(/version \d/i)).not.toBeInTheDocument();
   });
 
+  it('opens the rules from the main navigation, without rule codes', async () => {
+    loggedIn([[/\/sessions\?/, () => jsonResponse(pageOf([]))]]);
+    renderApp('/sessions');
+    await screen.findByRole('heading', { name: 'Sessions', level: 1 });
+    const [topNav] = screen.getAllByRole('navigation', { name: 'Main navigation' });
+    await userEvent.click(within(topNav).getByRole('link', { name: 'Rules' }));
+    expect(screen.getByRole('heading', { name: 'Rules', level: 1 })).toBeInTheDocument();
+    const main = screen.getByRole('main');
+    // every rule of the plan check has its title and a text
+    expect(main.querySelectorAll('[aria-label="Plan check rules"] dt')).toHaveLength(8);
+    for (const text of main.querySelectorAll('dd')) expect(text).not.toBeEmptyDOMElement();
+    expect(main).not.toHaveTextContent(/BR\d/);
+  });
+
   it('shows the 404 page for an unknown URL', async () => {
     loggedIn();
     renderApp('/no-such-page');

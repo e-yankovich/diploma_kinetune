@@ -29,7 +29,7 @@ describe('Layout', () => {
       const labels = within(nav)
         .getAllByRole('link')
         .map((link) => link.textContent);
-      expect(labels).toEqual(['Sessions', 'Plans', 'Library']);
+      expect(labels).toEqual(['Sessions', 'Plans', 'Library', 'Rules']);
       expect(within(nav).getByRole('link', { name: 'Plans' })).toHaveAttribute(
         'aria-current',
         'page',
