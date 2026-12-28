@@ -37,7 +37,7 @@ import {
   dragAnnouncements,
   itemsOf,
   phaseDropId,
-  RULE_TITLE,
+  WARNING_TITLE,
   TITLE_MAX,
   UNTITLED,
 } from '../utils/planBuilder';
@@ -379,7 +379,7 @@ function Builder({ planId }: { planId: number | null }) {
             {countByRule(finishWarnings).map(([rule, count]) => (
               <li key={rule}>
                 <span aria-hidden="true">⚠ </span>
-                {RULE_TITLE[rule]}
+                {WARNING_TITLE[rule]}
                 {count > 1 && <span className="muted"> · {count}</span>}
               </li>
             ))}

@@ -3,7 +3,7 @@
 // codes (decided 15 Dec 2026). Warnings never block anything.
 import type { PlanWarning } from '../types/api';
 import { plural } from '../utils/format';
-import { PLAN_CHECK_RULES, RULE_TITLE } from '../utils/planBuilder';
+import { PLAN_CHECK_RULES, RULE_TITLE, WARNING_TITLE } from '../utils/planBuilder';
 
 interface Props {
   warnings: PlanWarning[] | null;
@@ -37,7 +37,7 @@ export function PlanCheckPanel({ warnings, hasItems, onShow, withTitle = true }:
               <li key={`${warning.rule_id}-${index}`} className="warning-card">
                 <h3 className="warning-card__title">
                   <span aria-hidden="true">⚠ </span>
-                  {RULE_TITLE[warning.rule_id] ?? 'Plan check'}
+                  {WARNING_TITLE[warning.rule_id] ?? 'Plan check'}
                 </h3>
                 <p>{warning.message}</p>
                 {warning.item_ids.length > 0 && (

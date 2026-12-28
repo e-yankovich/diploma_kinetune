@@ -34,6 +34,18 @@ export const RULE_TITLE: Record<number, string> = {
   7: 'Both sides covered',
   8: 'Duration close to the target',
 };
+
+/** Titles of the same rules when they are broken: a warning names the problem. */
+export const WARNING_TITLE: Record<number, string> = {
+  1: 'A phase is missing',
+  2: 'Not only dynamic exercises in the warm-up',
+  3: 'Hard exercise in warm-up or cool-down',
+  4: 'No warm-up before a static stretch',
+  5: 'Too many static exercises',
+  6: 'Compensation missing',
+  7: 'One side missing',
+  8: 'Duration far from the target',
+};
 export const PLAN_CHECK_RULES = [1, 2, 3, 4, 5, 6, 7, 8];
 
 /** Drop target id of a phase (an item can be dropped into an empty phase). */

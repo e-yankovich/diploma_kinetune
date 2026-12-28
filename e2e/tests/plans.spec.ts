@@ -121,7 +121,7 @@ test.describe('Plans', () => {
         .getByRole('button', { name: /warnings?/ })
         .first()
         .click();
-    await expect(page.getByRole('heading', { name: /Phases in order/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /A phase is missing/ })).toBeVisible();
     await expect(page.getByText(/BR\d/)).toHaveCount(0);
     if (phone)
       await page
@@ -141,7 +141,7 @@ test.describe('Plans', () => {
     const confirm = page.getByRole('dialog', {
       name: /^Finish with \d+ warnings?\?$/,
     });
-    await expect(confirm.getByText('Phases in order')).toBeVisible();
+    await expect(confirm.getByText('A phase is missing')).toBeVisible();
     await confirm.getByRole('button', { name: 'Finish anyway' }).click();
 
     // back in the list, the plan is Ready

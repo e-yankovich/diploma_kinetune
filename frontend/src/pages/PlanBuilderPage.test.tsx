@@ -162,7 +162,7 @@ describe('PlanBuilderPage', () => {
     await userEvent.click(await screen.findByRole('button', { name: /2 warnings/ }));
     const sheet = screen.getByRole('dialog', { name: 'Plan check' });
     expect(
-      within(sheet).getByRole('heading', { name: /Compensation follows/ }),
+      within(sheet).getByRole('heading', { name: /Compensation missing/ }),
     ).toBeInTheDocument();
     expect(within(sheet).getByText(WARNINGS[1].message)).toBeInTheDocument();
     expect(within(sheet).getByText('Passed · 6 rules')).toBeInTheDocument();
@@ -321,8 +321,8 @@ describe('PlanBuilderPage', () => {
     renderAt('/plans/7', ROUTE, <PlanBuilderPage />);
     await userEvent.click(await screen.findByRole('button', { name: 'Finish plan' }));
     const confirm = await screen.findByRole('dialog', { name: 'Finish with 2 warnings?' });
-    expect(within(confirm).getByText('Compensation follows')).toBeInTheDocument();
-    expect(within(confirm).getByText('Duration close to the target')).toBeInTheDocument();
+    expect(within(confirm).getByText('Compensation missing')).toBeInTheDocument();
+    expect(within(confirm).getByText('Duration far from the target')).toBeInTheDocument();
     await userEvent.click(within(confirm).getByRole('button', { name: 'Finish anyway' }));
     expect(await screen.findByText('other page')).toBeInTheDocument(); // back to the list
     expect(screen.getByRole('status')).toHaveTextContent('“Hips and hamstrings (copy)” is ready');
