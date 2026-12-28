@@ -4,7 +4,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { exercises, families, pageOf, planDetail } from '../test/fixtures';
+import { bodyAreas, exercises, families, pageOf, planDetail } from '../test/fixtures';
 import { jsonResponse, mockFetch, renderAt } from '../test/utils';
 import type { PlanDetail, PlanWarning } from '../types/api';
 import { PlanBuilderPage } from './PlanBuilderPage';
@@ -116,6 +116,7 @@ function builderApi(
       () => jsonResponse(planDetail({ id: 12, title: 'Copy' }), 201),
     ],
     [/^GET .*\/families$/, () => jsonResponse(families)],
+    [/^GET .*\/body-areas$/, () => jsonResponse(bodyAreas)],
     [/^GET .*\/exercises/, () => jsonResponse(pageOf(exercises))],
   ]);
   const writes = () =>
@@ -284,13 +285,22 @@ describe('PlanBuilderPage', () => {
       'aria-pressed',
       'true',
     );
+    // the five filters of the library
+    await userEvent.selectOptions(within(library).getByLabelText('Starting pose'), 'seated');
+    await userEvent.selectOptions(await within(library).findByLabelText('Body part'), 'Knee');
+    await waitFor(() => {
+      const urls = api.fetchMock.mock.calls.map(([u]) => String(u));
+      const url = urls.filter((u) => u.includes('/exercises?')).pop();
+      expect(url).toContain('starting_pose=seated');
+      expect(url).toContain('body_area_id=9');
+    });
     const add = await within(library).findByRole('button', {
       name: 'Add Ankle Circles – Seated to the warm-up',
     });
     // already in the plan: marked, and adding it again says so
     const row = add.closest('li') as HTMLElement;
-    expect(within(row).getByText('In plan')).toBeInTheDocument();
-    expect(within(library).getAllByText('In plan')).toHaveLength(1);
+    expect(within(row).getByText(/In plan · Warm-up$/)).toBeInTheDocument();
+    expect(within(library).getAllByText(/In plan/)).toHaveLength(1);
     await userEvent.click(add);
     await waitFor(() =>
       expect(api.writes()[0]?.body).toEqual({ exercise_id: 2, phase: 'warm_up', reps_count: 10 }),

@@ -1821,7 +1821,8 @@
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas:
     'name add'
-    'chips add';
+    'chips add'
+    'state add';
   align-items: center;
   gap: var(--space-1) var(--space-2);
   padding: var(--space-2) var(--space-3);
@@ -1833,6 +1834,24 @@
   padding: var(--space-2) 0;
   border-bottom: 1px solid var(--border-default);
   border-radius: 0;
+}
+
+/* already in the plan: a state of the row, not one more tag */
+.picker__item--in-plan {
+  background: var(--row-in-plan);
+}
+
+/* the side panel has rows without side padding: the tint goes to the panel's edges */
+.builder__library .picker__item--in-plan {
+  margin: 0 calc(-1 * var(--space-3));
+  padding: var(--space-2) var(--space-3);
+}
+
+.picker__in-plan {
+  grid-area: state;
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-semibold);
+  color: var(--status-success);
 }
 
 .picker__name {

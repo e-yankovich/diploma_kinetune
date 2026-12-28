@@ -143,7 +143,15 @@ function Builder({ planId }: { planId: number | null }) {
   const builder = usePlanBuilder(planId, (newId) => navigate(`/plans/${newId}`, { replace: true }));
   const { plan, warnings } = builder;
   // exercises already in the plan: the picker marks them, adding one again shows a message
-  const inPlan = useMemo(() => new Set(plan?.items.map((i) => i.exercise.id) ?? []), [plan]);
+  const inPlan = useMemo(() => {
+    const phases = new Map<number, Phase[]>();
+    for (const phase of PHASES)
+      for (const item of itemsOf(plan, phase)) {
+        const known = phases.get(item.exercise.id) ?? [];
+        if (!known.includes(phase)) phases.set(item.exercise.id, [...known, phase]);
+      }
+    return phases;
+  }, [plan]);
   function addFromPicker(exerciseId: number, name: string) {
     if (inPlan.has(exerciseId))
       notify(`${name} is already in this plan. It was added again.`, 'info');

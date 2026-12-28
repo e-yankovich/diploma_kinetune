@@ -20,8 +20,6 @@ async function addExercise(page: Page, phone: boolean, phase: PhaseName, name: s
   await expect(
     picker.getByRole('group', { name: 'Add to' }).getByRole('button', { pressed: true }),
   ).toHaveText(new RegExp(phase, 'i'));
-    await expect(picker.locator('.picker__item').first()).toBeVisible();
-    await page.screenshot({ path: `reports/picker-${test.info().project.name}.png` });
   await picker.getByLabel('Search exercises').fill(name);
   await picker.getByRole('button', { name: `Add ${name} to the ${phase}` }).click();
   if (phone) await picker.getByRole('button', { name: 'Close' }).click();
@@ -47,6 +45,22 @@ test.describe('Plans', () => {
     await addExercise(page, phone, 'warm-up', 'Ankle Circles – Seated');
     await addExercise(page, phone, 'warm-up', 'Ankle Circles – Standing');
     await addExercise(page, phone, 'cool-down', "Child's Pose – Static");
+
+    // the picker: the five filters of the library, exercises of the plan are marked with their phase
+    if (phone) await page.getByRole('button', { name: 'Add to the main part' }).click();
+    const picker = phone
+      ? page.getByRole('dialog', { name: 'Add exercise' })
+      : page.getByRole('complementary', { name: 'Library' });
+    await picker.getByLabel('Search exercises').fill('');
+    await expect(picker.getByText(/In plan · Warm-up/)).toHaveCount(2);
+    await expect(picker.locator('.filter-pills select')).toHaveCount(5);
+    await page.screenshot({ path: `reports/picker-${testInfo.project.name}.png` });
+    await picker.getByLabel('Starting pose').selectOption('seated');
+    await expect(picker.getByText('Ankle Circles – Standing')).toHaveCount(0);
+    await expect(picker.getByText('Ankle Circles – Seated')).toBeVisible();
+    await picker.getByLabel('Starting pose').selectOption('');
+    if (phone) await picker.getByRole('button', { name: 'Close' }).click();
+
     const warmUp = page.getByRole('region', { name: 'Warm-up' });
     const names = warmUp.locator('.plan-item__name');
     await expect(names).toHaveText(['Ankle Circles – Seated', 'Ankle Circles – Standing']);
