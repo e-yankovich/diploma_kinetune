@@ -1,7 +1,7 @@
 # Cloud deployment (AWS)
 
 The production stack runs on one small server in AWS, region Frankfurt
-(`eu-central-1`, EU, LR2). It is reachable over HTTPS on a public address and
+(`eu-central-1`, EU, LR2). It is reachable at <https://kinetune.live> and
 is deployed by the same pipeline as before: CI → manual approval → Deploy on a
 self-hosted runner, which now runs on the cloud server.
 
@@ -120,7 +120,7 @@ Settings → Environments → `production`:
 | Required reviewers | yourself ("Prevent self-review" off) |
 | Deployment branches and tags | Selected: `main` |
 | Variable `PROD_SECRETS` | `ssm` |
-| Variable `SITE_ADDRESS` | `SslipAddress` from step 2, later the domain (no `https://`) |
+| Variable `SITE_ADDRESS` | `kinetune.live` (no `https://`); for a new server without a domain, `SslipAddress` from step 2 |
 | Variable `PROD_URL` | `https://` + `SITE_ADDRESS` |
 
 The old environment secrets (`POSTGRES_PASSWORD` …) are not used with
@@ -149,7 +149,10 @@ cd ~/kinetune-prod
 `compose.sh` (from [`scripts/prod-compose.sh`](../../scripts/prod-compose.sh))
 runs Docker Compose with the files, settings and version of the last deployment.
 
-### 7. Own domain (when available)
+### 7. Own domain
+
+Done on 28 Dec 2026: `kinetune.live`. The steps for a new domain or a new server
+address:
 
 At the registrar: DNS record **A**, host `@` (and `www` if wanted), value =
 `PublicIp`. Wait until `dig +short <domain>` shows the IP. Then change the
@@ -217,7 +220,7 @@ in CloudShell, then deploy. Changing `jwt_secret` logs every coach out.
 
 | Item | Where |
 |---|---|
-| Public URL | `PROD_URL` (HTTPS) |
+| Public URL | <https://kinetune.live> (`PROD_URL`) |
 | Managed services (≥ 2) | Parameter Store, S3, CloudWatch/SNS, Budgets, Session Manager |
 | Secrets in a cloud store, none in the repository | Parameter Store, read by the instance role |
 | Security groups / firewall | `WebSecurityGroup`: 80, 443 in; `data` network internal |

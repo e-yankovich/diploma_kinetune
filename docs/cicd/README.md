@@ -130,10 +130,8 @@ Limits:
 - A rollback changes the images, not the database: migrations only go forward, so a rollback is safe as long as migrations add objects and do not remove them.
 - An automatic rollback works only to a version with the same migrations. The `migrate` service of an older image does not know a newer revision and stops ("Can't locate revision identified by '0007'", seen on 19 Dec 2026 when the deployment of `sha-54d3892` failed its check and the rollback to `sha-f6062b8` from before migrations 0006–0007 could not start); the stack then needs a fixed version deployed, or a manual `alembic downgrade` with the newer image before the older one starts.
 - Until 19 Dec 2026 the deploy step piped the script through `tee` without `pipefail`, so a failed deployment ended with a green job; the step now runs with `shell: bash` (`-eo pipefail`) and the job fails when `scripts/deploy.sh` fails.
-- The images job runs on an ARM runner and publishes `linux/arm64` images only: the cloud server (EC2 t4g) and the author's Apple Silicon machine are both ARM. The test jobs 
-  run on x86. Images published before this change (up to `sha-62095fd`) are `linux/amd64` and do not start on the cloud server, so a rollback there cannot go back to them.     
-  - The production stack runs on AWS in Frankfurt since 27 Dec 2026 and is reachable over HTTPS under a temporary `sslip.io` address; the own domain follows ([cloud            
-  guide](../cloud/README.md)).
+- The images job runs on an ARM runner and publishes `linux/arm64` images only: the cloud server (EC2 t4g) and the author's Apple Silicon machine are both ARM. The test jobs run on x86. Images published before this change (up to `sha-62095fd`) are `linux/amd64` and do not start on the cloud server, so a rollback there cannot go back to them.
+- The production stack runs on AWS in Frankfurt since 27 Dec 2026 and is reachable at <https://kinetune.live> since 28 Dec 2026 ([cloud guide](../cloud/README.md)).
 
 ## Quality and error handling
 
@@ -143,7 +141,7 @@ Limits:
 
 ## Security
 
-- **Secrets:** database passwords of production in the secrets of the GitHub environment `production`; `SONAR_TOKEN` as a repository secret; the registry login uses the short-lived `GITHUB_TOKEN`. No secret is in the code or the YAML files; the test stacks use random passwords created during the run.
+- **Secrets:** the production passwords and the token key are in AWS Parameter Store (encrypted); the server reads them with its own role during a deployment, so they are not stored in GitHub (the secrets of the GitHub environment `production` are only a fallback for a runner outside AWS); `SONAR_TOKEN` as a repository secret; the registry login uses the short-lived `GITHUB_TOKEN`. No secret is in the code or the YAML files; the test stacks use random passwords created during the run.
 - **Least privilege:** `permissions: contents: read` for the workflows; only the Images job gets `packages: write`.
 - **Static security analysis:** `pip-audit` and `npm audit` (dependencies), Trivy (images), SonarCloud (code); all block the pipeline.
 - **Supply chain:** actions pinned to commit SHAs, tool images to exact versions; Python packages installed only from lock files with hashes, npm from `package-lock.json`.
