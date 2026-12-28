@@ -11,7 +11,7 @@ The prototype slice covers one feature end to end — the **exercise library** (
 
 | Criterion | Where | What is done |
 |---|---|---|
-| **Database** | `db/`, report [`docs/database/`](docs/database/README.md) | PostgreSQL 18, schema `kinetune`, 25 tables in 6 subject areas normalised to 3NF (1:N, M:N, 1:1, a self-referencing exercise graph); keys, 45 CHECK constraints, 25 triggers and 27 functions with business rules (plan lock, status transitions, session edit/delete rules, undo of decisions, left/right pairs in recommendations), 8 views (incl. check-in summary and KPIs K2–K4), e-mail masking for reports; structure only through Alembic migrations 0001–0008; roles `app_read` ⊂ `app_write` ⊂ `app_admin`, the application never connects as superuser; argon2id-only password hashes; reference data, library import with validation and graph derivation, test data with edge cases; tests: DDL smoke 134 PASS, privileges 111 PASS, data-quality checks. Docs: data dictionary, integrity and transactions, security and access, test data, DBML schema. |
+| **Database** | `db/`, report [`docs/database/`](docs/database/README.md) | PostgreSQL 18, schema `kinetune`, 25 tables in 6 subject areas normalised to 3NF (1:N, M:N, 1:1, a self-referencing exercise graph); keys, 45 CHECK constraints, 25 triggers and 27 functions with business rules (plan lock, status transitions, session edit/delete rules, undo of decisions, left/right pairs in recommendations), 8 views (incl. check-in summary and KPIs K2–K4), e-mail masking for reports; structure only through Alembic migrations 0001–0009; roles `app_read` ⊂ `app_write` ⊂ `app_admin`, the application never connects as superuser; argon2id-only password hashes; reference data, library import with validation and graph derivation, test data with edge cases; tests: DDL smoke 134 PASS, privileges 111 PASS, data-quality checks. Docs: data dictionary, integrity and transactions, security and access, test data, DBML schema. |
 | **Backend** | `backend/`, report [`docs/backend/`](docs/backend/README.md) | FastAPI with layered architecture (routers → services → repositories behind a protocol), async SQLAlchemy 2.x ORM (asyncpg driver) over the existing schema, Pydantic validation, settings only from environment variables (the database password also from a Docker secret file, `DB_PASSWORD_FILE`), global error handling (one JSON error body, correct status codes 401/404/405/409/412/422/500/503, database errors translated), structured JSON logs without client IP addresses (uvicorn messages included), `/health`, Prometheus metrics at `/metrics`. Coach login and Settings (`/api/v1/auth/login`, `/auth/logout`, `/auth/me`, `/auth/me/password`: argon2id, JWT in an `HttpOnly`, `SameSite=Strict` cookie, Origin check; NFR5 tested over every operation), rate limits per coach account and per login e-mail (no IP addresses), an account script for coach accounts. Coach endpoints: the library `GET /api/v1/exercises` (filters, sorting, offset pagination), `GET /api/v1/exercises/{id}`, `GET /api/v1/families`, `GET /api/v1/body-areas`; plans (`/api/v1/plans`, `/plans/{id}`, `/plans/{id}/items/{item_id}`, `/plans/{id}/copies`, `/plans/{id}/check`, `/plans/{id}/finish`) and sessions (`/api/v1/sessions`, `/sessions/{id}`, `/sessions/{id}/close`, `/sessions/{id}/checkins/count`, `/sessions/{id}/checkins/summary`, `/sessions/{id}/recommendations`, `/sessions/{id}/recommendations/{rid}/decision`, `/sessions/{id}/finish-preparation`, `/sessions/{id}/plan`, `/sessions/{id}/finish`) through one `CurrentCoach` dependency; the recommendations BR9–BR11 as pure functions, calculated in the transaction that closes the check-in; the class plan with the decisions, "Finish class" and the automatic completion 15 minutes after the planned end; the public anonymous check-in (`/api/v1/checkin/{token}`, at most 30 answers per session, token masked in the logs). Unit, API and database tests: 517 tests, 99 % coverage ([`docs/testing.md`](docs/testing.md)). |
 | **API documentation** | [`docs/api/`](docs/api/README.md) | OpenAPI 3.1 generated from the code ([`schemas/openapi.json`](docs/api/schemas/openapi.json)), linted with Redocly CLI; Swagger UI at `/docs`. Getting started guide, step-by-step tutorial, reference with real request/response examples and status codes, data models, error taxonomy, architecture diagrams, documentation strategy, versioning, changelog, runnable examples. |
 | **Frontend** | `frontend/`, [`docs/frontend/architecture.md`](docs/frontend/architecture.md) | React 18 + TypeScript SPA built with Vite; coach UI shell (top navigation on desktop, bottom tab bar on mobile, Back on inner screens); 17 routes (`/login` (coach login; every coach screen needs it and returns there after a 401), `/c/:token` (participant check-in in English and Russian: energy, discomfort by body part or "No discomfort", poor sleep; closed / already checked in / thanks; browser flag, no account), `/sessions` (next session, Upcoming / Past, New session with a plan picker), `/sessions/:id` (live check-in counter, QR code and link, Close check-in with the number present, check-in summary with group counts only, edit, delete; then Prepare for class: recommendation cards in the class plan, Accept / Decline, Undo, Finish preparation with the safety check), `/sessions/:id/class` (class view: the plan with the decisions, Finish class, Class completed), `/sessions/:id/qr` (full-screen QR), `/plans` (plans list: search, status filter, sort, "Show more", Duplicate), `/plans/new` and `/plans/:id` (plan builder: autosave, exercise picker with "In plan" marks, drag-and-drop with dnd-kit, live plan check, Finish with warnings; a locked plan opens read only with "Duplicate to edit" and "Schedule a session"), `/library/exercises`, `/library/exercises/:id`, `/library/families`, `/rules` (the training rules in plain words), `/settings` (name, read-only e-mail, Change password, Log out), `/about` (also without login), 404; old library addresses redirect); pages / reusable components / hooks / centralised API client; global state (library and plans filters, notifications) with Context + useReducer, auth state from `GET /auth/me` (HttpOnly cookie, never read by scripts); search with validation, reps and plan name validation, instant filter pills (mode, difficulty, family, body part, starting pose), sortable table, "Show more" pagination; error boundary, toasts, 401/403/404/500 handling, skeleton loading; responsive layout (phone/tablet/desktop, 44 px touch targets, WCAG AA contrast); ESLint + Prettier; Vitest + Testing Library tests: 168 tests, 92 % coverage; Playwright end-to-end tests with a real login. Docs: architecture and user-flow diagrams, approach, stack justification. |
@@ -157,9 +157,9 @@ cd diploma_kinetune
 # 1. secrets
 cp .env.example .env          # then set real passwords (see "Secrets" below)
 
-# 2. database, migrations 0001–0008, backend and frontend
+# 2. database, migrations 0001–0009, backend and frontend
 docker compose up -d --build  # db -> migrate -> backend -> frontend
-docker compose logs migrate   # "Running upgrade ... -> 0008, Alternating sides ..."
+docker compose logs migrate   # "Running upgrade ... -> 0009, Static share ..."
 
 # 3. exercise library from the author's spreadsheet (db/library/kinetune_library.xlsx)
 docker compose --profile import run --rm import-library /data/kinetune_library.xlsx --dry-run
@@ -231,6 +231,7 @@ Migrations applied:
 | 0006 | life cycle rules: plan locked when a check-in is closed, closing needs a reviewed plan, session edit and delete rules, participants present only while closed, undo of decisions, `app_user.password_changed_at` (`07`; downgrade `07_…_down`) |
 | 0007 | recommendation rules: rule texts with the decided details (BR6 without the distance), a left/right pair as one recommendation (`pair_plan_item_id`), the candidate's repetitions, `recommendation_factor`, `v_session_plan` with the candidate's repetitions, DQ43 (`08`; downgrade `08_…_down`) |
 | 0008 | alternating sides: repetitions of an asymmetric exercise with side `both` are the total (existing plans converted, same durations), an even number (DQ45), no doubled duration, rule texts 7, 8, 11 (`09`; downgrade `09_…_down`) |
+| 0009 | static share of the main part (BR5): at most 65 % instead of 40 %, rule texts only (`10`; downgrade `10_…_down`) |
 
 Useful commands (run from the repository root):
 
@@ -308,10 +309,12 @@ db/
   08_recommendation_rules_down.sql  its downgrade (restores the 0006 state)
   09_alternating_sides.sql   total repetitions for alternating sides, even number (DQ45)
   09_alternating_sides_down.sql  its downgrade (restores the 0007 state)
+  10_static_share.sql        BR5 limit 65 % (rule texts)
+  10_static_share_down.sql   its downgrade (40 % again)
   alembic.ini                migration tool configuration
   migrations/
     env.py                   connection from environment variables
-    versions/0001..0008      one migration per SQL file above (0001 uses 01 + 02)
+    versions/0001..0009      one migration per SQL file above (0001 uses 01 + 02)
   init/                      run once on an empty volume (first start only)
     10_login_roles.sh        creates login roles with passwords from .env
     login_roles.psql         the role DDL it executes (passwords, never in Git)
@@ -409,8 +412,8 @@ and commit the requirements file together with its `.lock` file. The images and 
 
 ## Changing the schema
 
-1. Add a new migration in `db/migrations/versions/` (e.g. `0008_add_x.py`, with
-   `revision = "0009"`, `down_revision = "0008"`), with both `upgrade()` and `downgrade()`.
+1. Add a new migration in `db/migrations/versions/` (e.g. `0010_add_x.py`, with
+   `revision = "0010"`, `down_revision = "0009"`), with both `upgrade()` and `downgrade()`.
    Locally: `pip install --require-hashes -r db/requirements.lock && cd db && alembic revision -m "add x"`.
 2. If the migration reads a new `*.sql` file, **add that file to the `COPY` in `db/Dockerfile`**
    so the image ships it.

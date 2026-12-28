@@ -281,11 +281,10 @@ class TestPlanRules:
     def test_br5_a_replacement_keeps_the_static_share(self):
         lunge = ex(1, loads={KNEE: "high"})
         static = ex(2, mode="static")
-        holds = [ex(10 + n, mode="static", families=(5,)) for n in range(2)]
-        dyn = [ex(20 + n, families=(6,)) for n in range(2)]
-        library = [WARM, lunge, static, *holds, *dyn]
-        items = [item(1, 90, phase="warm_up"), item(2, 1), item(3, 10), item(4, 11), item(5, 20), item(6, 21)]
-        # 2 of 5 static = 40 % is fine; a static replacement would make 3 of 5
+        hold, dyn = ex(10, mode="static", families=(5,)), ex(20, families=(6,))
+        library = [WARM, lunge, static, hold, dyn]
+        items = [item(1, 90, phase="warm_up"), item(2, 1), item(3, 10), item(4, 20)]
+        # 1 of 3 static is fine; a static replacement would make 2 of 3 = 67 %
         assert run(items, library, counts(knee=4))[0].rule_id == 11
         # an alternative does not count for BR5
         found = run(items, library, counts(knee=1))

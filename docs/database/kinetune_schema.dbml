@@ -14,7 +14,7 @@ Enum phase {
 
 Enum exercise_mode {
   dynamic         // BR2: only dynamic in warm-up; BR4
-  static          // BR4, BR5: static <= 40% of main part
+  static          // BR4, BR5: static <= 65% of main part
   stato_dynamic   // not in warm-up (BR2), not counted as static (BR5)
 }
 

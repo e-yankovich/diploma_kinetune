@@ -291,7 +291,7 @@ class TestCheckAndFinishApi:
         body = response.json()
         assert [w["rule_id"] for w in body["warnings"]] == [1, 5, 8]
         assert body["warnings"][1]["item_ids"] == [602, 603]
-        assert body["warnings"][1]["message"] == "Static exercises make up 100% of the main part (limit 40%)."
+        assert body["warnings"][1]["message"] == "Static exercises make up 100% of the main part (limit 65%)."
 
     def test_finish_without_a_body_and_then_finish_anyway(self, client):
         client.patch("/api/v1/plans/6", json={"notes": "edited"})

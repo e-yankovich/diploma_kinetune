@@ -147,6 +147,7 @@ INSERT INTO plan_item (id, plan_id, exercise_id, phase, position, side, reps_cou
   (502, 5, pg_temp.ex('Front Split Stretch – Dynamic'),                        'main',      1, 'both',  20),
   (503, 5, pg_temp.ex('Front Split Stretch – Static'),                         'main',      2, 'left',   3),
   (504, 5, pg_temp.ex('Front Split Stretch – Static'),                         'main',      3, 'right',  3),
+  (506, 5, pg_temp.ex('Half Split Hamstring Stretch – Static'),                'main',      4, 'both',   4),
   (505, 5, pg_temp.ex('Child''s Pose – Static'),                               'cool_down', 1, 'both',   6),
   -- plan 6: reviewed, unused
   (601, 6, pg_temp.ex('Ankle Circles – Seated'),                               'warm_up',   1, 'both',  30),

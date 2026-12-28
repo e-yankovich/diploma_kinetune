@@ -165,16 +165,16 @@ class TestBR5:
     def main_part(self, static: int, dynamic: int):
         rows = [("warm_up", HIP_SWING)]
         rows += [("main", ex(30 + n, f"Static {n}", mode="static")) for n in range(static)]
-        rows += [("main", ex(40 + n, f"Dynamic {n}")) for n in range(dynamic)]
+        rows += [("main", ex(60 + n, f"Dynamic {n}")) for n in range(dynamic)]
         return plan(*rows, ("cool_down", KNEES))
 
-    def test_forty_percent_is_allowed_more_is_not(self):
-        assert 5 not in rules(check_plan(self.main_part(static=2, dynamic=3), None, TEMPLATES))
+    def test_sixty_five_percent_is_allowed_more_is_not(self):
+        assert 5 not in rules(check_plan(self.main_part(static=13, dynamic=7), None, TEMPLATES))
         [br5] = [
-            w for w in check_plan(self.main_part(static=3, dynamic=4), None, TEMPLATES) if w.rule_id == 5
+            w for w in check_plan(self.main_part(static=2, dynamic=1), None, TEMPLATES) if w.rule_id == 5
         ]
-        assert br5.message == "Static exercises make up 43% of the main part (limit 40%)."
-        assert len(br5.item_ids) == 3
+        assert br5.message == "Static exercises make up 67% of the main part (limit 65%)."
+        assert len(br5.item_ids) == 2
 
     def test_a_left_right_pair_counts_as_one_exercise_and_stato_dynamic_is_not_static(self):
         rows = plan(

@@ -1,6 +1,6 @@
 # Database
 
-Report on the database criteria (`db-requirements.md`, transactional database, OLTP). PostgreSQL 18, one schema `kinetune`, structure created only by Alembic migrations 0001–0008. This page maps every requirement to the document or file that covers it; the details are in the documents of this folder.
+Report on the database criteria (`db-requirements.md`, transactional database, OLTP). PostgreSQL 18, one schema `kinetune`, structure created only by Alembic migrations 0001–0009. This page maps every requirement to the document or file that covers it; the details are in the documents of this folder.
 
 How to start the database, import the library, load the test data and run the database tests: [README → Quick start](../../README.md#quick-start), [How a startup works](../../README.md#how-a-startup-works), [Running the tests](../../README.md#running-the-tests).
 
@@ -54,7 +54,7 @@ Relationship types: 1:N (e.g. `session` → `checkin`), M:N through junction tab
 | Enough tables and different relationship types | Done | 25 tables; 1:N, M:N, 1:1, self-referencing graph (above) |
 | PK and FK, constraints, meaningful types for all tables | Done | every table in the [data dictionary §4](data_dictionary.md); `timestamptz` for times, `smallint`/`integer` with CHECK ranges, enums for fixed value sets, `varchar(254)` e-mail that is UNIQUE and stored in lower case (CHECK) |
 | **Deployment** | | |
-| Structure created by scripts or migrations, not by hand | Done | Alembic migrations 0001–0008 (`db/migrations/`), run by the one-shot `migrate` container on every start |
+| Structure created by scripts or migrations, not by hand | Done | Alembic migrations 0001–0009 (`db/migrations/`), run by the one-shot `migrate` container on every start |
 | Scripts and migrations in Git | Done | `db/` |
 | **Test data** | | |
 | Enough test records, edge cases | Done | `db/seed/test_data.sql`, [`test_data.md`](test_data.md) §2 (sessions in every status, rule edge cases) |

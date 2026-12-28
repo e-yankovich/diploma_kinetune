@@ -331,12 +331,12 @@ curl -s http://localhost:8000/api/v1/plans/5/check
   "warnings": [
     {
       "rule_id": 5,
-      "message": "Static exercises make up 50% of the main part (limit 40%).",
-      "item_ids": [503, 504]
+      "message": "Static exercises make up 67% of the main part (limit 65%).",
+      "item_ids": [503, 504, 506]
     },
     {
       "rule_id": 8,
-      "message": "The plan lasts 5 min; the target is 45 min (allowed difference: 5 min).",
+      "message": "The plan lasts 6 min; the target is 45 min (allowed difference: 5 min).",
       "item_ids": []
     }
   ]
@@ -360,7 +360,7 @@ The rules are those of the `rule` table; the details the rule texts leave open w
 | BR2 | A static or stato-dynamic exercise is in the warm-up | One warning per exercise |
 | BR3 | A difficulty-3 exercise is in the warm-up or the cool-down | |
 | BR4 | No earlier dynamic exercise for the body part of a static exercise | The body parts of the static exercise's **main** joints and muscles; at least one earlier dynamic exercise (earlier phase, or earlier in the same phase) must involve one of them with any of its joints or muscles. Stato-dynamic does not count as dynamic. Exercises of the family "relaxation" are not checked (also when they belong to other families): a resting pose needs no warming up |
-| BR5 | Static exercises are more than 40 % of the main part | A left/right pair counts as one exercise; stato-dynamic is not static |
+| BR5 | Static exercises are more than 65 % of the main part | A left/right pair counts as one exercise; stato-dynamic is not static |
 | BR6 | No compensating exercise follows | Any one of the exercise's compensating exercises satisfies the rule, however far it comes (since migration 0007); for a left/right pair it must follow the second item. The message lists the options |
 | BR7 | An asymmetric exercise is only on the left (or only on the right) side in a phase | `both` satisfies the rule by itself; reps and the number of items are not compared |
 | BR8 | The calculated duration differs from the target by more than 5 minutes | Skipped while the target is empty |

@@ -49,7 +49,7 @@ The `rule` table is the source of truth for the rules (author, 17 Dec 2026); mig
 | 2 | Warm-up: only dynamic exercises (no stato-dynamic) | "{exercise}" is {mode} and is placed in the warm-up; the warm-up contains only dynamic exercises. |
 | 3 | No difficulty-3 exercise in the warm-up or cool-down | "{exercise}" is a high-difficulty exercise placed in the {phase}. |
 | 4 | Every static exercise has an earlier dynamic exercise (mode `dynamic`; stato-dynamic does not count) for the same joint, muscle or body part (earlier phase or earlier in the same phase); the body parts of its main joints and muscles; family "relaxation" not checked | No dynamic exercise for the same joint, muscle or body part comes before the static exercise "{exercise}". |
-| 5 | Static ≤ 40 % of the main part; stato-dynamic is not static; a left/right pair counts once | Static exercises make up {share}% of the main part (limit 40%). |
+| 5 | Static ≤ 65 % (40 % until migration 0009) of the main part; stato-dynamic is not static; a left/right pair counts once | Static exercises make up {share}% of the main part (limit 65%). |
 | 6 | An exercise that needs compensation is followed by **any one** of its compensating exercises, however far (no distance since 0007); a pair after its second item | "{exercise}" needs a compensating exercise later in the class, but none follows. Options: {options}. |
 | 7 | An asymmetric exercise on both sides in the same phase; `both` (alternating sides, even number of reps) alone is fine, reps not compared | "{exercise}" is planned only for the {side} side in the {phase}. |
 | 8 | Calculated duration within ±5 min of the plan's target; skipped without a target | The plan lasts {plan_minutes} min; the target is {target_minutes} min (allowed difference: 5 min). |
@@ -65,7 +65,7 @@ Exercise families are not reference data: they are created by the library import
 
 Development, demo and test data only; never production. It is built **on top of the imported library**: exercises are referenced by name (`pg_temp.ex('…')`), never by id, so the file works with any import of the current workbook. If a name is missing, the seed stops with a clear message.
 
-**Run order:** migrations (0001–0008) → library import → seed:
+**Run order:** migrations (0001–0009) → library import → seed:
 
 ```bash
 docker compose up -d
@@ -106,7 +106,7 @@ All test accounts share the password `Test-Only-2026!` (argon2id hashes).
 | 2 | BR6: Supine Spinal Twist – Static (214) — **none follows** |
 | 3 | none (until 0007: BR6 for item 309, its compensation 6 items later) |
 | 4 | BR1: the cool-down is missing; BR6 ×2: no compensation follows items 401, 402 |
-| 5 | BR5: static 50 % of the main part (the left/right pair 503/504 counts as one exercise); BR6 ×2: none follows 502 and the pair 503/504; BR8: 5 min vs target 45 min |
+| 5 | BR5: static 67 % of the main part (2 of 3 exercises: the left/right pair 503/504 counts as one, and 506); BR6 ×2: none follows 502 and the pair 503/504; BR8: 6 min vs target 45 min |
 | 6 | none: Constructive Rest – Static (606) has no dynamic spine exercise before it, but it is in the family "relaxation", so BR4 is not checked |
 | 7 | as plan 1 (a copy) |
 

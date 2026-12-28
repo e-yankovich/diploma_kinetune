@@ -375,7 +375,7 @@ class _Planner:
         if not after[0] <= before[0] or not after[1] <= before[1]:
             return False
         (static_before, share_before), (static_after, share_after) = before[2], after[2]
-        # BR5: within 40 %, or the plan was already above it and gets no more static places
+        # BR5: within 65 %, or the plan was already above it and gets no more static places
         return share_after <= STATIC_SHARE_LIMIT or (
             share_before > STATIC_SHARE_LIMIT and static_after <= static_before
         )
