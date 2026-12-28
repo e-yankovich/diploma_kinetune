@@ -92,7 +92,7 @@ GET /api/v1/sessions?limit=2
 
 ## GET /api/v1/sessions/groups
 
-Suggestions for the group field of the session form: the coach's group names, the most recently planned first, at most 10. The group stays free text (no group table in the MVP). Parameter `q` (1–80 characters) keeps only names that contain it.
+Suggestions for the group field of the session form: the coach's group names, the most recently planned first, at most 10. Names that differ only in letter case or spaces are listed once, as written in the latest session. The group stays free text (no group table in the MVP); its history: [groups](groups.md). Parameter `q` (1–80 characters) keeps only names that contain it.
 
 ```json
 ["Saturday open", "Back care group", "Lunch break group", "Tuesday evening"]

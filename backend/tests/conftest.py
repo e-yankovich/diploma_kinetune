@@ -10,6 +10,7 @@ from app.api.deps import (
     get_account_repository,
     get_checkin_service,
     get_exercise_service,
+    get_group_service,
     get_plan_service,
     get_recommendation_service,
     get_session_service,
@@ -20,16 +21,19 @@ from app.db.session import get_session
 from app.main import create_app
 from app.services.checkin_service import CheckinService
 from app.services.exercise_service import ExerciseService
+from app.services.group_service import GroupService
 from app.services.plan_service import PlanService
 from tests.fakes import (
     COACH,
     FakeAccountRepository,
     FakeCheckinRepository,
     FakeExerciseRepository,
+    FakeGroupRepository,
     FakePlanRepository,
     FakeRecommendationRepository,
     FakeSessionRepository,
     ankle_library,
+    demo_groups,
     demo_plans,
     demo_sessions,
     recommendation_service,
@@ -73,6 +77,11 @@ def sessions() -> FakeSessionRepository:
 
 
 @pytest.fixture
+def groups() -> FakeGroupRepository:
+    return demo_groups()
+
+
+@pytest.fixture
 def recommendations() -> FakeRecommendationRepository:
     return FakeRecommendationRepository()
 
@@ -88,13 +97,16 @@ def settings() -> Settings:
 
 
 @pytest.fixture
-def app(repository, plans, sessions, recommendations, checkins, settings):
+def app(repository, plans, sessions, groups, recommendations, checkins, settings):
     application = create_app()
     application.dependency_overrides[get_exercise_service] = lambda: ExerciseService(repository)
     application.dependency_overrides[get_plan_service] = lambda: PlanService(plans)
     application.dependency_overrides[get_session_service] = lambda: session_service(sessions, recommendations)
     application.dependency_overrides[get_recommendation_service] = lambda: recommendation_service(
         sessions, recommendations
+    )
+    application.dependency_overrides[get_group_service] = lambda: GroupService(
+        groups, session_service(sessions, recommendations)
     )
     application.dependency_overrides[get_checkin_service] = lambda: CheckinService(checkins)
     application.dependency_overrides[get_account_repository] = lambda: FakeAccountRepository()

@@ -300,6 +300,50 @@ export interface CheckinSummary {
   discomfort: DiscomfortCount[];
 }
 
+// ---- group history (docs/api/reference/groups.md) ----
+
+export interface GroupFactor {
+  factor: 'discomfort' | 'low_energy' | 'poor_sleep';
+  /** only for discomfort */
+  body_area_id: number | null;
+  name: string | null;
+  /** recent classes in which at least one participant reported it */
+  class_count: number;
+}
+
+export interface GroupSummary {
+  group_name: string;
+  /** completed classes */
+  class_count: number;
+  average_present: number | null;
+  /** 0–1 */
+  checkin_share: number | null;
+  /** the classes the factors are counted in: the latest ones with check-ins, at most 10 */
+  recent_class_count: number;
+  factors: GroupFactor[];
+}
+
+export interface AcceptedChange {
+  kind: 'replacement' | 'alternative' | 'advice';
+  exercise_name: string;
+  /** null for an advice */
+  new_exercise_name: string | null;
+}
+
+/** One completed class of a group: counts only. */
+export interface GroupSession {
+  id: number;
+  starts_at: string;
+  plan: { id: number; title: string };
+  participants_present: number;
+  checkin_count: number;
+  base_count: number;
+  low_energy_count: number;
+  poor_sleep_count: number;
+  discomfort: DiscomfortCount[];
+  accepted_changes: AcceptedChange[];
+}
+
 /** The logged-in coach (GET /auth/me, login answer). */
 export interface CoachAccount {
   id: number;

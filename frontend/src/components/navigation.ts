@@ -12,7 +12,7 @@ export interface Section {
 }
 
 export const MAIN_SECTIONS: Section[] = [
-  { to: '/sessions', label: 'Sessions', icon: sessionsIcon, paths: ['/sessions'] },
+  { to: '/sessions', label: 'Sessions', icon: sessionsIcon, paths: ['/sessions', '/groups'] },
   { to: '/plans', label: 'Plans', icon: plansIcon, paths: ['/plans'] },
   { to: '/library/exercises', label: 'Library', icon: libraryIcon, paths: ['/library'] },
 ];

@@ -187,6 +187,13 @@ All fields of SessionSummary, plus `checkin_token` (43 characters; the participa
 - **ClassExercise**: `id`, `name`, `is_symmetric`.
 - **ClassFinish** (`POST /sessions/{id}/finish`): `participants_present` (1–200, only for an open class without check-ins). Unknown fields are refused.
 
+## GroupSummary, GroupSession
+
+- **GroupSummary** (`GET /groups/summary`): `group_name`, `class_count`, `average_present` (number or null), `checkin_share` (0–1 or null), `recent_class_count`, `factors` (GroupFactor, most frequent first).
+- **GroupFactor**: `factor` (`discomfort`, `low_energy`, `poor_sleep`), `body_area_id` and `name` (only for discomfort), `class_count`.
+- **GroupSession** (`GET /groups/sessions`, paginated): `id`, `starts_at`, `plan` (`id`, `title`), `participants_present`, `checkin_count`, `base_count`, `low_energy_count`, `poor_sleep_count`, `discomfort` (only reported body parts), `accepted_changes` (AcceptedChange, class order).
+- **AcceptedChange**: `kind` (`replacement`, `alternative`, `advice`), `exercise_name`, `new_exercise_name` (null for an advice).
+
 ## CheckinForm, CheckinCreate (public)
 
 - **CheckinForm** (`GET /checkin/{token}`): `status` (`open`, `closed`), `coach_name`, `starts_at`, `body_areas` (`id`, `code`, `name_en`, `name_ru`). No group name, no session id, no counts.

@@ -62,7 +62,9 @@ export interface Factor {
 }
 
 /** Factors reported by at least one person, most frequent first (ties keep the body order). */
-export function summaryFactors(summary: CheckinSummary): Factor[] {
+export function summaryFactors(
+  summary: Pick<CheckinSummary, 'discomfort' | 'low_energy_count' | 'poor_sleep_count'>,
+): Factor[] {
   const all: Factor[] = [
     ...summary.discomfort.map((area) => ({
       key: `area-${area.body_area_id}`,

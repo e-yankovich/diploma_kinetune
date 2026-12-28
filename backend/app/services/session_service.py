@@ -128,7 +128,7 @@ class SessionService:
     async def list_sessions(
         self, coach_id: int, scope: SessionScope, page: PageParams
     ) -> Page[SessionSummary]:
-        await self._complete_ended(coach_id)
+        await self.complete_ended(coach_id)
         rows, total = await self._repo.list_sessions(coach_id, scope, page)
         now = self._now()
         return Page[SessionSummary](
@@ -139,7 +139,7 @@ class SessionService:
         )
 
     async def get_session(self, coach_id: int, session_id: int) -> SessionDetail:
-        await self._complete_ended(coach_id)
+        await self.complete_ended(coach_id)
         row = await self._repo.get_session(coach_id, session_id)
         if row is None:
             # the same answer for a session of another coach: its existence is not revealed
@@ -360,7 +360,7 @@ class SessionService:
 
     # ---- helpers ----
 
-    async def _complete_ended(self, coach_id: int) -> None:
+    async def complete_ended(self, coach_id: int) -> None:
         """The automatic "Finish class": ready classes 15 minutes after their planned end."""
         if await self._repo.complete_ended(coach_id, self._now() - AUTO_COMPLETE_AFTER):
             await self._repo.commit()

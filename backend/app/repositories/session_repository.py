@@ -24,6 +24,7 @@ from sqlalchemy import (
     text,
     update,
 )
+from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.library import Exercise
@@ -35,6 +36,7 @@ from app.models.session import (
     v_checkin_discomfort,
     v_checkin_summary,
 )
+from app.repositories.group_repository import group_key
 from app.schemas.pagination import PageParams
 from app.schemas.recommendation import Decision
 from app.schemas.session import SessionScope, SessionStatus
@@ -288,12 +290,17 @@ class SqlAlchemySessionRepository:
         await self._session.execute(delete(TrainingSession).where(TrainingSession.id == session_id))
 
     async def group_names(self, coach_id: int, q: str | None) -> list[str]:
-        """Group names of the coach's earlier sessions, the most recently used first."""
+        """Group names of the coach's earlier sessions, the most recently used first. Names that
+        differ only in case or spaces are one group, written as in its latest session."""
+        key = group_key(TrainingSession.group_name)
+        latest_name = func.array_agg(
+            aggregate_order_by(TrainingSession.group_name, TrainingSession.starts_at.desc())
+        )[1]
         stmt = (
-            select(TrainingSession.group_name)
+            select(latest_name)
             .where(TrainingSession.coach_id == coach_id)
-            .group_by(TrainingSession.group_name)
-            .order_by(func.max(TrainingSession.starts_at).desc(), TrainingSession.group_name)
+            .group_by(key)
+            .order_by(func.max(TrainingSession.starts_at).desc(), key)
             .limit(GROUP_SUGGESTIONS)
         )
         if q:

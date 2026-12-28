@@ -7,6 +7,13 @@ from types import SimpleNamespace
 from app.repositories.account_repository import AccountRow, Coach, LoginAccount
 from app.repositories.checkin_repository import FormBodyArea, TokenSession
 from app.repositories.exercise_repository import BodyAreaRow, ExerciseFilter, FamilyCount
+from app.repositories.group_repository import (
+    AcceptedRow,
+    GroupAreaRow,
+    GroupSessionRow,
+    GroupTotalsRow,
+    RecentFactorsRow,
+)
 from app.repositories.plan_repository import (
     ExerciseFlags,
     ItemRef,
@@ -729,6 +736,55 @@ def session_service(sessions, recommendations=None, clock=lambda: NOW):
     """The session service on fakes, with the recommendations on the same session repository."""
     recs = recommendations if recommendations is not None else FakeRecommendationRepository()
     return SessionService(sessions, RecommendationService(recs, sessions), clock=clock)
+
+
+# ---------------------------------------------------------------------
+# Group history
+# ---------------------------------------------------------------------
+
+
+@dataclass
+class FakeGroupRepository:
+    """Fixed rows of one group; the grouping by name is covered by the database tests."""
+
+    group_totals: GroupTotalsRow = field(default_factory=lambda: GroupTotalsRow(None, 0, None, 0, 0))
+    recent: RecentFactorsRow = field(default_factory=lambda: RecentFactorsRow(0, 0, 0, []))
+    rows: list[GroupSessionRow] = field(default_factory=list)
+    asked_name: str | None = None
+    asked_classes: int | None = None
+
+    async def totals(self, coach_id, group_name):
+        self.asked_name = group_name
+        return self.group_totals
+
+    async def recent_factors(self, coach_id, group_name, classes):
+        self.asked_classes = classes
+        return self.recent
+
+    async def list_sessions(self, coach_id, group_name, page):
+        return self.rows[page.offset : page.offset + page.limit], len(self.rows)
+
+
+def demo_groups() -> FakeGroupRepository:
+    return FakeGroupRepository(
+        group_totals=GroupTotalsRow("Tuesday evening", 2, 7.0, checkin_total=12, base_total=14),
+        recent=RecentFactorsRow(2, 0, 2, [GroupAreaRow(9, "knee", "Knee", 1)]),
+        rows=[
+            GroupSessionRow(
+                id=1,
+                starts_at=datetime(2026, 12, 1, 17, 0, tzinfo=UTC),
+                plan_id=1,
+                plan_title="Hips and hamstrings",
+                participants_present=8,
+                checkin_count=6,
+                base_count=8,
+                low_energy_count=0,
+                poor_sleep_count=1,
+                areas=[GroupAreaRow(9, "knee", "Knee", 4)],
+                accepted=[AcceptedRow("replacement", False, "Half-Kneeling", "Standing")],
+            )
+        ],
+    )
 
 
 # ---------------------------------------------------------------------
