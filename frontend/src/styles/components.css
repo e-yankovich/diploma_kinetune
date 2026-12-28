@@ -1770,25 +1770,37 @@
   gap: var(--space-3);
 }
 
+.picker__target {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.picker__target-label {
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-medium);
+  color: var(--text-secondary);
+}
+
+/* the three phases share the width; the chosen one is lime, as in the tab bar */
 .picker__phases {
-  align-self: flex-start;
-  max-width: 100%;
+  display: flex;
+  background: var(--bg-canvas);
 }
 
 .picker__phases .segmented__item {
-  padding: 0 var(--space-3);
+  flex: 1 1 auto;
+  padding: 0 var(--space-2);
+  font-size: var(--font-size-small);
   white-space: nowrap;
 }
 
-/* the narrow side panel: the three phases share its width */
-.builder__library .picker__phases {
-  align-self: stretch;
+.picker__phases .segmented__item--active {
+  background: var(--accent-lime);
 }
 
-.builder__library .picker__phases .segmented__item {
-  flex: 1;
-  padding: 0 var(--space-1);
-  font-size: var(--font-size-small);
+/* full-screen dialog on a phone: the dialog itself has the canvas colour */
+.dialog .picker__phases {
+  background: var(--bg-surface);
 }
 
 .picker__filters {

@@ -50,19 +50,6 @@ export function ExercisePicker({ phase, onPhase, onAdd, idPrefix, inPlan }: Prop
 
   return (
     <div className="picker">
-      <div className="segmented segmented--compact picker__phases" role="group" aria-label="Add to">
-        {PHASES.map((p) => (
-          <button
-            key={p}
-            type="button"
-            aria-pressed={p === phase}
-            className={p === phase ? 'segmented__item segmented__item--active' : 'segmented__item'}
-            onClick={() => onPhase(p)}
-          >
-            {PHASE_LABEL[p]}
-          </button>
-        ))}
-      </div>
       <SearchBox
         id={`${idPrefix}-q`}
         label="Search exercises"
@@ -88,6 +75,31 @@ export function ExercisePicker({ phase, onPhase, onAdd, idPrefix, inPlan }: Prop
           options={(families.data ?? []).map((f) => ({ value: String(f.id), label: f.name }))}
           onChange={(v) => set({ familyId: v ? Number(v) : '' })}
         />
+      </div>
+      {/* right above the list: where "+" puts the exercise */}
+      <div className="picker__target">
+        <span id={`${idPrefix}-phase`} className="picker__target-label">
+          Add to
+        </span>
+        <div
+          className="segmented segmented--compact picker__phases"
+          role="group"
+          aria-labelledby={`${idPrefix}-phase`}
+        >
+          {PHASES.map((p) => (
+            <button
+              key={p}
+              type="button"
+              aria-pressed={p === phase}
+              className={
+                p === phase ? 'segmented__item segmented__item--active' : 'segmented__item'
+              }
+              onClick={() => onPhase(p)}
+            >
+              {PHASE_LABEL[p]}
+            </button>
+          ))}
+        </div>
       </div>
       <p className="visually-hidden" aria-live="polite">
         {added}

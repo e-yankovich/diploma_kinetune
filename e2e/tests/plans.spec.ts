@@ -20,6 +20,8 @@ async function addExercise(page: Page, phone: boolean, phase: PhaseName, name: s
   await expect(
     picker.getByRole('group', { name: 'Add to' }).getByRole('button', { pressed: true }),
   ).toHaveText(new RegExp(phase, 'i'));
+    await expect(picker.locator('.picker__item').first()).toBeVisible();
+    await page.screenshot({ path: `reports/picker-${test.info().project.name}.png` });
   await picker.getByLabel('Search exercises').fill(name);
   await picker.getByRole('button', { name: `Add ${name} to the ${phase}` }).click();
   if (phone) await picker.getByRole('button', { name: 'Close' }).click();
