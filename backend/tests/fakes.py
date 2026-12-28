@@ -10,6 +10,7 @@ from app.repositories.exercise_repository import BodyAreaRow, ExerciseFilter, Fa
 from app.repositories.group_repository import (
     AcceptedRow,
     GroupAreaRow,
+    GroupRow,
     GroupSessionRow,
     GroupTotalsRow,
     RecentFactorsRow,
@@ -752,6 +753,10 @@ class FakeGroupRepository:
     rows: list[GroupSessionRow] = field(default_factory=list)
     asked_name: str | None = None
     asked_classes: int | None = None
+
+    async def list_groups(self, coach_id, now, page):
+        rows = [GroupRow("Tuesday evening", 2, datetime(2026, 12, 8, 17, 0, tzinfo=UTC), None)]
+        return rows[page.offset : page.offset + page.limit], len(rows)
 
     async def totals(self, coach_id, group_name):
         self.asked_name = group_name

@@ -192,6 +192,9 @@ Content-Type: application/json
 
 {"confirm_warnings": false}
 
+### Groups of the coach
+GET {{baseUrl}}/groups
+
 ### History of a group (US6.2): completed classes only, counts only
 GET {{baseUrl}}/groups/summary?group_name=Tuesday%20evening
 

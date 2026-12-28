@@ -8,6 +8,13 @@ from pydantic import BaseModel, Field
 from app.schemas.session import DiscomfortCount
 
 
+class GroupListItem(BaseModel):
+    group_name: str = Field(description="As written in the latest session")
+    class_count: int = Field(ge=0, description="Completed classes (status done)")
+    last_class_at: datetime | None = Field(description="Start of the latest completed class")
+    next_session_at: datetime | None = Field(description="Start of the next planned session")
+
+
 class GroupFactorKind(StrEnum):
     """What participants report in the check-in (the factors of the recommendations)."""
 

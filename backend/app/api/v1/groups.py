@@ -13,7 +13,7 @@ from app.api.auth import CurrentCoach
 from app.api.deps import GroupServiceDep
 from app.api.pagination import PageParamsDep
 from app.schemas.errors import COACH_ONLY, UNAVAILABLE, VALIDATION
-from app.schemas.group import GroupSession, GroupSummary
+from app.schemas.group import GroupListItem, GroupSession, GroupSummary
 from app.schemas.pagination import Page
 from app.schemas.session import GROUP_MAX
 
@@ -31,6 +31,19 @@ def group_name_param(
 
 
 GroupNameDep = Annotated[str, Depends(group_name_param)]
+
+
+@router.get(
+    "/groups",
+    response_model=Page[GroupListItem],
+    summary="List the coach's groups (paginated)",
+    description="Every group name used in a session, the most recently used first, with the number of "
+    "completed classes, the latest completed class and the next planned session.",
+)
+async def list_groups(
+    coach: CurrentCoach, service: GroupServiceDep, page: PageParamsDep
+) -> Page[GroupListItem]:
+    return await service.list_groups(coach.id, page)
 
 
 @router.get(

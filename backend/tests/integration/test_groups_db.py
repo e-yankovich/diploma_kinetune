@@ -95,3 +95,31 @@ def test_suggestions_list_a_group_once_as_written_last():
         assert stored == 2
 
     rolled_back(test)
+
+
+def test_list_of_groups_most_recently_used_first():
+    async def test(session):
+        service = service_for(session)
+        page = await service.list_groups(COACH_ID, PageParams())
+        # S4 in 2 days, S3 in 45 min, S2 in 30 min, S5 a week ago; not "Former group" of coach 3
+        assert [g.group_name for g in page.items] == [
+            "Saturday open",
+            "Back care group",
+            "Lunch break group",
+            "Tuesday evening",
+        ]
+        assert page.total == 4
+        saturday, back, _, tuesday = page.items
+        assert (saturday.class_count, saturday.last_class_at) == (0, None)
+        assert saturday.next_session_at is not None
+        assert back.class_count == 1 and back.last_class_at < back.next_session_at
+        assert (tuesday.class_count, tuesday.next_session_at) == (2, None)
+
+        await sessions_for(session)[0].create_session(
+            COACH_ID, SessionCreate(plan_id=6, group_name="TUESDAY evening", starts_at=in_days(5))
+        )
+        first = await service.list_groups(COACH_ID, PageParams(limit=1))
+        assert (first.items[0].group_name, first.items[0].class_count) == ("TUESDAY evening", 2)
+        assert first.total == 4  # the same group, written differently
+
+    rolled_back(test)

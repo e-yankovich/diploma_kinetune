@@ -9,12 +9,16 @@
   US6.2 come with the participant feedback (E6, after the MVP).
 """
 
+from collections.abc import Callable
+from datetime import UTC, datetime
+
 from app.repositories.group_repository import AcceptedRow, GroupAreaRow, GroupRepository
 from app.schemas.group import (
     AcceptedChange,
     AcceptedChangeKind,
     GroupFactor,
     GroupFactorKind,
+    GroupListItem,
     GroupSession,
     GroupSessionPlan,
     GroupSummary,
@@ -36,9 +40,33 @@ def _discomfort(area: GroupAreaRow) -> DiscomfortCount:
 
 
 class GroupService:
-    def __init__(self, repository: GroupRepository, sessions: SessionService) -> None:
+    def __init__(
+        self,
+        repository: GroupRepository,
+        sessions: SessionService,
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    ) -> None:
+        self._now = clock
         self._repo = repository
         self._sessions = sessions
+
+    async def list_groups(self, coach_id: int, page: PageParams) -> Page[GroupListItem]:
+        await self._sessions.complete_ended(coach_id)
+        rows, total = await self._repo.list_groups(coach_id, self._now(), page)
+        return Page[GroupListItem](
+            items=[
+                GroupListItem(
+                    group_name=r.group_name,
+                    class_count=r.class_count,
+                    last_class_at=r.last_class_at,
+                    next_session_at=r.next_session_at,
+                )
+                for r in rows
+            ],
+            total=total,
+            limit=page.limit,
+            offset=page.offset,
+        )
 
     async def summary(self, coach_id: int, group_name: str) -> GroupSummary:
         """Zero classes for an unknown name: the label exists only in the sessions."""

@@ -4,12 +4,32 @@ History of a group (US6.2): what the coach can learn from the earlier classes wh
 
 Base path: `/api/v1` · Authentication: **coach** (the same as [plans](plans.md#authentication)) · All responses are JSON.
 
+- [GET /api/v1/groups](#get-apiv1groups) — the coach's groups, paginated
 - [GET /api/v1/groups/summary](#get-apiv1groupssummary) — totals and what participants report repeatedly
 - [GET /api/v1/groups/sessions](#get-apiv1groupssessions) — completed classes, paginated
 
 **What a group is.** A group is the free text name of a session, not a separate object, so it has no id and the name is a query parameter. Names that differ only in letter case or repeated spaces are one group ("Tuesday evening" = "tuesday  EVENING"); "Tue evening" is another group.
 
 **What is counted.** Only the coach's own **completed** classes (`done`). Only counts of the group are returned, never a single answer (US3.4, LR1). The average feedback rating of US6.2 is not included: participant feedback comes after the MVP.
+
+## GET /api/v1/groups
+
+Every group name used in a session of the coach, the most recently used first; `limit` and `offset` as in every list.
+
+```json
+{
+  "items": [
+    {"group_name": "Back care group", "class_count": 1,
+     "last_class_at": "2026-12-25T18:00:00Z", "next_session_at": "2026-12-28T17:30:00Z"}
+  ],
+  "total": 4, "limit": 20, "offset": 0
+}
+```
+
+- `group_name`: as written in the latest session. `class_count` and `last_class_at`: completed classes only.
+- `next_session_at`: the soonest session that is not completed and has not started; `null` when nothing is planned.
+
+The two endpoints below take the name:
 
 | Parameter | Type | Required | Rules |
 |---|---|---|---|
@@ -69,10 +89,10 @@ Latest first; `limit` and `offset` as in every list ([pagination](../strategy.md
 - `discomfort`: only body parts that were reported.
 - `accepted_changes`: the accepted recommendations in class order; `kind` is `replacement`, `alternative` or `advice` (an accepted warning, `new_exercise_name` is `null`). Declined ones are not listed.
 
-## Status codes (both)
+## Status codes
 
 | Status | When |
 |---|---|
-| 200 | Always for a valid name |
+| 200 | Always for a valid name; a list may be empty |
 | 401 | No current coach |
 | 422 | `group_name` missing, empty or longer than 80 characters; invalid `limit` or `offset` |
