@@ -142,6 +142,7 @@ test.describe('Plans', () => {
       name: /^Finish with \d+ warnings?\?$/,
     });
     await expect(confirm.getByText('A phase is missing')).toBeVisible();
+    await page.screenshot({ path: `reports/finish-warnings-${testInfo.project.name}.png` });
     await confirm.getByRole('button', { name: 'Finish anyway' }).click();
 
     // back in the list, the plan is Ready

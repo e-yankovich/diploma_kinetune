@@ -374,13 +374,14 @@ function Builder({ planId }: { planId: number | null }) {
           title={`Finish with ${plural(finishWarnings.length, 'warning')}?`}
           onClose={() => setFinishWarnings(null)}
         >
-          <p className="muted">{plural(finishWarnings.length, 'warning')} remain:</p>
           <ul className="finish-warnings">
             {countByRule(finishWarnings).map(([rule, count]) => (
               <li key={rule}>
-                <span aria-hidden="true">⚠ </span>
-                {WARNING_TITLE[rule]}
-                {count > 1 && <span className="muted"> · {count}</span>}
+                <span aria-hidden="true">⚠</span>
+                <span>
+                  {WARNING_TITLE[rule]}
+                  {count > 1 && <span className="muted"> · {count}</span>}
+                </span>
               </li>
             ))}
           </ul>

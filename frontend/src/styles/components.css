@@ -1247,6 +1247,11 @@
   box-shadow: var(--shadow-floating);
 }
 
+/* the gap of the dialog separates the paragraphs; low specificity, so a class can still set a margin */
+:where(.dialog) p {
+  margin: 0;
+}
+
 .dialog:focus {
   outline: none;
 }
@@ -1765,6 +1770,8 @@
 }
 
 .finish-warnings li {
+  display: flex;
+  gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-input);
   background: var(--tag-keep-in-mind);
