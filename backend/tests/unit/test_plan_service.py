@@ -162,14 +162,34 @@ class TestPlanBuilder:
         ]
         assert [i.position for i in main] == [1, 2, 3, 4]
 
-    def test_asymmetric_exercise_on_both_sides_is_one_item_with_double_duration(self):
+    def test_alternating_sides_are_one_item_with_the_total_repetitions(self):
         plan = run(
             self.service.add_item(
                 COACH.id, 4, PlanItemCreate(exercise_id=7, phase="main", reps_count=6), None
             )
         )
         [item] = plan.items
-        assert (item.side, item.duration_sec) == ("both", 2 * 6 * 4)
+        assert (item.side, item.duration_sec) == ("both", 6 * 4)
+
+    def test_alternating_sides_need_an_even_number(self):
+        odd = PlanItemCreate(exercise_id=7, phase="main", reps_count=5)
+        with pytest.raises(InvalidValueError) as error:
+            run(self.service.add_item(COACH.id, 4, odd, None))
+        assert error.value.details[0]["location"] == "body.reps_count"
+        plan = run(self.service.add_item(COACH.id, 4, odd.model_copy(update={"reps_count": 6}), None))
+        item_id = plan.items[0].id
+        with pytest.raises(InvalidValueError):
+            run(self.service.update_item(COACH.id, 4, item_id, PlanItemUpdate(reps_count=7), None))
+        # one side counts its own repetitions: any number
+        run(self.service.update_item(COACH.id, 4, item_id, PlanItemUpdate(side="left", reps_count=7), None))
+
+    def test_changing_the_side_keeps_the_repetitions_of_each_side(self):
+        data = PlanItemCreate(exercise_id=7, phase="main", reps_count=10)
+        [item] = run(self.service.add_item(COACH.id, 4, data, None)).items
+        plan = run(self.service.update_item(COACH.id, 4, item.id, PlanItemUpdate(side="left"), None))
+        assert [(i.side, i.reps_count) for i in plan.items] == [("left", 5), ("right", 5)]
+        plan = run(self.service.update_item(COACH.id, 4, item.id, PlanItemUpdate(side="both"), None))
+        assert [(i.side, i.reps_count) for i in plan.items] == [("both", 10), ("right", 5)]
 
     @pytest.mark.parametrize(
         "exercise_id, side, location, message",
@@ -180,7 +200,7 @@ class TestPlanBuilder:
         ],
     )
     def test_invalid_exercise_or_side_is_refused(self, exercise_id, side, location, message):
-        data = PlanItemCreate(exercise_id=exercise_id, phase="main", side=side, reps_count=5)
+        data = PlanItemCreate(exercise_id=exercise_id, phase="main", side=side, reps_count=6)
         with pytest.raises(InvalidValueError) as error:
             run(self.service.add_item(COACH.id, 4, data, None))
         assert error.value.details == [{"location": location, "message": message}]

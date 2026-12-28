@@ -1626,6 +1626,9 @@
 }
 
 .reps-field__error {
+  /* wraps inside the field: a long text must not push the side out of the card */
+  width: 0;
+  min-width: 100%;
   flex-basis: 100%;
 }
 
@@ -1672,6 +1675,11 @@
     border-color: transparent;
     border-bottom-color: var(--border-default);
     border-radius: var(--radius-input);
+  }
+
+  /* in line with the text inside the side pills (their border and padding) */
+  .plan-item__symmetric {
+    padding-left: calc(var(--space-4) + 1px);
   }
 
   .plan-item--highlighted {

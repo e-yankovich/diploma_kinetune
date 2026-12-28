@@ -32,7 +32,9 @@ details"). In short:
 - BR8. The candidate keeps the repetitions of the original; if a bound of the
   plan (all longer variants taken / all shorter variants taken) leaves the
   target ±5 min, only its repetitions change, one at a time toward the target
-  (both sides of a pair together), at least 1. If no number fits, the one
+  (both sides of a pair together), at least 1. A candidate that alternates
+  sides (asymmetric, side both) has an even number: an odd one goes up by one,
+  and it changes two at a time (28 Dec 2026). If no number fits, the one
   closest to the target is kept (the session check shows BR8 later).
 - Ranking inside a step: lower load on the reported body parts, the original's
   own family first, the same starting pose, the same mode, more shared main
@@ -403,16 +405,19 @@ class _Planner:
         """The change of the candidate's repetitions (both sides of a pair together): 0 while the
         plan stays within ±5 min; else one at a time toward the target until it fits, at least 1.
         If no number fits, the change closest to the target (0 if none is closer)."""
+        # alternating sides: an even total, so two at a time
+        size = 2 if place.side == "both" and not cand.is_symmetric else 1
+        start = place.items[0].reps % size
         if self.target_sec is None:
-            return 0
-        best_dev = self._deviation(self._delta(place, cand, 0))
+            return start
+        best_dev = self._deviation(self._delta(place, cand, start))
         if best_dev == 0:
-            return 0
-        shortest, longest = self._bounds(self._delta(place, cand, 0))
+            return start
+        shortest, longest = self._bounds(self._delta(place, cand, start))
         too_long = longest - (self.target_sec + DURATION_TOLERANCE_SEC)
         too_short = (self.target_sec - DURATION_TOLERANCE_SEC) - shortest
-        step = -1 if too_long >= too_short else 1
-        best, change = 0, 0
+        step = -size if too_long >= too_short else size
+        best, change = start, start
         while True:
             change += step
             reps = [i.reps + change for i in place.items]
@@ -515,7 +520,12 @@ def _reason(place: _Place, option: _Option, steps: list[_Step]) -> str:
         first = place.items[0]
         side = " per side" if len(place.items) > 1 else ""
         reps = first.reps + option.reps_delta
-        text += f"; {reps} repetitions{side} instead of {first.reps} to keep the class length"
+        why = (
+            ", an even number for both sides"
+            if option.reps_delta == 1 and first.side == "both" and not cand.is_symmetric
+            else " to keep the class length"
+        )
+        text += f"; {reps} repetitions{side} instead of {first.reps}{why}"
     return text
 
 

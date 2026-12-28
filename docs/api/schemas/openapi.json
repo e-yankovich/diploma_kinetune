@@ -3,7 +3,7 @@
   "info": {
     "title": "Kinetune API",
     "description": "Hybrid recommendation system for adapting group training plans. Prototype slice: coach login and account settings, the exercise library (read-only) and the coach's plans (plan builder and plan check) and sessions (create, check-in link, close the check-in, aggregated check-in counts), and the public anonymous check-in form. Guides and examples: docs/api/ in the repository.",
-    "version": "0.15.0"
+    "version": "0.16.0"
   },
   "paths": {
     "/health": {
@@ -6119,7 +6119,7 @@
           },
           "side": {
             "$ref": "#/components/schemas/Side",
-            "description": "`left` or `right` (asymmetric exercises only) also adds the other side right after it with the same reps",
+            "description": "`both` of an asymmetric exercise = alternating sides; `left` or `right` (asymmetric exercises only) also adds the other side right after it with the same reps",
             "default": "both"
           },
           "reps_count": {
@@ -6127,7 +6127,7 @@
             "maximum": 200.0,
             "minimum": 1.0,
             "title": "Reps Count",
-            "description": "Per side for an asymmetric exercise, total for a symmetric one; the item duration follows from it"
+            "description": "Total repetitions of the item; even for an asymmetric exercise with side `both` (alternating sides). The item duration follows from it"
           }
         },
         "additionalProperties": false,
@@ -6161,7 +6161,7 @@
             "type": "integer",
             "exclusiveMinimum": 0.0,
             "title": "Reps Count",
-            "description": "Per side for an asymmetric exercise, total for a symmetric one"
+            "description": "Total repetitions of the item; side `both` of an asymmetric exercise means alternating sides, so the number is even"
           },
           "duration_sec": {
             "type": "integer",
@@ -6224,7 +6224,7 @@
                 "type": "integer",
                 "maximum": 200.0,
                 "minimum": 1.0,
-                "description": "Per side for an asymmetric exercise, total for a symmetric one; the item duration follows from it"
+                "description": "Total repetitions of the item; even for an asymmetric exercise with side `both` (alternating sides). The item duration follows from it"
               },
               {
                 "type": "null"

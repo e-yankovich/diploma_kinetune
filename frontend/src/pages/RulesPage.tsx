@@ -14,7 +14,7 @@ const PLAN_CHECK_TEXT: Record<number, ReactNode> = {
   4: 'Before each static exercise there is a dynamic one for the same joint, muscle or body part. Relaxation exercises are not checked.',
   5: 'Static exercises are at most 40% of the exercises in the main part. Stato-dynamic exercises do not count as static.',
   6: 'Some exercises need a compensating exercise. One of the options comes later in the class.',
-  7: 'An exercise done on one side is also done on the other side, in the same phase.',
+  7: 'An exercise done on one side is also done on the other side, in the same phase. “Alternating” means right, left, right, left: the repetitions are the total of both sides, so only an even number is possible.',
   8: 'The calculated duration is within 5 minutes of the target duration of the plan.',
 };
 

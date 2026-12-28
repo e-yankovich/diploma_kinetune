@@ -296,8 +296,7 @@ class FakePlanRepository:
 
     @staticmethod
     def _duration(exercise, side: str, reps: int) -> int:
-        both_sides = not exercise.is_symmetric and side == "both"
-        return reps * exercise.rep_duration_sec * (2 if both_sides else 1)
+        return reps * exercise.rep_duration_sec  # alternating: the total of both sides
 
     async def insert_item(self, plan_id, exercise_id, phase, position, side, reps_count) -> int:
         item_id = 1 + max((i.id for own in self.items.values() for i in own), default=0)

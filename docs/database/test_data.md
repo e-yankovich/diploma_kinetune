@@ -51,7 +51,7 @@ The `rule` table is the source of truth for the rules (author, 17 Dec 2026); mig
 | 4 | Every static exercise has an earlier dynamic exercise (mode `dynamic`; stato-dynamic does not count) for the same joint, muscle or body part (earlier phase or earlier in the same phase); the body parts of its main joints and muscles; family "relaxation" not checked | No dynamic exercise for the same joint, muscle or body part comes before the static exercise "{exercise}". |
 | 5 | Static ≤ 40 % of the main part; stato-dynamic is not static; a left/right pair counts once | Static exercises make up {share}% of the main part (limit 40%). |
 | 6 | An exercise that needs compensation is followed by **any one** of its compensating exercises, however far (no distance since 0007); a pair after its second item | "{exercise}" needs a compensating exercise later in the class, but none follows. Options: {options}. |
-| 7 | An asymmetric exercise on both sides in the same phase; `both` alone is fine, reps not compared | "{exercise}" is planned only for the {side} side in the {phase}. |
+| 7 | An asymmetric exercise on both sides in the same phase; `both` (alternating sides, even number of reps) alone is fine, reps not compared | "{exercise}" is planned only for the {side} side in the {phase}. |
 | 8 | Calculated duration within ±5 min of the plan's target; skipped without a target | The plan lasts {plan_minutes} min; the target is {target_minutes} min (allowed difference: 5 min). |
 | 9 | Alternative (from 1 participant up to < 50 % of the base, per factor): low energy / poor sleep → balance and difficulty-3 exercises; discomfort in a body part → exercises with a high load on a joint of it; no check-ins, no recommendations; keeps BR2–BR4, BR6, BR7 | {factors}. "{candidate}" is offered next to "{exercise}" for those who need it: {reason}. |
 | 10 | Replacement for the whole group (≥ 50 % of the base and ≥ 2 participants), same conditions as BR9; one recommendation per place (an item or a left/right pair) with all its factors; a notice when more than half of the main part is affected | {factors}. Replacing "{exercise}" with "{candidate}" for the whole group is suggested: {reason}. |
@@ -65,7 +65,7 @@ Exercise families are not reference data: they are created by the library import
 
 Development, demo and test data only; never production. It is built **on top of the imported library**: exercises are referenced by name (`pg_temp.ex('…')`), never by id, so the file works with any import of the current workbook. If a name is missing, the seed stops with a clear message.
 
-**Run order:** migrations (0001–0007) → library import → seed:
+**Run order:** migrations (0001–0008) → library import → seed:
 
 ```bash
 docker compose up -d
@@ -89,7 +89,7 @@ All test accounts share the password `Test-Only-2026!` (argon2id hashes).
 
 | id | Title | Status | Target (min) | Calculated (min) | Locked | What it shows |
 |---|---|---|---|---|---|---|
-| 1 | Hips and hamstrings | reviewed | 40 | 39.8 | yes (S1, S2) | Main demo plan. Compensation **present** (Child's Pose after the quadriceps stretches, Kneeling Hip Shifts after Pigeon and Frog). Asymmetric exercise on **both sides in one item** (Ankle Circles – Standing, item 103) and as **two items** left/right (Half Split Hamstring Stretch – Static, 107/108). Uses Frog Stretch – Dynamic, which is deactivated later (**inactive exercise**). |
+| 1 | Hips and hamstrings | reviewed | 40 | 39.8 | yes (S1, S2) | Main demo plan. Compensation **present** (Child's Pose after the quadriceps stretches, Kneeling Hip Shifts after Pigeon and Frog). Asymmetric exercise with **alternating sides in one item** (Ankle Circles – Standing, item 103) and as **two items** left/right (Half Split Hamstring Stretch – Static, 107/108). Uses Frog Stretch – Dynamic, which is deactivated later (**inactive exercise**). |
 | 2 | Back care | reviewed | 22 | 21.9 | yes — **by the closed session 3** (also the done S6) | Compensation **missing**: Supine Spinal Twist – Static (item 214) is followed by none of its compensating exercises (Knees to Chest, Happy Baby Pose): BR6 warning. |
 | 3 | Full body flow | reviewed | 20 | 20.3 | yes (by the done S5; the open S4 alone would not lock it) | Its only difficulty-3 exercise (Quadriceps Stretch – Half-Kneeling – Dynamic, item 309) has **no regression** in the library. |
 | 4 | Shoulders (work in progress) | draft | — | 2.1 | no | A draft without a target duration |
@@ -154,7 +154,7 @@ Since migration 0007 every recommendation has its factor rows in `recommendation
 | Undecided recommendation (session stays closed) | S3, recommendation 8 |
 | Inactive exercise in old plans | Frog Stretch – Dynamic in plans 1 and 7 |
 | Plan item needing compensation — present / missing | plan 1 (present), plan 2 item 214 (missing) |
-| Asymmetric exercise on both sides | item 103 (`side = both` in one item), items 107/108 (left + right) |
+| Asymmetric exercise on both sides | item 103 (`side = both`: alternating, 60 reps in total), items 107/108 (left + right) |
 | Plans in every status, locked plans (a closed check-in locks the plan, 0006), a duplicate | plans 1–8 (draft 4, 7; completed 5; reviewed 1, 2, 3, 6, 8; plan 2 locked by the closed S3; plan 7 = copy of plan 1) |
 | Sessions in every status | open S4, closed S3, reviewed S2, done S1, S5, S6, S7 |
 | Deactivated coach with history | user 3, plan 8, S7 |

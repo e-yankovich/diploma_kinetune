@@ -42,7 +42,7 @@ The builder has no "Save" button. Each action of the coach is one short request:
 
 Positions are 1, 2, 3 … in each phase, without gaps: inserting moves the following items down, moving or deleting closes the gap.
 
-**Paired sides.** An asymmetric exercise (`is_symmetric: false`) is added as one item with `side: both` by default (its duration counts both sides). Choosing `left` — when adding, or by changing `both` to `left` — also adds the same exercise on `right` right after it, with the same reps (and the other way round for `right`). The two items are then independent: each can be moved, changed or deleted alone. A symmetric exercise is always `both`.
+**Paired sides.** An asymmetric exercise (`is_symmetric: false`) is added as one item with `side: both` by default: **alternating sides** (right, left, right, left). `reps_count` is then the total of both sides, so it must be even (else 422 at `body.reps_count`). Choosing `left` — when adding, or by changing `both` to `left` — also adds the same exercise on `right` right after it, with the same reps (and the other way round for `right`). An item with side `left` or `right` counts its own side: changing `both` to `left` without `reps_count` gives each side half of the total, and changing `left` to `both` doubles the number. The two items are then independent: each can be moved, changed or deleted alone. A symmetric exercise is always `both`.
 
 ---
 
@@ -166,7 +166,7 @@ One plan of the current coach with all fields of the list, plus `notes`, `create
 |---|---|---|
 | `plan_id` | integer | > 0 |
 
-The items come in class order: warm-up, main part, cool-down, and by `position` within each phase. An asymmetric exercise on both sides is either one item with `side: "both"` or two items `left` and `right`.
+The items come in class order: warm-up, main part, cool-down, and by `position` within each phase. An asymmetric exercise is either one item with `side: "both"` (alternating) or two items `left` and `right`.
 
 ### Example request
 
@@ -267,7 +267,7 @@ Adds an exercise of the library to a phase.
 | `phase` | enum | yes | `warm_up`, `main`, `cool_down` |
 | `position` | integer | no | 1 … (items in the phase + 1); empty = at the end of the phase |
 | `side` | enum | no | `both` (default); `left` or `right` only for an asymmetric exercise, and then the other side is added right after it |
-| `reps_count` | integer | yes | 1–200; per side for an asymmetric exercise, total for a symmetric one |
+| `reps_count` | integer | yes | 1–200, the total of the item; even for an asymmetric exercise with side `both` (alternating sides) |
 
 ```bash
 curl -s -X POST http://localhost:8000/api/v1/plans/9/items \

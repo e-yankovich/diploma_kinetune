@@ -662,7 +662,15 @@ def check_update(cur, exercises: list[Exercise], report: Report) -> None:
                      FROM plan_item pi JOIN exercise e ON e.id = pi.exercise_id
                     WHERE pi.side <> 'both'""")
     one_sided = {r[0] for r in cur.fetchall()}
+    cur.execute("""SELECT DISTINCT e.name
+                     FROM plan_item pi JOIN exercise e ON e.id = pi.exercise_id
+                    WHERE pi.side = 'both' AND pi.reps_count % 2 <> 0""")
+    odd_reps = {r[0] for r in cur.fetchall()}
     for ex in exercises:
+        if ex.is_symmetric is False and ex.name in odd_reps:
+            report.error(LIBRARY_SHEET, ex.row, "Symmetric", "no",
+                         "existing plans have an odd number of repetitions of the exercise, "
+                         "so it cannot alternate sides (DQ45)")
         if ex.is_symmetric and ex.name in one_sided:
             report.error(LIBRARY_SHEET, ex.row, "Symmetric", "yes",
                          "the exercise is planned for one side (left/right) in existing plans, "

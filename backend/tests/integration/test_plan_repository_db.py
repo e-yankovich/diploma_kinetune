@@ -110,9 +110,9 @@ def test_plan_with_items_in_class_order():
             ("left", "Half Split Hamstring Stretch – Static"),
             ("right", "Half Split Hamstring Stretch – Static"),
         ]
-        # Ankle Circles – Standing (asymmetric) on both sides in one item: duration x2
+        # Ankle Circles – Standing (asymmetric) with alternating sides: the total of both sides
         ankle = next(i for i in items if i.id == 103)
-        assert ankle.duration_sec == 2 * ankle.reps_count * ankle.exercise.rep_duration_sec
+        assert ankle.duration_sec == ankle.reps_count * ankle.exercise.rep_duration_sec
         assert await repo.get_plan(COACH_ID, 8) is None  # plan of coach 3
         assert await repo.get_plan(COACH_ID, 10**6) is None
 

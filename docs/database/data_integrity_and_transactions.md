@@ -64,7 +64,8 @@ Rules that need data from another table, or from the row's previous state, canno
 | `trg_session_delete_guard` (`session`; BEFORE DELETE; 0006) | Only an `open` session without check-ins can be deleted | DQ40 |
 | `trg_recommendation_delete_guard` (`recommendation`), `trg_decision_delete_guard` (`recommendation_decision`) (BEFORE DELETE; 0006) | Delete (Undo, recalculation) only while the session is `closed`. Locks the session row `FOR SHARE` (§3.4). | DQ41 |
 | `trg_app_user_password_changed` (`app_user`; BEFORE INSERT/UPDATE of `password_hash`, `password_changed_at`; 0006) | Sets `password_changed_at` on insert and on every password change; ignores a value written directly | DQ42 |
-| `trg_plan_item_side` (`plan_item`; BEFORE INSERT/UPDATE) | A symmetric exercise has `side = 'both'` | DQ25 |
+| `trg_plan_item_side` (`plan_item`; BEFORE INSERT/UPDATE) | A symmetric exercise has `side = 'both'`; alternating sides have an even number of repetitions (0008) | DQ25, DQ45 |
+| `trg_recommendation_alternating_reps` (`recommendation`; BEFORE INSERT/UPDATE, 0008) | A candidate that alternates sides has an even number of repetitions | DQ45 |
 | `trg_plan_set_updated_at` (`plan`; BEFORE UPDATE), `trg_plan_touch_from_item` (`plan_item`; AFTER INSERT/UPDATE/DELETE) | Keep `plan.updated_at` current | — |
 | `trg_recommendation_consistency` (`recommendation`; BEFORE INSERT) | The plan item belongs to the session's plan; the candidate differs from the original exercise | DQ01, DQ02 |
 | `trg_decision_time` (`recommendation_decision`; BEFORE INSERT) | `decided_at` ≥ the recommendation's `created_at` | DQ07 |

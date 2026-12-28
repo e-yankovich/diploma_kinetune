@@ -102,10 +102,12 @@ export function targetState(durationSec: number, targetMin: number | null): Targ
 }
 
 /** Reps typed by the coach: a whole number 1–200, or an error text. */
-export function validateReps(text: string): string | null {
+/** `alternating`: the number covers both sides, so it is even. */
+export function validateReps(text: string, alternating = false): string | null {
   if (!/^\d+$/.test(text.trim())) return 'Enter a whole number.';
   const n = Number(text);
   if (n < REPS_MIN || n > REPS_MAX) return `Use ${REPS_MIN}–${REPS_MAX}.`;
+  if (alternating && n % 2 !== 0) return 'Even numbers only.';
   return null;
 }
 

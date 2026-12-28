@@ -275,7 +275,7 @@ The recommendations of the session (US4.1–US4.3), in class order. They are cal
 | `rule_id` | 9 = alternative (BR9, offered next to the original), 10 = replacement for the whole group (BR10), 11 = warning: no suitable candidate, general advice (BR11). The UI shows the meaning, not the code |
 | `form` | `replacement` if any factor reaches 50 % of `base_count` with at least 2 people, else `alternative`; a warning keeps the form of its factors |
 | `place` | One plan item, or a left/right pair of one exercise in one phase (`pair_plan_item_id`): one card and one decision for both sides |
-| `candidate_reps_count` | The original's repetitions, or changed one at a time so the class stays within its target ±5 minutes for any set of decisions (both sides of a pair together, at least 1) |
+| `candidate_reps_count` | The original's repetitions, or changed one at a time so the class stays within its target ±5 minutes for any set of decisions (both sides of a pair together, at least 1); an even number, changed two at a time, for a candidate that alternates sides |
 | `factors` | All check-in factors that fire for this exercise, strongest first; `affected_count` is the highest |
 | `most_of_main_part_affected` | More than half of the main-part places have a card: the coach sees a notice |
 | `decision` | `accepted`, `declined` or `null` (undecided) |

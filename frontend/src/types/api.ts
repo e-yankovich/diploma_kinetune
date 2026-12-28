@@ -155,7 +155,7 @@ export interface PlanItem {
   /** order within the phase, from 1 */
   position: number;
   side: Side;
-  /** per side for an asymmetric exercise, total for a symmetric one */
+  /** total of the item; even for an asymmetric exercise with side both (alternating sides) */
   reps_count: number;
   duration_sec: number;
   exercise: PlanExercise;

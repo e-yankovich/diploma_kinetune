@@ -24,6 +24,7 @@ from app.repositories.plan_repository import (
 )
 from app.schemas.pagination import Page, PageParams
 from app.schemas.plan import (
+    REPS_MAX,
     Phase,
     PlanCheck,
     PlanCreate,
@@ -172,7 +173,7 @@ class PlanService:
         self, coach_id: int, plan_id: int, data: PlanItemCreate, version: str | None
     ) -> PlanDetail:
         await self._writable(coach_id, plan_id, version)
-        await self._check_exercise(data.exercise_id, data.side)
+        await self._check_exercise(data.exercise_id, data.side, data.reps_count)
         refs = await self._repo.list_item_refs(plan_id)
         layout = make_layout(refs)
         sequence = layout[data.phase]
@@ -198,14 +199,26 @@ class PlanService:
             values["reps_count"] = data.reps_count
         mirror = None
         if "side" in changes and data.side != item.side:
-            await self._check_exercise(item.exercise_id, data.side)
             values["side"] = data.side
+            if "reps_count" not in changes:
+                # alternating counts both sides together, left and right count their own side
+                if item.side == Side.BOTH:
+                    values["reps_count"] = max(1, item.reps_count // 2)
+                elif data.side == Side.BOTH:
+                    values["reps_count"] = min(item.reps_count * 2, REPS_MAX)
             if item.side == Side.BOTH:
                 # both -> left adds the right side after it (and the other way round);
                 # left -> both or left -> right does not touch any other item
                 mirror = NewItem(
                     item.exercise_id, OPPOSITE[data.side], values.get("reps_count", item.reps_count)
                 )
+        if values:
+            await self._check_exercise(
+                item.exercise_id,
+                values.get("side", item.side),
+                values.get("reps_count", item.reps_count),
+                active_only="side" in values,
+            )
         layout = make_layout(refs)
         if {"phase", "position"} & changes or mirror:
             layout[item.phase].remove(item.id)
@@ -299,14 +312,20 @@ class PlanService:
             raise PreconditionFailedError(f"Plan {plan_id} was changed by another request; reload it")
         return plan
 
-    async def _check_exercise(self, exercise_id: int, side: str) -> None:
+    async def _check_exercise(
+        self, exercise_id: int, side: str, reps: int, *, active_only: bool = True
+    ) -> None:
         ex = await self._repo.get_exercise_flags(exercise_id)
         if ex is None:
             raise InvalidValueError("body.exercise_id", f"Exercise {exercise_id} does not exist")
-        if not ex.is_active:
+        if active_only and not ex.is_active:
             raise InvalidValueError("body.exercise_id", f"Exercise {exercise_id} is not active")
         if ex.is_symmetric and side != Side.BOTH:
             raise InvalidValueError("body.side", f"Exercise {exercise_id} is symmetric: side must be both")
+        if not ex.is_symmetric and side == Side.BOTH and reps % 2:
+            raise InvalidValueError(
+                "body.reps_count", "Alternating sides need an even number of repetitions: half for each side"
+            )
 
     @staticmethod
     def _find(refs: list[ItemRef], plan_id: int, item_id: int) -> ItemRef:

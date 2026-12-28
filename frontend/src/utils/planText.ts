@@ -26,7 +26,7 @@ export function lockedFactsText(plan: PlanSummary, now: Date): string {
   return [formatMinutes(plan.duration_sec), plural(plan.item_count, 'exercise'), usage].join(' · ');
 }
 
-const SIDE_TEXT: Record<Side, string> = { both: 'Both sides', left: 'Left', right: 'Right' };
+const SIDE_TEXT: Record<Side, string> = { both: 'Alternating', left: 'Left', right: 'Right' };
 
 /** One plan item, read-only: "10 reps × 4 s · Symmetric" / "3 reps × 60 s · Left". */
 export function itemFactsText(item: PlanItem): string {

@@ -89,7 +89,7 @@ Nobody except the owner `kinetune_migrator` can run DDL, `TRUNCATE` or disable t
 | `plan_is_locked()` | EXECUTE | (inherited) | Caller; fixed `search_path` |
 | `duplicate_plan()` | — | EXECUTE | **Caller** (`kinetune_api`): it inserts with the backend's own grants; the API checks that the caller owns the plan |
 | `has_role()` | EXECUTE | (inherited) | Caller; fixed `search_path` |
-| Trigger functions (`fn_*`, 16 + 5 from 0006; 0007 replaces 2) | — | — | **Owner** (`SECURITY DEFINER`, `search_path = kinetune, pg_temp`); fired by the triggers, never called directly |
+| Trigger functions (`fn_*`, 16 + 5 from 0006 + 1 from 0008; 0007 replaces 2, 0008 replaces 1) | — | — | **Owner** (`SECURITY DEFINER`, `search_path = kinetune, pg_temp`); fired by the triggers, never called directly |
 
 `EXECUTE` is revoked from `PUBLIC` on every function. A new function must revoke it **explicitly in its own migration** (`REVOKE EXECUTE ON FUNCTION … FROM PUBLIC`): a function is executable by `PUBLIC` when it is created, and schema-level default privileges can add rights but cannot take this global default away. `privileges_test.sql` fails if any function is executable by `PUBLIC` (it caught exactly this when migration 0005 was written).
 

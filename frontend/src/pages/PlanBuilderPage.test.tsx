@@ -211,7 +211,7 @@ describe('PlanBuilderPage', () => {
     const api = builderApi();
     renderAt('/plans/7', ROUTE, <PlanBuilderPage />);
     const [left] = await screen.findAllByLabelText('Side of Half Split Hamstring Stretch – Static');
-    await userEvent.selectOptions(left, 'Both sides');
+    await userEvent.selectOptions(left, 'Alternating');
     await userEvent.click(screen.getByRole('button', { name: "Remove Child's Pose – Static" }));
     await userEvent.selectOptions(screen.getByLabelText('Target'), '45 min');
     await waitFor(() => expect(api.writes()).toHaveLength(3));

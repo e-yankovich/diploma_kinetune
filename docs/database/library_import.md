@@ -80,6 +80,7 @@ Once the coach has built plans, the library cannot be deleted (`--replace` is re
 
 Rules that protect existing plans:
 - An exercise that existing plans use with `side` left/right cannot become symmetric (DQ25): error, nothing written.
+- An exercise that existing plans use with an odd number of repetitions cannot become asymmetric (alternating sides need an even number, DQ45): error, nothing written.
 - Renaming an exercise in the sheet means a new exercise: the old name is deleted, or deactivated if it is used.
 - Changing an exercise changes the calculated values (duration, plan check) of the plans that use it; the library is the single source of exercise data (data dictionary §7).
 

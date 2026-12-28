@@ -52,6 +52,9 @@ describe('plan builder helpers', () => {
     expect(validateReps('201')).toBe('Use 1–200.');
     expect(validateReps('2.5')).toBe('Enter a whole number.');
     expect(validateReps('')).toBe('Enter a whole number.');
+    expect(validateReps('5')).toBeNull();
+    expect(validateReps('5', true)).toBe('Even numbers only.');
+    expect(validateReps('6', true)).toBeNull();
   });
 });
 

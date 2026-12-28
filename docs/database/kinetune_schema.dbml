@@ -266,12 +266,12 @@ Table plan_item {
   phase phase [not null]
   position smallint [not null, note: 'CHECK >= 1; continuous 1..n per phase']
   side side [not null, default: 'both', note: "symmetric exercise -> 'both'"]
-  reps_count smallint [not null, note: 'per side for asymmetric, total for symmetric; holds for static; CHECK > 0']
+  reps_count smallint [not null, note: 'total of the item; even when an asymmetric exercise alternates sides (side both, DQ45); holds for static; CHECK > 0']
   indexes {
     (plan_id, phase, position) [unique, note: 'DEFERRABLE INITIALLY DEFERRED (reordering)']
   }
   Note: '''Duration is calculated, not stored: item_duration_sec() =
-reps_count x exercise.rep_duration_sec, x2 if asymmetric and side = both.
+reps_count x exercise.rep_duration_sec.
 Read through view v_plan_item (blueprint) or v_session_plan (concrete plan of a session).'''
 }
 

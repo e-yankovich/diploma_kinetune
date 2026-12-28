@@ -34,7 +34,7 @@ describe('ClassViewPage', () => {
     expect(screen.getByText(/Two versions · show both to the group/)).toBeInTheDocument();
     expect(screen.getByText('1.1')).toBeInTheDocument();
     expect(screen.getByText('1.2')).toBeInTheDocument();
-    expect(screen.getByText('10 reps · 40 s · Both sides')).toBeInTheDocument();
+    expect(screen.getByText('10 reps · 40 s · Alternating')).toBeInTheDocument();
     // a replacement simply takes the place of the original, on both sides
     expect(screen.getAllByText('Supine Hamstring Stretch – Static')).toHaveLength(2);
     expect(screen.getByText('5 reps · 1 min 15 s · Left')).toBeInTheDocument();

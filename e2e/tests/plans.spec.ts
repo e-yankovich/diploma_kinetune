@@ -66,10 +66,33 @@ test.describe('Plans', () => {
     await expect(names).toHaveText(['Ankle Circles – Seated', 'Ankle Circles – Standing']);
     await expect(warmUp.getByLabel('Reps of Ankle Circles – Seated')).toHaveValue('10');
 
+    if (!phone) {
+      // "Symmetric" starts where the text of the side pills starts
+      const symmetric = await warmUp.getByText('Symmetric').evaluate((el) => {
+        const text = document.createRange();
+        text.selectNodeContents(el);
+        return text.getBoundingClientRect().left;
+      });
+      const pill = await warmUp.locator('.pill-select__text').first().boundingBox();
+      expect(Math.abs(symmetric - (pill?.x ?? 0))).toBeLessThan(1);
+    }
+
     // reps of an item, saved when the coach presses Enter
     await warmUp.getByLabel('Reps of Ankle Circles – Seated').fill('12');
     await warmUp.getByLabel('Reps of Ankle Circles – Seated').press('Enter');
     await expect(page.getByText('All changes saved')).toBeVisible();
+
+    // alternating sides: the reps cover both sides, so only an even number is saved
+    const standing = warmUp.getByLabel('Reps of Ankle Circles – Standing');
+    await expect(warmUp.getByLabel('Side of Ankle Circles – Standing')).toHaveValue('both');
+    await standing.fill('7');
+    await expect(page.getByText('Even numbers only.')).toBeVisible();
+    // the message does not push the side out of the row
+    const itemBox = await warmUp.locator('.plan-item').nth(1).boundingBox();
+    const sideBox = await warmUp.locator('.plan-item__side-select').first().boundingBox();
+    expect(sideBox!.x + sideBox!.width).toBeLessThanOrEqual(itemBox!.x + itemBox!.width);
+    await page.screenshot({ path: `reports/alternating-${testInfo.project.name}.png` });
+    await standing.fill('10');
 
     // reorder with the keyboard: the second item moves up
     await warmUp

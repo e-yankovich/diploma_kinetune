@@ -131,11 +131,11 @@ def test_side_both_to_left_adds_the_pair_and_a_change_makes_a_ready_plan_a_draft
         )
         assert plan.status == "draft"  # trigger: any item change -> draft
         item = next(i for i in plan.items if i.exercise.id == half_split)
-        assert item.duration_sec == 2 * 6 * item.exercise.rep_duration_sec  # both sides in one item
+        assert item.duration_sec == 6 * item.exercise.rep_duration_sec  # alternating: the total
         plan = await service.update_item(COACH_ID, 6, item.id, PlanItemUpdate(side="left"), None)
         await positions_are_valid(session)
         pair = [i for i in plan.items if i.exercise.id == half_split]
-        assert [(i.side, i.reps_count) for i in pair] == [("left", 6), ("right", 6)]
+        assert [(i.side, i.reps_count) for i in pair] == [("left", 3), ("right", 3)]
         assert pair[1].position == pair[0].position + 1
 
         plan = await service.update_plan(COACH_ID, 6, PlanUpdate(target_duration_min=None), None)

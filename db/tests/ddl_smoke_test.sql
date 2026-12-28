@@ -107,8 +107,8 @@ SELECT pg_temp.expect_true('duration: symmetric, both = reps x rep',
   item_duration_sec(15, 4, true, 'both') = 60);
 SELECT pg_temp.expect_true('duration: asymmetric, one side = reps x rep',
   item_duration_sec(12, 15, false, 'left') = 180);
-SELECT pg_temp.expect_true('duration: asymmetric, both sides in one item = reps x rep x 2',
-  item_duration_sec(12, 15, false, 'both') = 360);
+SELECT pg_temp.expect_true('duration: alternating sides (asymmetric, both) = total reps x rep',
+  item_duration_sec(12, 15, false, 'both') = 180);
 SELECT pg_temp.expect_true('v_plan_item: plan 1 lasts 60 + 180 + 180 s, seq follows phase and position',
   (SELECT sum(duration_sec) = 420
           AND array_agg(plan_item_id ORDER BY seq) = ARRAY[1, 3, 2]
@@ -463,6 +463,14 @@ INSERT INTO plan_item (plan_id, exercise_id, phase, position, reps_count)
   SELECT id, 1, 'warm_up', 2, 10 FROM plan WHERE title = 'Scratch plan';
 SELECT pg_temp.expect_fail('DQ25 symmetric exercise needs side both',
   $q$INSERT INTO plan_item (plan_id, exercise_id, phase, position, side, reps_count) SELECT id,1,'cool_down',1,'left',5 FROM plan WHERE title = 'Scratch plan'$q$);
+SELECT pg_temp.expect_fail('DQ45 alternating sides need an even number of repetitions',
+  $q$INSERT INTO plan_item (plan_id, exercise_id, phase, position, reps_count) SELECT id,2,'cool_down',1,5 FROM plan WHERE title = 'Scratch plan'$q$);
+INSERT INTO plan_item (plan_id, exercise_id, phase, position, reps_count)
+  SELECT id, 2, 'cool_down', 1, 6 FROM plan WHERE title = 'Scratch plan';
+SELECT pg_temp.expect_fail('DQ45 also when only the repetitions change',
+  $q$UPDATE plan_item SET reps_count = 7 WHERE exercise_id = 2 AND side = 'both'$q$);
+SELECT pg_temp.expect_fail('DQ45 a candidate that alternates sides needs an even number (item 1)',
+  $q$INSERT INTO recommendation (session_id, plan_item_id, rule_id, form, candidate_exercise_id, candidate_reps_count, affected_count, explanation, explanation_source) VALUES (1,1,9,'alternative',2,7,1,'x','template')$q$);
 SELECT pg_temp.expect_fail('DQ02 candidate differs from original',
   $q$INSERT INTO recommendation (session_id, plan_item_id, rule_id, form, candidate_exercise_id, candidate_reps_count, affected_count, explanation, explanation_source) VALUES (1,2,9,'alternative',2,8,1,'x','template')$q$);
 SELECT pg_temp.expect_fail('DQ22 last admin cannot be removed',
