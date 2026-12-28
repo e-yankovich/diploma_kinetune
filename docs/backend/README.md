@@ -261,7 +261,7 @@ DB_PASSWORD=<API_PASSWORD from .env> \
 - **Packaged:** multi-stage Docker image `kinetune-backend:<APP_VERSION>` on the project's Alpine base image; healthcheck `GET /health`, graceful shutdown, resource limits.
 - **Production configuration ready:** `docker-compose.prod.yml` — ready images with an explicit version (optionally from a registry), Docker secrets, internal database network, read-only file system ([containers → environments](../containers/README.md#environments-dev--test--prod)).
 - **Automatic deployment:** after every green CI run on `main` the Deploy workflow starts the tested images from GHCR on a self-hosted runner (Compose project `kinetune_prod`), runs the migrations, checks the stack and rolls back on failure ([CI/CD → Deployment](../cicd/README.md#deployment-cd)).
-- **Status: deployed on 27 Dec 2026** on a server in the EU region (AWS Frankfurt, GDPR), reachable over HTTPS under a temporary address until the own domain is connected ([cloud guide](../cloud/README.md)).
+- **Status: deployed on 27 Dec 2026** on a server in the EU region (AWS Frankfurt, GDPR), reachable at <https://kinetune.live> since 28 Dec 2026 ([cloud guide](../cloud/README.md)).
 
 ## Maximum level: status
 
