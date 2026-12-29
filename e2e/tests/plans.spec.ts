@@ -41,7 +41,7 @@ test.describe('Plans', () => {
     await expect(page).toHaveURL(/\/plans\/\d+$/);
     await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
 
-    // exercises from the library, 10 reps each
+    // exercises from the library with the default reps (dynamic 10, static 2)
     await addExercise(page, phone, 'warm-up', 'Ankle Circles – Seated');
     await addExercise(page, phone, 'warm-up', 'Ankle Circles – Standing');
     await addExercise(page, phone, 'cool-down', "Child's Pose – Static");
@@ -65,6 +65,7 @@ test.describe('Plans', () => {
     const names = warmUp.locator('.plan-item__name');
     await expect(names).toHaveText(['Ankle Circles – Seated', 'Ankle Circles – Standing']);
     await expect(warmUp.getByLabel('Reps of Ankle Circles – Seated')).toHaveValue('10');
+    await expect(page.getByLabel("Reps of Child's Pose – Static")).toHaveValue('2');
 
     if (!phone) {
       // "Symmetric" starts where the text of the side pills starts
@@ -234,6 +235,28 @@ test.describe('Plans', () => {
     const row = page.locator('.plan-table tbody tr');
     await expect(row).toHaveCount(1);
     await expect(row.getByText('Ready')).toBeVisible();
+  });
+
+  test('a static exercise of one side is added as a left/right pair', async ({
+    page,
+  }, testInfo) => {
+    await page.goto('/plans/new');
+    await addExercise(
+      page,
+      testInfo.project.name === 'phone',
+      'main part',
+      'Pigeon Stretch – Static',
+    );
+    const main = page.getByRole('region', { name: 'Main part' });
+    const sides = main.getByLabel('Side of Pigeon Stretch – Static');
+    const reps = main.getByLabel('Reps of Pigeon Stretch – Static');
+    await expect(sides).toHaveCount(2);
+    await expect(sides.first()).toHaveValue('left');
+    await expect(sides.last()).toHaveValue('right');
+    await expect(reps.first()).toHaveValue('2');
+    await expect(reps.last()).toHaveValue('2');
+    // alternating sides can still be chosen
+    await expect(sides.first().locator('option[value=both]')).toHaveText('Alternating');
   });
 
   test('a locked plan opens read only and can be duplicated to edit', async ({ page }) => {

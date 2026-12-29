@@ -1,6 +1,6 @@
 // Exercise picker of the builder: the active exercises of the library with
 // search, the five filters of the library and "Show more"; "+" adds the
-// exercise to the chosen phase with the default reps. Inactive exercises are
+// exercise to the chosen phase with the default reps and sides. Inactive exercises are
 // not offered (the library list returns only active ones; decided 15 Dec 2026).
 // Desktop: a side panel; phone: inside a full-screen dialog.
 import { useCallback, useState } from 'react';
@@ -8,7 +8,7 @@ import { listExercises, PAGE_SIZE } from '../api/exercises';
 import { useBodyAreas, useFamilies } from '../hooks/useLibrary';
 import { usePagedList } from '../hooks/usePagedList';
 import { DEFAULT_FILTERS } from '../state/appState';
-import { PHASES, type ExerciseFilters, type Phase } from '../types/api';
+import { PHASES, type ExerciseFilters, type ExerciseSummary, type Phase } from '../types/api';
 import { PHASE_LABEL } from '../utils/planBuilder';
 import { Button } from './Button';
 import { DifficultyChip, ModeChip } from './Chip';
@@ -20,7 +20,7 @@ import { StateMessage } from './StateMessage';
 interface Props {
   phase: Phase;
   onPhase: (phase: Phase) => void;
-  onAdd: (exerciseId: number, name: string) => void;
+  onAdd: (exercise: ExerciseSummary) => void;
   /** id prefix: the picker exists twice (side panel and dialog) */
   idPrefix: string;
   /** exercises already in the plan and their phases: marked "In plan" (adding one again is allowed) */
@@ -122,7 +122,7 @@ export function ExercisePicker({ phase, onPhase, onAdd, idPrefix, inPlan }: Prop
                 aria-label={`Add ${ex.name} to the ${PHASE_LABEL[phase].toLowerCase()}`}
                 onClick={() => {
                   const again = inPlan?.has(ex.id) ? ' again: it was already in the plan' : '';
-                  onAdd(ex.id, ex.name);
+                  onAdd(ex);
                   setAdded(`${ex.name} added to the ${PHASE_LABEL[phase].toLowerCase()}${again}`);
                 }}
               >

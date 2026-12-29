@@ -1,9 +1,31 @@
 // Pure helpers of the plan builder (no React): phases, times, the local move
 // shown at once while the request runs, the target bar and the warning titles.
-import { PHASES, type Phase, type PlanDetail, type PlanItem } from '../types/api';
+import type { NewItem } from '../api/plans';
+import {
+  PHASES,
+  type ExerciseSummary,
+  type Phase,
+  type PlanDetail,
+  type PlanItem,
+} from '../types/api';
 
-/** Reps of an exercise added from the library (author, 15 Dec 2026: 10 for every exercise). */
+/** Reps of an exercise added from the library (author, 15 Dec 2026). */
 export const DEFAULT_REPS = 10;
+/** Reps of a static exercise, and per side of a left/right pair (author, 29 Dec 2026). */
+export const DEFAULT_REPS_HELD = 2;
+
+/**
+ * Side and reps of a new item. An asymmetric exercise that is held (static or
+ * stato-dynamic) is done on one side and then on the other: `left` makes the API
+ * add the right side after it. A dynamic one alternates: 10 reps on both sides together.
+ */
+export function newItemDefaults(
+  exercise: Pick<ExerciseSummary, 'mode' | 'is_symmetric'>,
+): Pick<NewItem, 'side' | 'reps_count'> {
+  if (exercise.mode !== 'dynamic' && !exercise.is_symmetric)
+    return { side: 'left', reps_count: DEFAULT_REPS_HELD };
+  return { reps_count: exercise.mode === 'static' ? DEFAULT_REPS_HELD : DEFAULT_REPS };
+}
 export const REPS_MIN = 1;
 export const REPS_MAX = 200;
 export const TITLE_MAX = 120;

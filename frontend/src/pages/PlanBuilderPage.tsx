@@ -32,7 +32,13 @@ import { StateMessage } from '../components/StateMessage';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { usePlanBuilder, type SaveState } from '../hooks/usePlanBuilder';
 import { useAppState } from '../state/appState';
-import { PHASES, type Phase, type PlanDetail, type PlanWarning } from '../types/api';
+import {
+  type ExerciseSummary,
+  PHASES,
+  type Phase,
+  type PlanDetail,
+  type PlanWarning,
+} from '../types/api';
 import { plural } from '../utils/format';
 import {
   DRAG_INSTRUCTIONS,
@@ -155,10 +161,10 @@ function Builder({ planId }: { planId: number | null }) {
       }
     return phases;
   }, [plan]);
-  function addFromPicker(exerciseId: number, name: string) {
-    if (inPlan.has(exerciseId))
-      notify(`${name} is already in this plan. It was added again.`, 'info');
-    builder.add(exerciseId, pickerPhase);
+  function addFromPicker(exercise: ExerciseSummary) {
+    if (inPlan.has(exercise.id))
+      notify(`${exercise.name} is already in this plan. It was added again.`, 'info');
+    builder.add(exercise, pickerPhase);
   }
   const [pickerPhase, setPickerPhase] = useState<Phase>('main');
   const [pickerOpen, setPickerOpen] = useState(false);

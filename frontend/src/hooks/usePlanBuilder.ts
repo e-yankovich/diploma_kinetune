@@ -24,8 +24,14 @@ import {
   type PlanFields,
 } from '../api/plans';
 import { useAppState } from '../state/appState';
-import type { Phase, PlanDetail, PlanFinishResult, PlanWarning } from '../types/api';
-import { DEFAULT_REPS, moveLocally, UNTITLED } from '../utils/planBuilder';
+import type {
+  ExerciseSummary,
+  Phase,
+  PlanDetail,
+  PlanFinishResult,
+  PlanWarning,
+} from '../types/api';
+import { moveLocally, newItemDefaults, UNTITLED } from '../utils/planBuilder';
 
 export type SaveState = 'idle' | 'saving' | 'saved' | 'failed';
 
@@ -39,7 +45,7 @@ export interface PlanBuilder {
   saveState: SaveState;
   rename: (title: string) => void;
   setTarget: (minutes: number | null) => void;
-  add: (exerciseId: number, phase: Phase) => void;
+  add: (exercise: ExerciseSummary, phase: Phase) => void;
   change: (itemId: number, change: ItemChange) => void;
   move: (itemId: number, phase: Phase, position: number) => void;
   remove: (itemId: number) => void;
@@ -195,8 +201,8 @@ export function usePlanBuilder(
   );
 
   const add = useCallback(
-    (exerciseId: number, phase: Phase) => {
-      const item: NewItem = { exercise_id: exerciseId, phase, reps_count: DEFAULT_REPS };
+    (exercise: ExerciseSummary, phase: Phase) => {
+      const item: NewItem = { exercise_id: exercise.id, phase, ...newItemDefaults(exercise) };
       void run((current) => addItem(current.id, item, current.version));
     },
     [run],
