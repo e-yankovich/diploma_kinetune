@@ -187,7 +187,7 @@ Which joints an exercise involves (M:N), and how much it loads each of them.
 | `exercise_id` | integer | no | PK, FK → `exercise` | | |
 | `joint_id` | smallint | no | PK, FK → `joint` | | |
 | `is_primary` | boolean | no | | `false` | `true` = a main joint of the exercise, i.e. what the exercise is "about". Used for sorting, filtering and display in the library. Not used by the rules. |
-| `load_level` | load_level | no | | | How much the exercise loads this joint: `low`, `medium` or `high`. Filled for every listed joint, main or secondary; a joint that is not listed is not involved. |
+| `load_level` | load_level | no | | | How much the exercise loads this joint: `low`, `medium` or `high`. Filled for every listed joint, main or secondary; a joint that is not listed is not involved. The level is relative to what this body part takes, not to other joints: `high` means that with discomfort there the exercise should be replaced or made gentler (example: Neck Circles, an easy exercise with a high load on the neck). |
 
 `is_primary` and `load_level` are independent. Example: a deep lunge has the hip as its main joint, but it also puts a high load on the knee. Its knee row is `is_primary = false`, `load_level = 'high'`.
 
