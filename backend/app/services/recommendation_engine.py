@@ -38,9 +38,10 @@ details"). In short:
 - Ranking: a little easier, not the easiest. The goal (the first main muscle of
   the original, else the second, …), the difficulty (medium for a medium or
   hard original, easy last), the same mode, more shared main muscles, the
-  original's own family, the same starting pose (else the pose of the exercise
-  planned right before it in the class), a lower load on the reported body parts,
-  fewer repetition changes, then the name.
+  original's own family, symmetric for symmetric and one-sided for one-sided, the
+  same starting pose (else the pose of the exercise planned right before it in the
+  class), a lower load on the reported body parts, fewer repetition changes, then
+  the name.
 - Nothing found: a warning with general advice (BR11).
 
 Durations: the database gives the duration of one repetition of an exercise for
@@ -444,6 +445,7 @@ class _Planner:
             0 if cand.mode == original.mode else 1,
             -len(set(cand.main_muscles) & set(original.main_muscles)),
             0 if original.families & cand.families else 1,
+            0 if cand.is_symmetric == original.is_symmetric else 1,
             self._pose_change(place, cand),
             max((cand.load_on(a) for a in areas), default=0),
             abs(change),

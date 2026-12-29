@@ -264,6 +264,15 @@ class TestChoice:
         found = run([item(9, 90), item(10, 1)], [WARM, *library, static], counts(knee=4))
         assert found[0].candidate_id == 6
 
+    def test_symmetric_for_symmetric_and_one_sided_for_one_sided(self):
+        for symmetric in (True, False):
+            lunge = ex(1, symmetric=symmetric, loads={KNEE: "high"})
+            other = ex(2, "A other", symmetric=not symmetric)
+            like = ex(3, "Z like the original", symmetric=symmetric, pose="seated")
+            assert run([item(1, 1)], [lunge, other, like], counts(knee=4))[0].candidate_id == 3
+            # nothing like it: the other kind is taken
+            assert run([item(1, 1)], [lunge, other], counts(knee=4))[0].candidate_id == 2
+
     def test_without_the_same_pose_the_pose_of_the_exercise_before_it(self):
         lunge = ex(1, pose="kneeling", loads={KNEE: "high"})
         a_prone = ex(2, "A", pose="prone")
