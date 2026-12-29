@@ -29,7 +29,7 @@ Platform (29 Dec 2026, rules of migration 0010): Kneeling Half Middle Split – 
 Knee loads in the library: Middle Split high; Frog Stretch and Pancake Fold medium; Kneeling Half Middle Split and Kneeling Middle Split Prep low.
 From scenario 3 on, the options show the load on the reported body part, as asked by the author.
 
-Author's note on the knee: in all middle split exercises the straight leg loads the knee inwards; kneeling on the knee is also uncomfortable for some people, but cushions usually solve it. To check in the library: Kneeling Half Middle Split and Kneeling Middle Split Prep have a low knee load.
+Author's note on the knee: in all middle split exercises the straight leg loads the knee inwards; kneeling on the knee is also uncomfortable for some people, but cushions usually solve it. Decided 29 Dec 2026: the knee load of Kneeling Half Middle Split is medium now (was low), Kneeling Middle Split Prep stays low; the platform's answers to scenarios 1–5 did not change.
 
 ## 3. Discomfort in the pelvis and hips, 4 of 8 — replacement for the group
 
