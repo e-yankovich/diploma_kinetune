@@ -32,7 +32,8 @@ COPY alembic.ini \
      07_lifecycle_rules.sql 07_lifecycle_rules_down.sql \
      08_recommendation_rules.sql 08_recommendation_rules_down.sql \
      09_alternating_sides.sql 09_alternating_sides_down.sql \
-     10_static_share.sql 10_static_share_down.sql ./
+     10_static_share.sql 10_static_share_down.sql \
+     11_target_order.sql 11_target_order_down.sql ./
 COPY migrations ./migrations
 # library import script; the workbook itself is mounted at run time (/data)
 COPY library/import_library.py ./library/

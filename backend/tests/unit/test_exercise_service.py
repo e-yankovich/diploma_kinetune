@@ -54,11 +54,11 @@ class TestGetExercise:
         assert detail.progressions == []
         assert [c.name for c in detail.compensations] == ["Child's Pose – Static"]
 
-    def test_main_joints_and_muscles_come_first_then_by_name(self):
+    def test_main_joints_and_muscles_come_first_muscles_in_the_order_of_the_goals(self):
         detail = run(ExerciseService(ankle_library()).get_exercise(4))
         assert [(j.joint, j.is_primary) for j in detail.joints] == [("ankle", True), ("foot", False)]
         standing = run(ExerciseService(ankle_library()).get_exercise(1))
-        assert [m.muscle for m in standing.muscles] == ["calves", "shin", "sole of foot"]
+        assert [m.muscle for m in standing.muscles] == ["shin", "calves", "sole of foot"]
 
     def test_families_are_sorted(self):
         detail = run(ExerciseService(ankle_library()).get_exercise(4))

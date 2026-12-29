@@ -109,11 +109,11 @@ Header in row 1, one exercise per row. Empty rows are skipped (a row with only N
 | Main joint 1–2 | Joint names → `exercise_joint` (`is_primary = true`) | Names as in the reference data (lower case) |
 | Secondary joint 1–3 | Joint names → `exercise_joint` (`is_primary = false`) | |
 | Load: *joint* (11 columns: cervical spine, shoulder, elbow, wrist, fingers, thoracic spine, lumbar spine, hip, knee, ankle, foot) | `exercise_joint.load_level` for that joint | `low` / `medium` / `high`; filled exactly for the listed joints |
-| Main muscle 1–4 | Muscle names → `exercise_muscle` (`is_primary = true`) | The stretched (target) muscle |
+| Main muscle 1–4 | Muscle names → `exercise_muscle` (`is_primary = true`) | The stretched (target) muscles in the order of importance: Main muscle 1 is the main goal (`target_order` = 1) |
 | Secondary muscle 1–3 | Muscle names → `exercise_muscle` (`is_primary = false`) | |
 | Notes | — | Ignored |
 
-The numbers in the column names exist only for the sheet. In the database each filled cell becomes one row of a junction table; only main vs secondary (`is_primary`) is stored.
+The numbers in the column names exist only for the sheet. In the database each filled cell becomes one row of a junction table; only main vs secondary (`is_primary`) is stored, and for main muscles their order (`target_order`).
 
 ### 2.2 Sheet "Progressions (manual)"
 

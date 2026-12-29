@@ -2,7 +2,7 @@
 
 Kinetune is a hybrid recommendation system that helps a coach of group stretching classes adapt a training plan to the group's condition. This folder documents its HTTP API.
 
-> **Status: prototype (v0.16.0).** Available: **coach login** (session cookie) and **account settings** (name, password; rate limits), the **exercise library** (read-only), the coach's **plans with the plan builder and the plan check BR1–BR8**, **sessions** (create, change, close the check-in, aggregated check-in counts, recommendations BR9–BR11 with the coach's decisions, the class plan) and the **history of a group** (coach endpoints), and the participant's **anonymous check-in** (public). See the [changelog](CHANGELOG.md).
+> **Status: prototype (v0.17.0).** Available: **coach login** (session cookie) and **account settings** (name, password; rate limits), the **exercise library** (read-only), the coach's **plans with the plan builder and the plan check BR1–BR8**, **sessions** (create, change, close the check-in, aggregated check-in counts, recommendations BR9–BR11 with the coach's decisions, the class plan) and the **history of a group** (coach endpoints), and the participant's **anonymous check-in** (public). See the [changelog](CHANGELOG.md).
 
 ## Contents
 

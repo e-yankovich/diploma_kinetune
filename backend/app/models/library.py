@@ -106,6 +106,8 @@ class ExerciseMuscle(Base):
     exercise_id: Mapped[int] = mapped_column(ForeignKey(f"{SCHEMA}.exercise.id"), primary_key=True)
     muscle_id: Mapped[int] = mapped_column(ForeignKey(f"{SCHEMA}.muscle.id"), primary_key=True)
     is_primary: Mapped[bool] = mapped_column(Boolean)
+    # 1 = the main goal of the exercise; None for a secondary muscle
+    target_order: Mapped[int | None] = mapped_column(SmallInteger)
 
     muscle: Mapped[Muscle] = relationship(lazy="joined")
 

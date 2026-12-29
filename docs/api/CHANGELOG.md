@@ -2,6 +2,12 @@
 
 All notable changes to the Kinetune API. Versions follow semantic versioning.
 
+## 0.17.0 — 2026-12-29
+
+Changed (migration 0010; no field added or removed):
+- `GET /sessions/{id}/recommendations`: the candidate keeps the goal of the exercise and is a little easier, not the easiest one (BR11). The template `explanation` gives the reason in the same order: target muscle, difficulty, load on the reported body parts.
+- `GET /exercises/{id}`: main `muscles` come in the order of the goals, the first is the main one (before: by name).
+
 ## 0.16.0 — 2026-12-28
 
 Changed (migration 0008):

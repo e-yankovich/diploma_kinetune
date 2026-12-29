@@ -1,6 +1,6 @@
 # Database
 
-Report on the database criteria (`db-requirements.md`, transactional database, OLTP). PostgreSQL 18, one schema `kinetune`, structure created only by Alembic migrations 0001–0009. This page maps every requirement to the document or file that covers it; the details are in the documents of this folder.
+Report on the database criteria (`db-requirements.md`, transactional database, OLTP). PostgreSQL 18, one schema `kinetune`, structure created only by Alembic migrations 0001–0010. This page maps every requirement to the document or file that covers it; the details are in the documents of this folder.
 
 How to start the database, import the library, load the test data and run the database tests: [README → Quick start](../../README.md#quick-start), [How a startup works](../../README.md#how-a-startup-works), [Running the tests](../../README.md#running-the-tests).
 
@@ -54,7 +54,7 @@ Relationship types: 1:N (e.g. `session` → `checkin`), M:N through junction tab
 | Enough tables and different relationship types | Done | 25 tables; 1:N, M:N, 1:1, self-referencing graph (above) |
 | PK and FK, constraints, meaningful types for all tables | Done | every table in the [data dictionary §4](data_dictionary.md); `timestamptz` for times, `smallint`/`integer` with CHECK ranges, enums for fixed value sets, `varchar(254)` e-mail that is UNIQUE and stored in lower case (CHECK) |
 | **Deployment** | | |
-| Structure created by scripts or migrations, not by hand | Done | Alembic migrations 0001–0009 (`db/migrations/`), run by the one-shot `migrate` container on every start |
+| Structure created by scripts or migrations, not by hand | Done | Alembic migrations 0001–0010 (`db/migrations/`), run by the one-shot `migrate` container on every start |
 | Scripts and migrations in Git | Done | `db/` |
 | **Test data** | | |
 | Enough test records, edge cases | Done | `db/seed/test_data.sql`, [`test_data.md`](test_data.md) §2 (sessions in every status, rule edge cases) |
@@ -64,7 +64,7 @@ Relationship types: 1:N (e.g. `session` → `checkin`), M:N through junction tab
 | The application does not run as superuser | Done | backend = `kinetune_api` (`app_write`); migrations = `kinetune_migrator` (owner, not superuser); import = `kinetune_admin` |
 | Permissions checked when objects are added | Done | checklist in [`security_and_access.md`](security_and_access.md) §3.3; `db/tests/privileges_test.sql` (111 checks) fails if a new table has no explicit write grant or a new function is executable by `PUBLIC` |
 | Passwords only hashed with a modern method | Done | `app_user.password_hash` must be an argon2id PHC string (CHECK, migration 0004); role passwords stored as SCRAM-SHA-256 |
-| Integrity through constraints and transactions | Done | [`data_integrity_and_transactions.md`](data_integrity_and_transactions.md); `db/tests/ddl_smoke_test.sql` (134 checks: every constraint and trigger rejects bad data) |
+| Integrity through constraints and transactions | Done | [`data_integrity_and_transactions.md`](data_integrity_and_transactions.md); `db/tests/ddl_smoke_test.sql` (137 checks: every constraint and trigger rejects bad data) |
 | **Restrictions** | | |
 | No plain-text passwords | Done | argon2id CHECK; secrets outside Git |
 | No CSV/Excel as the only storage | Done | the workbook is only the input of the import; the data lives in PostgreSQL |
@@ -87,7 +87,7 @@ Relationship types: 1:N (e.g. `session` → `checkin`), M:N through junction tab
 
 | Test | What it proves | Result |
 |---|---|---|
-| `db/tests/ddl_smoke_test.sql` | a valid flow works; every constraint and trigger rejects bad data | 134 PASS |
+| `db/tests/ddl_smoke_test.sql` | a valid flow works; every constraint and trigger rejects bad data | 137 PASS |
 | `db/tests/privileges_test.sql` | each role can do exactly what it should; the reporting views return the expected KPIs and masked e-mail | 111 PASS |
 | `db/checks/data_quality_checks.sql` | data-quality rules on the library and the test data | 0 errors, 7 intended warnings ([test_data.md §2.6](test_data.md)) |
 

@@ -258,11 +258,11 @@ The recommendations of the session (US4.1–US4.3), in class order. They are cal
         "exercise": {"id": 41, "name": "Bow Pose – Prone – Dynamic", "is_symmetric": true},
         "reps_count": 10, "pair_reps_count": null
       },
-      "candidate": {"id": 57, "name": "Thoracic Extension – Prone on Forearms – Dynamic", "is_symmetric": true},
+      "candidate": {"id": 57, "name": "Cobra Stretch – Dynamic", "is_symmetric": true},
       "candidate_reps_count": 10, "pair_candidate_reps_count": null,
       "affected_count": 3,
       "factors": [{"factor": "discomfort", "body_area_id": 6, "body_area_name": "Lower back", "count": 3}],
-      "explanation": "3 of 7 participants (43%) reported discomfort in the lower back. \"Thoracic Extension – Prone on Forearms – Dynamic\" is offered next to \"Bow Pose – Prone – Dynamic\" for those who need it: same level, another execution, no load on the lower back.",
+      "explanation": "3 of 7 participants (43%) reported discomfort in the lower back. \"Cobra Stretch – Dynamic\" is offered next to \"Bow Pose – Prone – Dynamic\" for those who need it: same target muscle, a lower difficulty, a lower load on the lower back.",
       "explanation_source": "template",
       "decision": null
     }
@@ -280,7 +280,7 @@ The recommendations of the session (US4.1–US4.3), in class order. They are cal
 | `most_of_main_part_affected` | More than half of the main-part places have a card: the coach sees a notice |
 | `decision` | `accepted`, `declined` or `null` (undecided) |
 
-How a candidate is chosen (rules 9–11 of the database `rule` table, the source of truth): a direct neighbour in the library graphs (a family member of the same level, or a direct regression; never a harder version), active, sharing a main muscle, not already in the plan or proposed above, asymmetric for a one-side item or a pair. A cascade of steps per factor (discomfort: no load on the body part, a lower load, any regression; balance with low energy or poor sleep: a variation without balance, a regression without balance, any regression; difficulty 3: a regression), on each step a same-level variation first. The candidate keeps the plan rules BR2–BR6 whatever the coach decides on the other cards (alternatives are not counted for BR5) and never adds a factor the original does not trigger.
+How a candidate is chosen (rules 9–11 of the database `rule` table, the source of truth): a direct neighbour in the library graphs (a family member, or a direct regression; never a harder version or a higher difficulty), active, sharing a main muscle, not already in the plan or proposed above, asymmetric for a one-side item or a pair. It is easier in everything that was reported: a lower load on the sore body part; with low energy or poor sleep no difficulty 3 and no balance pose. Of these the first in this order is taken: the goal (the first main muscle of the original, else the second, …), the difficulty (medium for a medium or hard original, easy only if there is no other), the same mode, more shared main muscles, own family, starting pose, a lower load on the reported parts, fewer repetition changes, the name. The candidate keeps the plan rules BR2–BR6 whatever the coach decides on the other cards (alternatives are not counted for BR5) and never adds a factor the original does not trigger.
 
 **Not paginated.** At most one card per place of the plan, so the list is bounded by the plan size (about 20 items); the pagination rule of the other lists is for lists that grow with use.
 

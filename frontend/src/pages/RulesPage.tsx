@@ -239,15 +239,16 @@ export function RulesPage() {
             </Card>
 
             <Card className="rules-card">
-              <h3 className="card__title">Search order for discomfort</h3>
+              <h3 className="card__title">How the exercise is chosen</h3>
               <p className="rules-card__hint">
-                The next step is tried only if the one before finds nothing. Steps 1 and 2 look for
-                the same level first, then for an easier version.
+                A little easier, not the easiest one. It must be easier in what the group reported:
+                a lower load on the sore body part, or no hard and no balance exercise for low
+                energy or poor sleep. Then it is chosen in this order:
               </p>
               <ol className="rules-search">
-                <li>No load on that body part</li>
-                <li>Lower load on that body part</li>
-                <li>Any easier version</li>
+                <li>Same goal, else its second goal</li>
+                <li>Medium first, easy only if needed</li>
+                <li>Same type: dynamic or static</li>
                 <li>
                   Nothing found
                   <RecTag kind="warning" />
@@ -256,10 +257,6 @@ export function RulesPage() {
               <p className="rules-card__hint">
                 You get a “Keep in mind” card with general advice: fewer reps, a smaller range or a
                 slower pace.
-              </p>
-              <p className="rules-card__hint">
-                Low energy or poor sleep: for a balance exercise, first a version without balance,
-                then any easier one. For a hard exercise, an easier version.
               </p>
             </Card>
           </div>

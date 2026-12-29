@@ -79,7 +79,7 @@ DBMS: PostgreSQL 18 · OLTP · normalised to 3NF · all objects in schema `kinet
 | `starting_pose` | `seated`, `standing`, `balance`, `quadruped`, `downward_dog`, `supine`, `prone`, `kneeling`, `front_split` | Starting position, as used in the library. Only `balance` has a meaning in the rules: BR9/BR10 (balance exercises are affected by low energy or poor sleep), BR11 (the cascade looks for a candidate without balance) and the graph derivation (balance makes an exercise harder). The other values are for display and filtering. |
 | `side` | `left`, `right`, `both` | Which side a plan item is performed on. `both` of an asymmetric exercise: **alternating sides** (right, left, right, left) in one item (0008). An asymmetric exercise can also be planned as two items, `left` and `right` (BR7). |
 | `relation_type` | `progression` | Type of a stored graph edge. Only `progression` exists: a harder version (the target is harder by at least one attribute and easier by none, or a manual progression); the reverse direction is a regression. Variations are **not** stored as edges: two exercises are variations iff they share a family (`v_exercise_variation`, §7). One pair can be both (shared family + progression). Criteria in §4.2. |
-| `load_level` | `low`, `medium`, `high` | How much an exercise loads a joint (`exercise_joint.load_level`). BR9/BR10 react to `high`; the BR11 cascade looks for no load, then a lower load; the graph derivation compares loads (§4.2). |
+| `load_level` | `low`, `medium`, `high` | How much an exercise loads a joint (`exercise_joint.load_level`). BR9/BR10 react to `high`; a BR11 candidate has a lower load than the original; the graph derivation compares loads (§4.2). |
 | `energy_level` | `low`, `normal`, `high` | Self-rated energy in the check-in. `low` is the low-energy factor of BR9/BR10. |
 | `plan_status` | `draft`, `completed`, `reviewed` | `draft`: the coach is building the plan. `completed`: the coach finished building it (a target duration is required). `reviewed`: the BR1–BR8 check was run on the plan and the coach reviewed the result. Allowed transitions: draft → completed → reviewed, and back to `draft` from any status. Any change to the plan or its items moves it back to `draft` (**T**). Details in §4.4. |
 | `session_status` | `open`, `closed`, `reviewed`, `done` | `open`: check-in link accepts answers. `closed`: the coach closed the check-in (US3.2), entered the number of participants present, and recommendations are generated. `reviewed`: the coach has decided on every recommendation and the concrete plan was checked again with BR1–BR8. `done`: the class took place and attendance has been entered. Allowed transitions: open → closed → reviewed → done. Details in §4.5. |
@@ -132,7 +132,7 @@ The business rules BR1–BR11 from thesis Table 2.7. Recommendations refer to th
 | `description` | text | no | | | The rule's logic (business rules v2) |
 | `explanation` | text | no | | | Template explanation shown to the coach with a recommendation, with placeholders the backend fills (e.g. `{exercise}`, `{body_area}`, `{share}`). Also used as the fallback when the LLM fails. |
 
-Data quality: exactly 11 rows, ids 1–11 (**Q**, DQ14). The texts are loaded by migration 0002 and updated by 0007, 0008 and 0009; the full list is in `test_data.md` §1. **The texts of this table are the source of truth for the rules** (author, 17 Dec 2026): the backend follows them, and the thesis table is aligned to them.
+Data quality: exactly 11 rows, ids 1–11 (**Q**, DQ14). The texts are loaded by migration 0002 and updated by 0007 to 0010; the full list is in `test_data.md` §1. **The texts of this table are the source of truth for the rules** (author, 17 Dec 2026): the backend follows them, and the thesis table is aligned to them.
 
 **Placeholders in `explanation`.** The backend replaces them; a template never contains participant data, only counts and names from the library.
 
@@ -149,7 +149,7 @@ Data quality: exactly 11 rows, ids 1–11 (**Q**, DQ14). The texts are loaded by
 | `{factors}` | Every factor of the place with its count and share, strongest first, e.g. "5 of 8 participants (63%) reported discomfort in the pelvis and hips, 1 of 8 (13%) low energy"; the base is participants present, or check-ins if higher | BR9, BR10 |
 | `{factor}` | The factors without counts: "discomfort in the knee", "low energy", "poor sleep", joined with "and" | BR11 |
 | `{candidate}` | Name of the proposed exercise | BR9, BR10 |
-| `{reason}` | Why the candidate fits, from the cascade step: e.g. "same level, another execution", "a gentler version of the same stretch", "no load on the knee", "no balance needed"; with changed repetitions also "8 repetitions instead of 10 to keep the class length" | BR9, BR10 |
+| `{reason}` | Why the candidate fits, in the order of the ranking: e.g. "same target muscle", "a lower difficulty", "a lower load on the knee", "no balance needed"; with changed repetitions also "8 repetitions instead of 10 to keep the class length" | BR9, BR10 |
 
 ### 4.2 Exercise library
 
@@ -177,6 +177,7 @@ Which muscles an exercise works (M:N).
 | `exercise_id` | integer | no | PK, FK → `exercise` | | |
 | `muscle_id` | smallint | no | PK, FK → `muscle` | | |
 | `is_primary` | boolean | no | | `false` | `true` = main muscle = the muscle that is **stretched** (the target of the exercise), not the one that does the work; `false` = secondary. BR11 requires a candidate to share at least one main muscle. |
+| `target_order` | smallint | yes | UNIQUE (`exercise_id`, `target_order`) | | Order of the main muscles (0010): 1 = the main goal of the exercise, 2 = the second one, … (Main muscle 1–4 of the workbook); BR11 looks for a candidate with goal 1 first. NULL for a secondary muscle; CHECK `is_primary = (target_order IS NOT NULL)`, `> 0`. |
 
 #### `exercise_joint`
 Which joints an exercise involves (M:N), and how much it loads each of them.
@@ -192,7 +193,7 @@ Which joints an exercise involves (M:N), and how much it loads each of them.
 
 How the rules use `load_level` (main and secondary joints alike):
 - **BR9 / BR10**: an exercise needs attention when participants report discomfort in a body part and the exercise has `load_level = 'high'` on a joint of that body part.
-- **BR11 cascade**: first a candidate with no load on the joint(s) of that body part (no row), then one with a lower load, then any regression.
+- **BR11**: a candidate has a lower load on the joints of that body part than the original (no row = no load). How much lower matters only between otherwise equal candidates (0010).
 - **Graph derivation**: a higher load on some joint makes an exercise harder (below).
 
 Both values are assigned by the coach when compiling the library. They are expert estimates, the same approach as `exercise.difficulty` (1–3).

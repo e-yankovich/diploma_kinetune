@@ -752,8 +752,10 @@ def write_links(cur, exercises: list[Exercise], ids: dict[str, int], family_ids:
         [(ids[ex.name], ref.joints[j], link.is_primary, link.load_level)
          for ex in exercises for j, link in ex.joints.items()])
     cur.executemany(
-        "INSERT INTO exercise_muscle (exercise_id, muscle_id, is_primary) VALUES (%s, %s, %s)",
-        [(ids[ex.name], ref.muscles[m], primary) for ex in exercises for m, primary in ex.muscles.items()])
+        "INSERT INTO exercise_muscle (exercise_id, muscle_id, is_primary, target_order) VALUES (%s, %s, %s, %s)",
+        # the main muscles come first, in the order of the sheet: 1 = the main goal (BR11)
+        [(ids[ex.name], ref.muscles[m], primary, n if primary else None)
+         for ex in exercises for n, (m, primary) in enumerate(ex.muscles.items(), start=1)])
     cur.executemany(
         "INSERT INTO exercise_compensation (exercise_id, compensation_exercise_id) VALUES (%s, %s)",
         [(ids[ex.name], ids[c]) for ex in exercises for c in ex.compensations])
