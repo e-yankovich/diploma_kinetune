@@ -70,14 +70,14 @@ GET /api/v1/sessions?limit=2
       "starts_at": "2026-12-15T19:10:21.399905Z", "ends_at": "2026-12-15T19:50:11.399905Z",
       "status": "reviewed", "display_status": "ready", "checkin_count": 2,
       "plan": {"id": 1, "title": "Hips and hamstrings", "status": "reviewed", "display_status": "locked",
-               "duration_sec": 2390, "item_count": 18}
+               "duration_sec": 4680, "item_count": 18}
     },
     {
       "id": 3, "group_name": "Back care group",
       "starts_at": "2026-12-15T19:25:21.399905Z", "ends_at": "2026-12-15T19:47:13.399905Z",
       "status": "closed", "display_status": "checkin_closed", "checkin_count": 7,
       "plan": {"id": 2, "title": "Back care", "status": "reviewed", "display_status": "locked",
-               "duration_sec": 1312, "item_count": 15}
+               "duration_sec": 2298, "item_count": 15}
     }
   ],
   "total": 3, "limit": 2, "offset": 0
@@ -123,7 +123,7 @@ Content-Type: application/json
   "starts_at": "2026-12-22T17:00:00Z", "ends_at": "2026-12-22T17:08:00Z",
   "status": "open", "display_status": "scheduled", "checkin_count": 0,
   "plan": {"id": 6, "title": "Ankles and calves", "status": "reviewed", "display_status": "ready",
-           "duration_sec": 480, "item_count": 6},
+           "duration_sec": 930, "item_count": 6},
   "checkin_token": "YzW6HfzlJQIXblAEC3gQ6PF-_UJj0kJaIoICgH6jyqY",
   "checkin_closed_at": null, "participants_present": null,
   "created_at": "2026-12-15T18:40:33.948766Z"
@@ -341,7 +341,7 @@ The plan of the class (Figma "10 · Class view", US5.2) in class order: warm-up,
 {
   "session_id": 3,
   "status": "reviewed",
-  "duration_sec": 2370,
+  "duration_sec": 4680,
   "items": [
     {
       "plan_item_id": 103,
@@ -349,12 +349,12 @@ The plan of the class (Figma "10 · Class view", US5.2) in class order: warm-up,
       "position": 3,
       "side": "both",
       "exercise": {"id": 12, "name": "Ankle Circles – Standing", "is_symmetric": false},
-      "reps_count": 30,
+      "reps_count": 20,
       "duration_sec": 120,
       "replaced_exercise": null,
       "alternatives": [
         {"exercise": {"id": 14, "name": "Ankle Flexion and Extension – Standing", "is_symmetric": true},
-         "reps_count": 30, "duration_sec": 120}
+         "reps_count": 20, "duration_sec": 120}
       ],
       "keep_in_mind": false
     }

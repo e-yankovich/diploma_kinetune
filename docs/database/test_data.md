@@ -89,14 +89,14 @@ All test accounts share the password `Test-Only-2026!` (argon2id hashes).
 
 | id | Title | Status | Target (min) | Calculated (min) | Locked | What it shows |
 |---|---|---|---|---|---|---|
-| 1 | Hips and hamstrings | reviewed | 40 | 39.8 | yes (S1, S2) | Main demo plan. Compensation **present** (Child's Pose after the quadriceps stretches, Kneeling Hip Shifts after Pigeon and Frog). Asymmetric exercise with **alternating sides in one item** (Ankle Circles – Standing, item 103) and as **two items** left/right (Half Split Hamstring Stretch – Static, 107/108). Uses Frog Stretch – Dynamic, which is deactivated later (**inactive exercise**). |
-| 2 | Back care | reviewed | 22 | 21.9 | yes — **by the closed session 3** (also the done S6) | Compensation **missing**: Supine Spinal Twist – Static (item 214) is followed by none of its compensating exercises (Knees to Chest, Happy Baby Pose): BR6 warning. |
-| 3 | Full body flow | reviewed | 20 | 20.3 | yes (by the done S5; the open S4 alone would not lock it) | Its only difficulty-3 exercise (Quadriceps Stretch – Half-Kneeling – Dynamic, item 309) has **no regression** in the library. |
-| 4 | Shoulders (work in progress) | draft | — | 2.1 | no | A draft without a target duration |
-| 5 | Splits preparation | completed | 45 | 5.3 | no | Completed, not reviewed; the target does not match the calculated duration (BR8 case for the plan check) |
-| 6 | Ankles and calves | reviewed | 8 | 8.0 | no | Reviewed but not used by any session; contains a stato-dynamic exercise |
-| 7 | Hips and hamstrings (copy) | draft | 40 | 39.8 | no | **Duplicate** of plan 1 made with `duplicate_plan(1)` (items 701–718) |
-| 8 | Evening relaxation | reviewed | 9 | 9.3 | yes (S7) | Plan of the deactivated coach |
+| 1 | Hips and hamstrings | reviewed | 78 | 78.0 | yes (S1, S2) | Main demo plan. Compensation **present** (Child's Pose after the quadriceps stretches, Kneeling Hip Shifts after Pigeon and Frog). Asymmetric exercise with **alternating sides in one item** (Ankle Circles – Standing, item 103) and as **two items** left/right (Half Split Hamstring Stretch – Static, 107/108). Uses Frog Stretch – Dynamic, which is deactivated later (**inactive exercise**). |
+| 2 | Back care | reviewed | 38 | 38.3 | yes — **by the closed session 3** (also the done S6) | Compensation **missing**: Supine Spinal Twist – Static (item 214) is followed by none of its compensating exercises (Knees to Chest, Happy Baby Pose): BR6 warning. |
+| 3 | Full body flow | reviewed | 38 | 38.4 | yes (by the done S5; the open S4 alone would not lock it) | Its only difficulty-3 exercise (Quadriceps Stretch – Half-Kneeling – Dynamic, item 309) has **no regression** in the library. |
+| 4 | Shoulders (work in progress) | draft | — | 3.2 | no | A draft without a target duration |
+| 5 | Splits preparation | completed | 45 | 13.0 | no | Completed, not reviewed; the target does not match the calculated duration (BR8 case for the plan check) |
+| 6 | Ankles and calves | reviewed | 16 | 15.5 | no | Reviewed but not used by any session; contains a stato-dynamic exercise |
+| 7 | Hips and hamstrings (copy) | draft | 78 | 78.0 | no | **Duplicate** of plan 1 made with `duplicate_plan(1)` (items 701–718) |
+| 8 | Evening relaxation | reviewed | 17 | 17.0 | yes (S7) | Plan of the deactivated coach |
 
 **Plan check results** (BR1–BR8, `GET /api/v1/plans/{id}/check`, API 0.5.0). The reviewed plans keep warnings on purpose: the rules only warn, and a coach can finish a plan anyway. Checked by `backend/tests/integration/test_plan_builder_db.py`.
 
@@ -106,7 +106,7 @@ All test accounts share the password `Test-Only-2026!` (argon2id hashes).
 | 2 | BR6: Supine Spinal Twist – Static (214) — **none follows** |
 | 3 | none (until 0007: BR6 for item 309, its compensation 6 items later) |
 | 4 | BR1: the cool-down is missing; BR6 ×2: no compensation follows items 401, 402 |
-| 5 | BR5: static 67 % of the main part (2 of 3 exercises: the left/right pair 503/504 counts as one, and 506); BR6 ×2: none follows 502 and the pair 503/504; BR8: 6 min vs target 45 min |
+| 5 | BR5: static 67 % of the main part (2 of 3 exercises: the left/right pair 503/504 counts as one, and 506); BR6 ×2: none follows 502 and the pair 503/504; BR8: 13 min vs target 45 min |
 | 6 | none: Constructive Rest – Static (606) has no dynamic spine exercise before it, but it is in the family "relaxation", so BR4 is not checked |
 | 7 | as plan 1 (a copy) |
 

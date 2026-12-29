@@ -74,7 +74,7 @@ Every order ends with the plan id, so pages never overlap.
 
 | Field | How it is calculated |
 |---|---|
-| `duration_sec` | Sum of the item durations: repetitions × repetition duration, × 2 for an asymmetric exercise on `both` sides in one item (the same formula as the BR8 check; not `target_duration_min`) |
+| `duration_sec` | Sum of the item durations: repetitions × repetition duration; with alternating sides (`both`) the repetitions are already the total of both sides (the same formula as the BR8 check; not `target_duration_min`) |
 | `item_count` | Number of items; a left/right pair counts as two |
 | `used_count` | Sessions of the plan whose check-in is closed |
 | `last_used_at` | Start of the latest session of the plan that is in the past; `null` if none |
@@ -96,8 +96,8 @@ curl -s "http://localhost:8000/api/v1/plans?limit=2"
       "status": "reviewed",
       "display_status": "locked",
       "is_locked": true,
-      "target_duration_min": 22,
-      "duration_sec": 1312,
+      "target_duration_min": 38,
+      "duration_sec": 2298,
       "item_count": 15,
       "used_count": 2,
       "last_used_at": "2026-12-12T20:00:00Z",
@@ -109,8 +109,8 @@ curl -s "http://localhost:8000/api/v1/plans?limit=2"
       "status": "reviewed",
       "display_status": "locked",
       "is_locked": true,
-      "target_duration_min": 20,
-      "duration_sec": 1216,
+      "target_duration_min": 38,
+      "duration_sec": 2304,
       "item_count": 16,
       "used_count": 1,
       "last_used_at": "2026-12-08T17:00:00Z",
@@ -183,8 +183,8 @@ curl -s "http://localhost:8000/api/v1/plans/6"
   "status": "reviewed",
   "display_status": "ready",
   "is_locked": false,
-  "target_duration_min": 8,
-  "duration_sec": 480,
+  "target_duration_min": 16,
+  "duration_sec": 930,
   "item_count": 6,
   "used_count": 0,
   "last_used_at": null,
@@ -198,7 +198,7 @@ curl -s "http://localhost:8000/api/v1/plans/6"
       "phase": "warm_up",
       "position": 1,
       "side": "both",
-      "reps_count": 30,
+      "reps_count": 10,
       "duration_sec": 60,
       "exercise": {
         "id": 2,
@@ -206,7 +206,7 @@ curl -s "http://localhost:8000/api/v1/plans/6"
         "mode": "dynamic",
         "difficulty": 1,
         "is_symmetric": true,
-        "rep_duration_sec": 2,
+        "rep_duration_sec": 6,
         "is_active": true
       }
     },
@@ -215,7 +215,7 @@ curl -s "http://localhost:8000/api/v1/plans/6"
       "phase": "main",
       "position": 3,
       "side": "both",
-      "reps_count": 4,
+      "reps_count": 2,
       "duration_sec": 60,
       "exercise": {
         "id": 7,
@@ -223,7 +223,7 @@ curl -s "http://localhost:8000/api/v1/plans/6"
         "mode": "static",
         "difficulty": 1,
         "is_symmetric": true,
-        "rep_duration_sec": 15,
+        "rep_duration_sec": 30,
         "is_active": true
       }
     }
@@ -279,8 +279,8 @@ Answer: `201 Created`, the whole plan. Main part of the example plan afterwards 
 
 ```json
 [
-  {"id": 902, "phase": "main", "position": 1, "side": "left",  "reps_count": 3, "duration_sec": 45, "exercise": {"id": 58, "name": "Half Split Hamstring Stretch – Static", "...": "..."}},
-  {"id": 903, "phase": "main", "position": 2, "side": "right", "reps_count": 3, "duration_sec": 45, "exercise": {"id": 58, "name": "Half Split Hamstring Stretch – Static", "...": "..."}}
+  {"id": 902, "phase": "main", "position": 1, "side": "left",  "reps_count": 3, "duration_sec": 90, "exercise": {"id": 58, "name": "Half Split Hamstring Stretch – Static", "...": "..."}},
+  {"id": 903, "phase": "main", "position": 2, "side": "right", "reps_count": 3, "duration_sec": 90, "exercise": {"id": 58, "name": "Half Split Hamstring Stretch – Static", "...": "..."}}
 ]
 ```
 
@@ -336,7 +336,7 @@ curl -s http://localhost:8000/api/v1/plans/5/check
     },
     {
       "rule_id": 8,
-      "message": "The plan lasts 6 min; the target is 45 min (allowed difference: 5 min).",
+      "message": "The plan lasts 13 min; the target is 45 min (allowed difference: 5 min).",
       "item_ids": []
     }
   ]

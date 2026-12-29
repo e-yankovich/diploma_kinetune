@@ -52,7 +52,7 @@ curl -s "http://localhost:8000/api/v1/exercises?body_area_id=9&mode=static&limit
       "starting_pose": "standing",
       "difficulty": 1,
       "is_symmetric": false,
-      "rep_duration_sec": 15,
+      "rep_duration_sec": 30,
       "is_active": true,
       "families": ["calf flexibility", "forward fold"]
     },
@@ -63,7 +63,7 @@ curl -s "http://localhost:8000/api/v1/exercises?body_area_id=9&mode=static&limit
       "starting_pose": "kneeling",
       "difficulty": 1,
       "is_symmetric": true,
-      "rep_duration_sec": 15,
+      "rep_duration_sec": 30,
       "is_active": true,
       "families": ["relaxation", "spinal flexion"]
     }
@@ -125,7 +125,7 @@ curl -s http://localhost:8000/api/v1/exercises/1
   "starting_pose": "balance",
   "difficulty": 1,
   "is_symmetric": false,
-  "rep_duration_sec": 2,
+  "rep_duration_sec": 6,
   "is_active": true,
   "families": ["ankle mobility"],
   "description": "Rotation of foot in circular motions from the ankle joint standing on one leg.",

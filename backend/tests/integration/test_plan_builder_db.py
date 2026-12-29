@@ -203,7 +203,7 @@ def test_check_of_the_test_plans():
         assert "none follows" in back_care[(6, (214,))]
         assert '"Knees to Chest – Static"' in back_care[(6, (214,))]
         splits = await warnings(5)
-        assert splits[(8, ())] == "The plan lasts 6 min; the target is 45 min (allowed difference: 5 min)."
+        assert splits[(8, ())] == "The plan lasts 13 min; the target is 45 min (allowed difference: 5 min)."
         assert (5, (503, 504, 506)) in splits  # 2 of 3, the left/right pair is one static exercise
         shoulders = await warnings(4)
         assert shoulders[(1, ())].endswith("the cool-down is missing.")

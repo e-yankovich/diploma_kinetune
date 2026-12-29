@@ -101,10 +101,15 @@ describe('durationScale', () => {
 });
 
 describe('newItemDefaults', () => {
-  it('adds held exercises with 2 reps, one-sided ones as a left/right pair, the others with 10', () => {
-    const pair = { side: 'left', reps_count: 2 };
-    expect(newItemDefaults({ mode: 'static', is_symmetric: false })).toEqual(pair);
-    expect(newItemDefaults({ mode: 'stato_dynamic', is_symmetric: false })).toEqual(pair);
+  it('adds static exercises with 2 reps and the others with 10, held one-sided ones as a left/right pair', () => {
+    expect(newItemDefaults({ mode: 'static', is_symmetric: false })).toEqual({
+      side: 'left',
+      reps_count: 2,
+    });
+    expect(newItemDefaults({ mode: 'stato_dynamic', is_symmetric: false })).toEqual({
+      side: 'left',
+      reps_count: 10,
+    });
     // dynamic: alternating sides, 10 in total (the side stays the API default)
     expect(newItemDefaults({ mode: 'dynamic', is_symmetric: false })).toEqual({ reps_count: 10 });
     expect(newItemDefaults({ mode: 'static', is_symmetric: true })).toEqual({ reps_count: 2 });

@@ -163,7 +163,7 @@ Data quality: exactly 11 rows, ids 1–11 (**Q**, DQ14). The texts are loaded by
 | `starting_pose` | starting_pose | no | | | One of the nine library poses (§3); only `balance` is used by the rules |
 | `is_symmetric` | boolean | no | | `true` | `true` when both sides do the same movement at the same time, and for exercises whose name says "Alternating" or "Side-to-Side" (one item covers both sides). `false` = asymmetric: performed on one side and then the other, and both sides must be done in the same phase (BR7). |
 | `difficulty` | smallint | no | | | 1 = easy, 2 = medium, 3 = hard. CHECK `difficulty BETWEEN 1 AND 3`. |
-| `rep_duration_sec` | smallint | no | | | Whole seconds for **one** repetition (library values: 2, 4, 15). For a static exercise one repetition = one hold. CHECK `> 0`. Item durations are calculated from it (§7). |
+| `rep_duration_sec` | smallint | no | | | Whole seconds for **one** repetition (library values: dynamic 6, stato-dynamic 3, static 30, the static neck stretch 20). For a static exercise one repetition = one hold. CHECK `> 0`. Item durations are calculated from it (§7). |
 | `is_active` | boolean | no | | `true` | Soft delete. Inactive exercises stay in old plans and recommendations but cannot be added to new plans or offered as candidates. |
 | `created_at` | timestamptz | no | | `now()` | |
 
