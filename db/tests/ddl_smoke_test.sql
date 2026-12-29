@@ -60,7 +60,7 @@ INSERT INTO exercise (name, mode, starting_pose, difficulty, rep_duration_sec) V
   ('Standing balance', 'static',  'balance',  2, 15),   -- id 4
   ('Cat-cow',          'dynamic', 'quadruped', 1, 4);   -- id 5
 UPDATE exercise SET is_symmetric = false WHERE id IN (2, 3);
-INSERT INTO exercise_muscle VALUES (2, 1, true), (3, 1, true), (1, 2, true);
+INSERT INTO exercise_muscle VALUES (2, 1, true, 1), (3, 1, true, 1), (1, 2, true, 1);
 -- deep lunge: knee is not its primary joint, but carries a high load
 INSERT INTO exercise_joint (exercise_id, joint_id, is_primary, load_level) VALUES
   (2, 1, false, 'high'), (3, 1, true, 'low'), (1, 2, true, 'medium');
@@ -411,6 +411,12 @@ SELECT pg_temp.expect_true('starting pose: all nine library values are accepted'
   (SELECT array_agg(v::text ORDER BY v::text) = ARRAY['balance','downward_dog','front_split','kneeling','prone',
                                                  'quadruped','seated','standing','supine']
      FROM unnest(enum_range(NULL::starting_pose)) v));
+SELECT pg_temp.expect_fail('a main muscle needs its place in the order',
+  $q$INSERT INTO exercise_muscle VALUES (4, 1, true, NULL)$q$);
+SELECT pg_temp.expect_fail('a secondary muscle has no place in the order',
+  $q$INSERT INTO exercise_muscle VALUES (4, 1, false, 1)$q$);
+SELECT pg_temp.expect_fail('one main goal per exercise',
+  $q$INSERT INTO exercise_muscle VALUES (2, 2, true, 1)$q$);
 SELECT pg_temp.expect_fail('joint load level is required',
   $q$INSERT INTO exercise_joint (exercise_id, joint_id, is_primary) VALUES (4,1,true)$q$);
 SELECT pg_temp.expect_fail('compensation not self',

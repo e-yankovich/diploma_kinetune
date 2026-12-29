@@ -126,7 +126,9 @@ def _rec_exercise(ex: Exercise, units: dict[str, int]) -> RecExercise:
         is_symmetric=ex.is_symmetric,
         is_active=ex.is_active,
         area_loads=area_loads,
-        main_muscles=frozenset(m.muscle_id for m in ex.muscles if m.is_primary),
+        main_muscles=tuple(
+            m.muscle_id for m in sorted((m for m in ex.muscles if m.is_primary), key=lambda m: m.target_order)
+        ),
         main_areas=frozenset(main_areas),
         all_areas=frozenset(all_areas),
         families=frozenset(f.id for f in ex.families),

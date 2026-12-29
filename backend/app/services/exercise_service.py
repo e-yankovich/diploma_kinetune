@@ -84,7 +84,9 @@ class ExerciseService:
             ],
             muscles=[
                 MuscleRef(muscle=m.muscle.name, is_primary=m.is_primary)
-                for m in sorted(ex.muscles, key=lambda m: (not m.is_primary, m.muscle.name))
+                for m in sorted(
+                    ex.muscles, key=lambda m: (not m.is_primary, m.target_order or 0, m.muscle.name)
+                )
             ],
             compensations=[
                 ExerciseRef.model_validate(c) for c in sorted(ex.compensations, key=lambda c: c.name)

@@ -55,16 +55,16 @@ test.describe('Plans', () => {
     await expect(picker.getByText(/In plan · Warm-up/)).toHaveCount(2);
     await expect(picker.locator('.filter-pills select')).toHaveCount(5);
     // the count tells that there is more, and "Show more" really brings every exercise
-    // (98 of the library's 99: the test data takes one out)
+    // (99 of the library's 100: the test data takes one out)
     const pickerNames = picker.locator('.picker__name');
-    await expect(picker.getByText('20 of 98 exercises')).toBeVisible();
+    await expect(picker.getByText('20 of 99 exercises')).toBeVisible();
     await page.screenshot({ path: `reports/picker-${testInfo.project.name}.png` });
-    for (const shown of [40, 60, 80, 98]) {
+    for (const shown of [40, 60, 80, 99]) {
       await picker.getByRole('button', { name: 'Show more' }).click();
-      await expect(picker.getByText(`${shown} of 98 exercises`)).toBeVisible();
+      await expect(picker.getByText(`${shown} of 99 exercises`)).toBeVisible();
     }
     await expect(picker.getByRole('button', { name: 'Show more' })).toHaveCount(0);
-    expect(new Set(await pickerNames.allTextContents()).size).toBe(98);
+    expect(new Set(await pickerNames.allTextContents()).size).toBe(99);
     await picker.getByLabel('Starting pose').selectOption('seated');
     await expect(picker.getByText('Ankle Circles – Standing')).toHaveCount(0);
     await expect(picker.getByText('Ankle Circles – Seated')).toBeVisible();

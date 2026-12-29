@@ -1,7 +1,7 @@
 """The recommendations BR9–BR11 (US4.1, US4.2): pure functions, no database.
 
-The rules are those of the `rule` table, the source of truth (migration 0007,
-decided by the author on 17 Dec 2026; docs/business-rules.md, "Recommendation
+The rules are those of the `rule` table, the source of truth (migrations 0007 and 0010,
+decided by the author on 17 and 29 Dec 2026; docs/business-rules.md, "Recommendation
 details"). In short:
 
 - Triggers (BR9, BR10). Each factor is counted separately: discomfort in a body
@@ -15,16 +15,15 @@ details"). In short:
   left/right pair of one exercise in one phase; it gets at most one
   recommendation with all its factors. If any factor calls for a replacement,
   it is a replacement, otherwise an alternative. One variant is shown.
-- Candidates (BR11). A direct neighbour in the graphs: a member of one of the
-  original's families, or a direct regression (an edge candidate -> original;
-  from another family only a manual one). Never harder (an edge original ->
-  candidate). It shares a main muscle, is active, is not in the plan and not the
-  candidate of a place above; for one side or a pair it is asymmetric.
-- Cascade. Each factor has its steps; with several factors step N meets step N
-  of every factor (its last step if it has fewer). On each step first a
-  same-level variation (a family member with no edge either way), then a
-  regression. The candidate never adds a factor the original does not trigger
-  and is never difficulty 3 when low energy or poor sleep was reported.
+- Candidates (BR11, revised 29 Dec 2026). A direct neighbour in the graphs: a
+  member of one of the original's families, or a direct regression (an edge
+  candidate -> original; from another family only a manual one). Never harder:
+  no edge original -> candidate and no higher difficulty. It shares a main
+  muscle, is active, is not in the plan and not the candidate of a place above;
+  for one side or a pair it is asymmetric.
+- It fits every factor of the place: a lower load on each reported body part
+  that fired; with low energy or poor sleep never difficulty 3 and never the
+  balance pose. It never adds a factor the original does not trigger.
 - Plan rules. The candidate keeps BR2–BR6 for any set of the coach's decisions
   on this and the places above: every place with a recommendation ends with
   either variant, so a rule must hold for both (worst case). BR5 counts only
@@ -36,9 +35,14 @@ details"). In short:
   sides (asymmetric, side both) has an even number: an odd one goes up by one,
   and it changes two at a time (28 Dec 2026). If no number fits, the one
   closest to the target is kept (the session check shows BR8 later).
-- Ranking inside a step: lower load on the reported body parts, the original's
-  own family first, the same starting pose, the same mode, more shared main
-  muscles, fewer repetition changes, then the name.
+- Ranking: a little easier, not the easiest. The goal (the first main muscle of
+  the original, else the second, …), the difficulty (medium for a medium or
+  hard original, easy last), the same mode (for a static original only when an
+  earlier exercise of the plan works this goal dynamically, else dynamic first;
+  not for relaxation), more shared main muscles, the original's own family,
+  symmetric for symmetric and one-sided for one-sided, the same starting pose
+  (else the pose of the exercise planned right before it in the class), a lower
+  load on the reported body parts, fewer repetition changes, then the name.
 - Nothing found: a warning with general advice (BR11).
 
 Durations: the database gives the duration of one repetition of an exercise for
@@ -46,16 +50,16 @@ each side (item_duration_sec(1, ...), the only implementation of the formula);
 an item lasts reps x that unit.
 """
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 
 from app.services.plan_check import DURATION_TOLERANCE_SEC, STATIC_SHARE_LIMIT, pair_groups
 
+HARD, MEDIUM = 3, 2  # difficulty
 HIGH = 3  # load levels as numbers: low 1, medium 2, high 3 (no load = 0)
 LOAD_LEVELS = {"low": 1, "medium": 2, "high": 3}
 MAX_REPS = 200  # the same limit as the plan builder API
 DISCOMFORT, LOW_ENERGY, POOR_SLEEP = "discomfort", "low_energy", "poor_sleep"
-VARIATION, REGRESSION = "variation", "regression"
 ALTERNATIVE, REPLACEMENT = "alternative", "replacement"
 RULE_ALTERNATIVE, RULE_REPLACEMENT, RULE_WARNING = 9, 10, 11
 
@@ -70,7 +74,7 @@ class RecExercise:
     is_symmetric: bool
     is_active: bool
     area_loads: Mapping[int, int]  # body area -> highest load of its joints (1..3)
-    main_muscles: frozenset[int]
+    main_muscles: tuple[int, ...]  # in the order of the goals: the first is the main one
     main_areas: frozenset[int]  # body areas of the main joints and main muscles (BR4)
     all_areas: frozenset[int]  # body areas of all joints and muscles (BR4)
     families: frozenset[int]
@@ -171,19 +175,9 @@ class _Place:
         return self.variants() if self.form == REPLACEMENT else [self.original]
 
 
-@dataclass(frozen=True)
-class _Step:
-    """One step of a factor's cascade: which candidate types and which condition."""
-
-    types: tuple[str, ...]
-    test: Callable[[RecExercise], bool]
-    detail: str | None  # why the candidate fits, for the explanation
-
-
 @dataclass
 class _Option:
     exercise: RecExercise
-    type: str
     reps_delta: int
     rank: tuple
 
@@ -199,9 +193,6 @@ class _Library:
         for e in self.edges:
             self.easier.setdefault(e.harder, {})[e.easier] = e.is_manual
             self.harder.setdefault(e.easier, set()).add(e.harder)
-
-    def linked(self, a: int, b: int) -> bool:
-        return b in self.harder.get(a, ()) or a in self.harder.get(b, ())
 
 
 def _factor_name(f: Factor, area_names: Mapping[int, str]) -> str:
@@ -238,7 +229,7 @@ def _place_factors(ex: RecExercise, counts: Counts) -> list[Factor]:
         for area, n in sorted(counts.discomfort.items())
         if n > 0 and ex.load_on(area) >= HIGH
     ]
-    if ex.is_balance or ex.difficulty == 3:
+    if ex.is_balance or ex.difficulty == HARD:
         found += [
             Factor(k, None, n)
             for k, n in ((LOW_ENERGY, counts.low_energy), (POOR_SLEEP, counts.poor_sleep))
@@ -252,50 +243,19 @@ def _form(factors: list[Factor], base: int) -> str:
     return REPLACEMENT if replace else ALTERNATIVE
 
 
-def _cascades(
-    original: RecExercise, factors: list[Factor], area_names: Mapping[int, str]
-) -> list[list[_Step]]:
-    """The steps of each factor (BR11). Low energy and poor sleep share the same cascade."""
-    cascades: list[list[_Step]] = []
-    for f in factors:
-        if f.kind != DISCOMFORT:
-            continue
-        area, name = f.body_area_id, area_names[f.body_area_id].lower()
-        own = original.load_on(area)
-        cascades.append(
-            [
-                _Step((VARIATION, REGRESSION), lambda c, a=area: c.load_on(a) == 0, f"no load on the {name}"),
-                _Step(
-                    (VARIATION, REGRESSION),
-                    lambda c, a=area, o=own: c.load_on(a) < o,
-                    f"a lower load on the {name}",
-                ),
-                _Step((REGRESSION,), lambda c: True, None),
-            ]
-        )
-    if any(f.kind != DISCOMFORT for f in factors):
-        if original.is_balance:
-            cascades.append(
-                [
-                    _Step((VARIATION,), lambda c: not c.is_balance, "no balance needed"),
-                    _Step((REGRESSION,), lambda c: not c.is_balance, "no balance needed"),
-                    _Step((REGRESSION,), lambda c: True, None),
-                ]
-            )
-        if original.difficulty == 3:
-            cascades.append([_Step((REGRESSION,), lambda c: True, "a lower difficulty")])
-    return cascades
+def _goal(original: RecExercise, cand: RecExercise) -> int:
+    """Which goal of the original the candidate keeps: 0 = the main one (they share a muscle)."""
+    return next(n for n, m in enumerate(original.main_muscles) if m in cand.main_muscles)
 
 
-def _merged_steps(cascades: list[list[_Step]]) -> list[tuple[tuple[str, ...], list[_Step]]]:
-    """Step N of the card = step N of every factor (its last one if it has fewer)."""
-    merged = []
-    for n in range(max(len(c) for c in cascades)):
-        steps = [c[min(n, len(c) - 1)] for c in cascades]
-        types = tuple(t for t in (VARIATION, REGRESSION) if all(t in s.types for s in steps))
-        if types:
-            merged.append((types, steps))
-    return merged
+def _eases(original: RecExercise, cand: RecExercise, factors: list[Factor]) -> bool:
+    """The candidate is easier in what was reported (BR11), for every factor of the place."""
+    return all(
+        cand.load_on(f.body_area_id) < original.load_on(f.body_area_id)
+        if f.kind == DISCOMFORT
+        else cand.difficulty < HARD and not cand.is_balance
+        for f in factors
+    )
 
 
 class _Planner:
@@ -431,19 +391,15 @@ class _Planner:
 
     # ---- the candidate search ----
 
-    def _candidate_type(self, original: RecExercise, cand: RecExercise) -> str | None:
-        if cand.id in self.library.harder.get(original.id, ()):
-            return None  # a harder version is never offered
-        manual = self.library.easier.get(original.id, {}).get(cand.id)
-        shares_family = bool(original.families & cand.families)
-        if manual is not None and (shares_family or manual):
-            return REGRESSION
-        if shares_family and not self.library.linked(original.id, cand.id):
-            return VARIATION
-        return None
+    def _is_neighbour(self, original: RecExercise, cand: RecExercise) -> bool:
+        """A family member or a direct regression (another family: manual only), never harder."""
+        if cand.difficulty > original.difficulty or cand.id in self.library.harder.get(original.id, ()):
+            return False
+        manual = self.library.easier.get(original.id, {}).get(cand.id, False)
+        return manual or bool(original.families & cand.families)
 
     def _allowed(self, place: _Place, factors: list[Factor], cand: RecExercise) -> bool:
-        """Conditions for every step: active, a main muscle, not in the plan, no new factor."""
+        """Active, a shared main muscle, not in the plan, a neighbour, easier, no new factor."""
         original = place.original
         if (
             not cand.is_active
@@ -452,7 +408,9 @@ class _Planner:
             or cand.id in self.proposed
         ):
             return False
-        if not cand.main_muscles & original.main_muscles:
+        if not set(cand.main_muscles) & set(original.main_muscles):
+            return False
+        if not self._is_neighbour(original, cand) or not _eases(original, cand, factors):
             return False
         if place.side != "both" and cand.is_symmetric:
             return False
@@ -461,41 +419,63 @@ class _Planner:
             if n > 0 and area not in own_areas and cand.load_on(area) >= HIGH:
                 return False
         if self.counts.low_energy or self.counts.poor_sleep:
-            if cand.difficulty == 3:
+            if cand.difficulty == HARD:
                 return False
             if cand.is_balance and not original.is_balance:
                 return False
         return True
 
+    def _wanted_mode(self, place: _Place, cand: RecExercise) -> str:
+        """The mode of the original; for a static one dynamic, unless an earlier place works the
+        goal dynamically whatever the coach decides (relaxation needs no preparation)."""
+        original = place.original
+        if original.mode != "static" or original.is_relaxation:
+            return original.mode
+        goal = original.main_muscles[_goal(original, cand)]
+        prepared = any(
+            p.first_seq < place.first_seq
+            and all(v.mode == "dynamic" and goal in v.main_muscles for v in p.variants())
+            for p in self.places
+        )
+        return "static" if prepared else "dynamic"
+
+    def _pose_change(self, place: _Place, cand: RecExercise) -> int:
+        """0 = the starting pose of the original, 1 = of the exercise planned right before it (in
+        any phase, whatever is proposed for it), 2 = another one: the group changes the pose."""
+        if cand.starting_pose == place.original.starting_pose:
+            return 0
+        before = max(
+            (p for p in self.places if p.first_seq < place.first_seq),
+            key=lambda p: p.first_seq,
+            default=None,
+        )
+        return 1 if before and cand.starting_pose == before.original.starting_pose else 2
+
     def _rank(self, place: _Place, factors: list[Factor], cand: RecExercise, change: int) -> tuple:
         original = place.original
         areas = [f.body_area_id for f in factors if f.kind == DISCOMFORT]
         return (
-            max((cand.load_on(a) for a in areas), default=0),
+            _goal(original, cand),
+            abs(cand.difficulty - min(original.difficulty, MEDIUM)),
+            0 if cand.mode == self._wanted_mode(place, cand) else 1,
+            -len(set(cand.main_muscles) & set(original.main_muscles)),
             0 if original.families & cand.families else 1,
-            0 if cand.starting_pose == original.starting_pose else 1,
-            0 if cand.mode == original.mode else 1,
-            -len(cand.main_muscles & original.main_muscles),
+            0 if cand.is_symmetric == original.is_symmetric else 1,
+            self._pose_change(place, cand),
+            max((cand.load_on(a) for a in areas), default=0),
             abs(change),
             cand.name,
         )
 
-    def search(self, place: _Place, factors: list[Factor], form: str, area_names: Mapping[int, str]):
-        """The first step of the merged cascade that finds a candidate: (option, steps) or None."""
-        pool = [c for c in self.library.exercises.values() if self._allowed(place, factors, c)]
-        for types, steps in _merged_steps(_cascades(place.original, factors, area_names)):
-            for kind in types:
-                options = []
-                for cand in pool:
-                    if self._candidate_type(place.original, cand) != kind:
-                        continue
-                    if not all(s.test(cand) for s in steps) or not self._keeps_rules(place, cand, form):
-                        continue
-                    change = self._reps_change(place, cand)
-                    options.append(_Option(cand, kind, change, self._rank(place, factors, cand, change)))
-                if options:
-                    return min(options, key=lambda o: o.rank), steps
-        return None
+    def search(self, place: _Place, factors: list[Factor], form: str) -> _Option | None:
+        """The first candidate in the ranking that keeps the plan rules."""
+        options = []
+        for cand in self.library.exercises.values():
+            if not self._allowed(place, factors, cand) or not self._keeps_rules(place, cand, form):
+                continue
+            change = self._reps_change(place, cand)
+            options.append(_Option(cand, change, self._rank(place, factors, cand, change)))
+        return min(options, key=lambda o: o.rank, default=None)
 
     def accept(self, place: _Place, option: _Option, form: str) -> None:
         place.candidate, place.form = option.exercise, form
@@ -503,19 +483,20 @@ class _Planner:
         self.proposed.add(option.exercise.id)
 
 
-def _reason(place: _Place, option: _Option, steps: list[_Step]) -> str:
-    cand = option.exercise
-    if option.type == VARIATION:
-        level = "same level, another execution"
-    elif place.original.families & cand.families:
-        level = "a gentler version of the same stretch"
-    else:
-        level = "an easier exercise"
-    details = []
-    for s in steps:
-        if s.detail and s.detail not in details:
-            details.append(s.detail)
-    text = ", ".join([level, *details])
+def _reason(place: _Place, option: _Option, factors: list[Factor], area_names: Mapping[int, str]) -> str:
+    """Why the candidate fits: the goal, the difficulty, what gets easier, the repetitions."""
+    original, cand = place.original, option.exercise
+    details = [
+        "same target muscle" if _goal(original, cand) == 0 else "works another of its main muscles",
+        "same difficulty" if cand.difficulty == original.difficulty else "a lower difficulty",
+    ]
+    for f in factors:
+        if f.kind == DISCOMFORT:
+            load = "a lower load" if cand.load_on(f.body_area_id) else "no load"
+            details.append(f"{load} on the {area_names[f.body_area_id].lower()}")
+    if original.is_balance and any(f.kind != DISCOMFORT for f in factors):
+        details.append("no balance needed")
+    text = ", ".join(details)
     if option.reps_delta:
         first = place.items[0]
         side = " per side" if len(place.items) > 1 else ""
@@ -553,9 +534,9 @@ def recommend(
         if not factors:
             continue
         form = _form(factors, counts.base)
-        found = planner.search(place, factors, form, area_names)
+        option = planner.search(place, factors, form)
         first, pair = place.items[0], (place.items[1] if len(place.items) > 1 else None)
-        if found is None:
+        if option is None:
             names = _and_list([_factor_name(f, area_names) for f in factors])
             result.append(
                 Recommendation(
@@ -571,7 +552,6 @@ def recommend(
                 )
             )
             continue
-        option, steps = found
         planner.accept(place, option, form)
         rule = RULE_REPLACEMENT if form == REPLACEMENT else RULE_ALTERNATIVE
         result.append(
@@ -588,7 +568,7 @@ def recommend(
                     factors=factors_text(factors, counts.base, area_names),
                     candidate=option.exercise.name,
                     exercise=place.original.name,
-                    reason=_reason(place, option, steps),
+                    reason=_reason(place, option, factors, area_names),
                 ),
             )
         )

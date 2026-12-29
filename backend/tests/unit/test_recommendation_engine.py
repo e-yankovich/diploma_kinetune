@@ -1,6 +1,6 @@
 """The recommendations BR9–BR11 as pure functions (no database).
 
-Each test builds a small library around one rule decided on 17 Dec 2026
+Each test builds a small library around one rule decided on 17 or 29 Dec 2026
 (docs/business-rules.md, "Recommendation details").
 """
 
@@ -52,7 +52,7 @@ def ex(
         is_symmetric=symmetric,
         is_active=active,
         area_loads={a: LOADS[level] for a, level in (loads or {}).items()},
-        main_muscles=frozenset(muscles),
+        main_muscles=muscles,
         main_areas=areas,
         all_areas=areas,
         families=frozenset(families),
@@ -187,68 +187,142 @@ class TestCandidates:
         assert found[0].rule_id == 11
 
 
-class TestCascade:
-    def test_discomfort_no_load_before_a_lower_load_before_any_regression(self):
-        lunge = ex(1, loads={KNEE: "high"})
-        lower = ex(2, "Lower", loads={KNEE: "medium"})
-        none = ex(3, "None", loads={})
-        regression = ex(4, "Regression", loads={KNEE: "high"}, families=(9,))
-        edges = [Edge(4, 1, True)]
-        library = [lunge, lower, none, regression]
-        assert run([item(1, 1)], library, counts(knee=4), edges=edges)[0].candidate_id == 3
-        assert run([item(1, 1)], library[:2] + library[3:], counts(knee=4), edges=edges)[0].candidate_id == 2
-        found = run([item(1, 1)], [lunge, regression], counts(knee=4), edges=edges)
-        assert found[0].candidate_id == 4 and "an easier exercise" in found[0].explanation
+class TestChoice:
+    """A little easier with the same goal, not the easiest one (29 Dec 2026)."""
 
-    def test_a_same_level_variation_before_a_regression_on_each_step(self):
-        lunge = ex(1, loads={KNEE: "high"})
-        regression = ex(2, "A regression", loads={})
-        variation = ex(3, "Z variation", loads={})
-        found = run([item(1, 1)], [lunge, regression, variation], counts(knee=4), edges=[Edge(2, 1, False)])
+    def test_the_goal_comes_before_everything_else(self):
+        dog = ex(1, difficulty=3, loads={KNEE: "high"}, muscles=(HAM, QUAD))
+        other = ex(2, "A other goal", difficulty=2, muscles=(QUAD,))
+        goal = ex(3, "Z goal", difficulty=1, mode="static", loads={KNEE: "medium"}, muscles=(HAM,))
+        found = run([item(9, 90), item(10, 1)], [WARM, dog, other, goal], counts(knee=4))
+        assert found[0].candidate_id == 3 and "same target muscle" in found[0].explanation
+
+    def test_the_second_goal_when_nothing_keeps_the_first(self):
+        dog = ex(1, loads={KNEE: "high"}, muscles=(HAM, QUAD, GLUTE))
+        second, third = ex(2, "Z second", muscles=(QUAD,)), ex(3, "A third", muscles=(GLUTE,))
+        found = run([item(1, 1)], [dog, second, third], counts(knee=4))
+        assert found[0].candidate_id == 2 and "works another of its main muscles" in found[0].explanation
+
+    def test_medium_before_easy_and_before_hard(self):
+        def pick(original: int, *levels: int) -> int | None:
+            place = ex(1, difficulty=original, loads={KNEE: "high"})
+            others = [ex(10 + n, difficulty=n) for n in levels]
+            found = run([item(1, 1)], [place, *others], counts(knee=4))[0]
+            return found.candidate_id and found.candidate_id - 10
+
+        assert pick(3, 1, 2, 3) == 2
+        assert pick(2, 1, 2, 3) == 2
+        assert pick(2, 1, 3) == 1  # easy only when there is no medium one
+        assert pick(2, 3) is None  # never a higher difficulty
+        assert pick(1, 1, 2) == 1
+
+    def test_a_lower_load_is_enough_but_it_must_be_lower(self):
+        lunge = ex(1, difficulty=3, loads={KNEE: "high"})
+        medium = ex(2, difficulty=2, loads={KNEE: "medium"})
+        unloaded = ex(3, difficulty=1)
+        found = run([item(1, 1)], [lunge, medium, unloaded], counts(knee=4))
+        assert found[0].candidate_id == 2
+        assert "a lower difficulty, a lower load on the knee" in found[0].explanation
+        same_load = ex(4, difficulty=2, loads={KNEE: "high"})
+        assert run([item(1, 1)], [lunge, same_load], counts(knee=4))[0].rule_id == 11
+
+    def test_no_balance_and_no_difficulty_3_with_energy_or_sleep(self):
+        tree = ex(1, pose="balance", difficulty=2)
+        other_tree = ex(2, pose="balance")
+        assert run([item(1, 1)], [tree, other_tree], counts(low_energy=4))[0].rule_id == 11
+        found = run([item(1, 1)], [tree, other_tree, ex(3)], counts(low_energy=4))
+        assert found[0].candidate_id == 3 and "no balance needed" in found[0].explanation
+        hard, hard_too = ex(4, difficulty=3), ex(5, difficulty=3)
+        assert run([item(1, 4)], [hard, hard_too], counts(poor_sleep=4))[0].rule_id == 11
+        assert (
+            run([item(1, 4)], [hard, hard_too, ex(6, difficulty=2)], counts(poor_sleep=4))[0].candidate_id
+            == 6
+        )
+
+    def test_every_factor_is_met(self):
+        hard = ex(1, difficulty=3, loads={KNEE: "high"})
+        still_loaded = ex(2, difficulty=2, loads={KNEE: "high"})
+        assert run([item(1, 1)], [hard, still_loaded], counts(knee=1, low_energy=4))[0].rule_id == 11
+        found = run([item(1, 1)], [hard, still_loaded, ex(3)], counts(knee=1, low_energy=4))
         assert found[0].candidate_id == 3
-        assert "same level, another execution, no load on the knee" in found[0].explanation
 
-    def test_balance_variation_then_regression_without_balance_then_any_regression(self):
-        tree = ex(1, pose="balance")
-        tree_variation = ex(2, pose="balance")
-        tree_regression = ex(3, pose="balance")
-        found = run(
-            [item(1, 1)],
-            [tree, tree_variation, tree_regression],
-            counts(low_energy=4),
-            edges=[Edge(3, 1, False)],
-        )
-        assert found[0].candidate_id == 3  # step 3: any regression, balance allowed
-        standing = ex(4, pose="standing")
-        found = run(
-            [item(1, 1)], [tree, tree_regression, standing], counts(low_energy=4), edges=[Edge(3, 1, False)]
-        )
-        assert found[0].candidate_id == 4 and "no balance needed" in found[0].explanation
-
-    def test_difficulty_3_needs_a_regression_never_a_variation(self):
-        hard = ex(1, difficulty=3)
-        same = ex(2, difficulty=3)
-        easier = ex(3, difficulty=2)
-        variation = ex(4, difficulty=2)
-        found = run(
-            [item(1, 1)], [hard, same, easier, variation], counts(poor_sleep=4), edges=[Edge(3, 1, False)]
-        )
-        assert found[0].candidate_id == 3
-
-    def test_with_energy_or_sleep_reported_never_difficulty_3(self):
-        lunge = ex(1, loads={KNEE: "high"})
-        hard = ex(2, difficulty=3)
-        assert run([item(1, 1)], [lunge, hard], counts(knee=4, low_energy=1))[0].rule_id == 11
-
-    def test_ranking_own_family_pose_mode_muscles_then_name(self):
+    def test_then_mode_shared_muscles_family_pose_load_and_name(self):
         lunge = ex(1, pose="kneeling", loads={KNEE: "high"}, muscles=(HAM, QUAD))
-        b = ex(2, "B", pose="standing")
-        a = ex(3, "A", pose="standing")
-        kneeling = ex(4, "Kneeling", pose="kneeling")
-        assert run([item(1, 1)], [lunge, b, a, kneeling], counts(knee=4))[0].candidate_id == 4
-        assert run([item(1, 1)], [lunge, b, a], counts(knee=4))[0].candidate_id == 3
-        both = ex(5, "Both muscles", muscles=(HAM, QUAD))
-        assert run([item(1, 1)], [lunge, b, a, both], counts(knee=4))[0].candidate_id == 5
+        b = ex(2, "B", loads={KNEE: "low"})
+        a = ex(3, "A", loads={KNEE: "low"})
+        ladder = [
+            a,  # the name
+            ex(4, "No load"),
+            ex(5, "Pose", pose="kneeling", loads={KNEE: "low"}),
+            ex(6, "Muscles", muscles=(HAM, QUAD), loads={KNEE: "low"}),
+        ]
+        library = [lunge, b]
+        for better in ladder:
+            library.append(better)
+            assert run([item(1, 1)], library, counts(knee=4))[0].candidate_id == better.id
+        static = ex(7, "A static", mode="static", muscles=(HAM, QUAD), pose="kneeling")
+        found = run([item(9, 90), item(10, 1)], [WARM, *library, static], counts(knee=4))
+        assert found[0].candidate_id == 6
+
+    def test_symmetric_for_symmetric_and_one_sided_for_one_sided(self):
+        for symmetric in (True, False):
+            lunge = ex(1, symmetric=symmetric, loads={KNEE: "high"})
+            other = ex(2, "A other", symmetric=not symmetric)
+            like = ex(3, "Z like the original", symmetric=symmetric, pose="seated")
+            assert run([item(1, 1)], [lunge, other, like], counts(knee=4))[0].candidate_id == 3
+            # nothing like it: the other kind is taken
+            assert run([item(1, 1)], [lunge, other], counts(knee=4))[0].candidate_id == 2
+
+    def test_static_for_static_only_after_dynamic_work_for_the_same_goal(self):
+        hold = ex(1, mode="static", loads={KNEE: "high"}, muscles=(HAM, QUAD))
+        dynamic = ex(2, "Z dynamic", muscles=(HAM,))
+        static = ex(3, "A static", mode="static", muscles=(HAM,))
+        ham = ex(80, muscles=(HAM,), families=(7,))
+        quad = ex(81, muscles=(QUAD,), families=(7,))
+        ham_static = ex(82, mode="static", muscles=(HAM,), families=(7,))
+        library = [hold, dynamic, static, ham, quad, ham_static]
+
+        def pick(*plan, exercises=library):
+            return run(list(plan), exercises, counts(knee=4))[-1].candidate_id
+
+        assert pick(item(1, 80), item(2, 1)) == 3
+        assert pick(item(1, 80, phase="warm_up"), item(2, 1)) == 3
+        # another muscle, a static exercise or a later one does not prepare the goal
+        assert pick(item(1, 81), item(2, 1)) == 2
+        assert pick(item(1, 81), item(2, 82), item(3, 1)) == 2
+        assert pick(item(1, 81), item(2, 1), item(3, 80)) == 2
+        # relaxation stays static
+        rest = ex(1, mode="static", loads={KNEE: "high"}, relaxation=True)
+        rest_static = ex(3, "Z static", mode="static", relaxation=True)
+        assert pick(item(1, 81), item(2, 1), exercises=[rest, dynamic, rest_static, quad]) == 3
+
+    def test_without_the_same_pose_the_pose_of_the_exercise_before_it(self):
+        lunge = ex(1, pose="kneeling", loads={KNEE: "high"})
+        a_prone = ex(2, "A", pose="prone")
+        z_seated = ex(3, "Z", pose="seated")
+        before = ex(80, pose="seated", families=(7,))
+        earlier = ex(81, pose="prone", families=(7,))
+        library = [lunge, a_prone, z_seated, before, earlier]
+
+        def pick(*plan, exercises=library):
+            return run(list(plan), exercises, counts(knee=4))[-1].candidate_id
+
+        assert pick(item(1, 1)) == 2  # the first exercise of the class: the name decides
+        assert pick(item(1, 81), item(2, 80), item(3, 1)) == 3  # only the one right before counts
+        assert pick(item(1, 80), item(2, 81), item(3, 1)) == 2
+        assert pick(item(1, 80, phase="warm_up"), item(2, 1)) == 3  # also from the phase before
+        # the same pose as the original still comes first
+        kneeling = ex(4, "Z kneeling", pose="kneeling")
+        assert pick(item(1, 80), item(2, 1), exercises=[*library, kneeling]) == 4
+
+    def test_the_pose_before_is_the_planned_one_even_if_a_change_is_proposed_there(self):
+        squat = ex(1, pose="seated", loads={KNEE: "high"}, families=(5,))
+        squat_easier = ex(2, pose="supine", families=(5,))
+        lunge = ex(3, pose="kneeling", loads={KNEE: "high"})
+        a_supine, z_seated = ex(4, "A", pose="supine"), ex(5, "Z", pose="seated")
+        library = [squat, squat_easier, lunge, a_supine, z_seated]
+        found = run([item(1, 1), item(2, 3)], library, counts(knee=4))
+        assert [r.candidate_id for r in found] == [2, 5]
 
 
 class TestPlanRules:

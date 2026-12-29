@@ -73,7 +73,10 @@ def make_exercise(
             SimpleNamespace(joint=SimpleNamespace(name=j), is_primary=p, load_level=load)
             for j, p, load in joints
         ],
-        muscles=[SimpleNamespace(muscle=SimpleNamespace(name=m), is_primary=p) for m, p in muscles],
+        muscles=[
+            SimpleNamespace(muscle=SimpleNamespace(name=m), is_primary=p, target_order=n if p else None)
+            for n, (m, p) in enumerate(muscles, start=1)
+        ],
         compensations=list(compensations),
     )
 

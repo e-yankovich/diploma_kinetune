@@ -101,7 +101,7 @@ Header in row 1, one exercise per row. Empty rows are skipped (a row with only N
 | Family 1–3 | Family names → `exercise_family` (created if new) + `exercise_family_member` | Optional; the same family twice in a row is an error |
 | Mode | `exercise.mode` | `dynamic`, `static` or `stato_dynamic` |
 | Starting pose | `exercise.starting_pose` | Sheet labels with spaces become enum codes: `downward dog` → `downward_dog`, `front split` → `front_split`. Allowed: seated, standing, balance, quadruped, downward dog, supine, prone, kneeling, front split. |
-| Symmetric | `exercise.is_symmetric` | `yes` / `no` |
+| Symmetric | `exercise.is_symmetric` | `yes` = both sides work at the same time; `no` = one side (or direction) at a time, also when they take turns |
 | Difficulty | `exercise.difficulty` | 1, 2 or 3 (text `'1` is accepted) |
 | Rep duration (sec) | `exercise.rep_duration_sec` | Whole number > 0; fractions are rejected |
 | Compensation exercise 1–5 | Exercise names → `exercise_compensation` | Must exist in the sheet and be active; not the exercise itself |
@@ -109,11 +109,11 @@ Header in row 1, one exercise per row. Empty rows are skipped (a row with only N
 | Main joint 1–2 | Joint names → `exercise_joint` (`is_primary = true`) | Names as in the reference data (lower case) |
 | Secondary joint 1–3 | Joint names → `exercise_joint` (`is_primary = false`) | |
 | Load: *joint* (11 columns: cervical spine, shoulder, elbow, wrist, fingers, thoracic spine, lumbar spine, hip, knee, ankle, foot) | `exercise_joint.load_level` for that joint | `low` / `medium` / `high`; filled exactly for the listed joints |
-| Main muscle 1–4 | Muscle names → `exercise_muscle` (`is_primary = true`) | The stretched (target) muscle |
+| Main muscle 1–4 | Muscle names → `exercise_muscle` (`is_primary = true`) | The stretched (target) muscles in the order of importance: Main muscle 1 is the main goal (`target_order` = 1) |
 | Secondary muscle 1–3 | Muscle names → `exercise_muscle` (`is_primary = false`) | |
 | Notes | — | Ignored |
 
-The numbers in the column names exist only for the sheet. In the database each filled cell becomes one row of a junction table; only main vs secondary (`is_primary`) is stored.
+The numbers in the column names exist only for the sheet. In the database each filled cell becomes one row of a junction table; only main vs secondary (`is_primary`) is stored, and for main muscles their order (`target_order`).
 
 ### 2.2 Sheet "Progressions (manual)"
 
@@ -200,4 +200,4 @@ Example (family "ankle mobility"): every pair is a variation; in addition Ankle 
 
 ## 5. Current library (import of 25 Nov 2026)
 
-99 exercises (all active), 20 families, 150 family memberships, 228 joint links, 223 muscle links, 70 compensations; 595 variation pairs (derived from the families, not stored); 255 automatic progressions and 0 manual progressions stored in `exercise_relation`; all 255 progression pairs are also variations. Warnings: the families "hip mobility" and "wrist mobility" have one exercise each; this is intended by the author (DQ35 stays a warning).
+100 exercises (all active), 20 families, 155 family memberships, 230 joint links, 226 muscle links, 70 compensations; 639 variation pairs (derived from the families, not stored); 264 automatic progressions and 0 manual progressions stored in `exercise_relation`; all 264 progression pairs are also variations. Warnings: the families "hip mobility" and "wrist mobility" have one exercise each; this is intended by the author (DQ35 stays a warning).

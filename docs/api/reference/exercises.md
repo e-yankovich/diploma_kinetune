@@ -52,7 +52,7 @@ curl -s "http://localhost:8000/api/v1/exercises?body_area_id=9&mode=static&limit
       "starting_pose": "standing",
       "difficulty": 1,
       "is_symmetric": false,
-      "rep_duration_sec": 15,
+      "rep_duration_sec": 30,
       "is_active": true,
       "families": ["calf flexibility", "forward fold"]
     },
@@ -63,7 +63,7 @@ curl -s "http://localhost:8000/api/v1/exercises?body_area_id=9&mode=static&limit
       "starting_pose": "kneeling",
       "difficulty": 1,
       "is_symmetric": true,
-      "rep_duration_sec": 15,
+      "rep_duration_sec": 30,
       "is_active": true,
       "families": ["relaxation", "spinal flexion"]
     }
@@ -125,7 +125,7 @@ curl -s http://localhost:8000/api/v1/exercises/1
   "starting_pose": "balance",
   "difficulty": 1,
   "is_symmetric": false,
-  "rep_duration_sec": 2,
+  "rep_duration_sec": 6,
   "is_active": true,
   "families": ["ankle mobility"],
   "description": "Rotation of foot in circular motions from the ankle joint standing on one leg.",
@@ -156,7 +156,7 @@ How the lists are built:
 
 | Field | Source | Order |
 |---|---|---|
-| `joints`, `muscles` | Library links; `is_primary` = main joint / main (stretched) muscle | Main first, then by name |
+| `joints`, `muscles` | Library links; `is_primary` = main joint / main (stretched) muscle | Main first; joints by name, main muscles in the order of the goals (the first is the main goal) |
 | `compensations` | BR6: any one of them should follow the exercise in a plan | By name |
 | `variations` | Members of the exercise's families (one hop through the family) | By name |
 | `variations[].level` | `easier` if also a regression, `harder` if also a progression, otherwise `same_level` | — |

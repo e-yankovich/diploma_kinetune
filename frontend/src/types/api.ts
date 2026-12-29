@@ -16,6 +16,7 @@ export type VariationLevel = 'same_level' | 'easier' | 'harder';
 export type ExerciseSort = 'name' | 'difficulty';
 
 export const EXERCISE_MODES: readonly ExerciseMode[] = ['dynamic', 'static', 'stato_dynamic'];
+/** Poses of the library filter; no exercise starts in `front_split` now. */
 export const STARTING_POSES: readonly StartingPose[] = [
   'seated',
   'standing',
@@ -25,7 +26,6 @@ export const STARTING_POSES: readonly StartingPose[] = [
   'supine',
   'prone',
   'kneeling',
-  'front_split',
 ];
 
 export interface ExerciseRef {

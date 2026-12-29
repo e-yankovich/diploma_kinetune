@@ -55,7 +55,7 @@ The `rule` table is the source of truth for the rules (author, 17 Dec 2026); mig
 | 8 | Calculated duration within ±5 min of the plan's target; skipped without a target | The plan lasts {plan_minutes} min; the target is {target_minutes} min (allowed difference: 5 min). |
 | 9 | Alternative (from 1 participant up to < 50 % of the base, per factor): low energy / poor sleep → balance and difficulty-3 exercises; discomfort in a body part → exercises with a high load on a joint of it; no check-ins, no recommendations; keeps BR2–BR4, BR6, BR7 | {factors}. "{candidate}" is offered next to "{exercise}" for those who need it: {reason}. |
 | 10 | Replacement for the whole group (≥ 50 % of the base and ≥ 2 participants), same conditions as BR9; one recommendation per place (an item or a left/right pair) with all its factors; a notice when more than half of the main part is affected | {factors}. Replacing "{exercise}" with "{candidate}" for the whole group is suggested: {reason}. |
-| 11 | Candidate: same main muscle; a family member or a direct regression (one graph step); never a progression (harder version); not already in the plan or proposed above; keeps BR1–BR8 for any set of decisions; cascade, on each step first a same-level variation, then a regression; ranking inside a step; the candidate's reps change one at a time to stay within ±5 min; otherwise a warning with general advice | No suitable substitute for "{exercise}" was found in the library ({factor}). Consider fewer repetitions, a smaller amplitude or a slower pace. |
+| 11 | Candidate: same main muscle; a family member or a direct regression (one graph step); never a progression (harder version); not already in the plan or proposed above; keeps BR1–BR8 for any set of decisions; easier in everything reported (lower load; no difficulty 3 and no balance for low energy or poor sleep); ranking: goal, difficulty (medium first), mode, …; the candidate's reps change one at a time to stay within ±5 min; otherwise a warning with general advice | No suitable substitute for "{exercise}" was found in the library ({factor}). Consider fewer repetitions, a smaller amplitude or a slower pace. |
 
 Exercise families are not reference data: they are created by the library import.
 
@@ -65,7 +65,7 @@ Exercise families are not reference data: they are created by the library import
 
 Development, demo and test data only; never production. It is built **on top of the imported library**: exercises are referenced by name (`pg_temp.ex('…')`), never by id, so the file works with any import of the current workbook. If a name is missing, the seed stops with a clear message.
 
-**Run order:** migrations (0001–0009) → library import → seed:
+**Run order:** migrations (0001–0010) → library import → seed:
 
 ```bash
 docker compose up -d
@@ -89,14 +89,14 @@ All test accounts share the password `Test-Only-2026!` (argon2id hashes).
 
 | id | Title | Status | Target (min) | Calculated (min) | Locked | What it shows |
 |---|---|---|---|---|---|---|
-| 1 | Hips and hamstrings | reviewed | 40 | 39.8 | yes (S1, S2) | Main demo plan. Compensation **present** (Child's Pose after the quadriceps stretches, Kneeling Hip Shifts after Pigeon and Frog). Asymmetric exercise with **alternating sides in one item** (Ankle Circles – Standing, item 103) and as **two items** left/right (Half Split Hamstring Stretch – Static, 107/108). Uses Frog Stretch – Dynamic, which is deactivated later (**inactive exercise**). |
-| 2 | Back care | reviewed | 22 | 21.9 | yes — **by the closed session 3** (also the done S6) | Compensation **missing**: Supine Spinal Twist – Static (item 214) is followed by none of its compensating exercises (Knees to Chest, Happy Baby Pose): BR6 warning. |
-| 3 | Full body flow | reviewed | 20 | 20.3 | yes (by the done S5; the open S4 alone would not lock it) | Its only difficulty-3 exercise (Quadriceps Stretch – Half-Kneeling – Dynamic, item 309) has **no regression** in the library. |
-| 4 | Shoulders (work in progress) | draft | — | 2.1 | no | A draft without a target duration |
-| 5 | Splits preparation | completed | 45 | 5.3 | no | Completed, not reviewed; the target does not match the calculated duration (BR8 case for the plan check) |
-| 6 | Ankles and calves | reviewed | 8 | 8.0 | no | Reviewed but not used by any session; contains a stato-dynamic exercise |
-| 7 | Hips and hamstrings (copy) | draft | 40 | 39.8 | no | **Duplicate** of plan 1 made with `duplicate_plan(1)` (items 701–718) |
-| 8 | Evening relaxation | reviewed | 9 | 9.3 | yes (S7) | Plan of the deactivated coach |
+| 1 | Hips and hamstrings | reviewed | 78 | 78.0 | yes (S1, S2) | Main demo plan. Compensation **present** (Child's Pose after the quadriceps stretches, Kneeling Hip Shifts after Pigeon and Frog). Asymmetric exercise with **alternating sides in one item** (Ankle Circles – Standing, item 103) and as **two items** left/right (Half Split Hamstring Stretch – Static, 107/108). Uses Frog Stretch – Dynamic, which is deactivated later (**inactive exercise**). |
+| 2 | Back care | reviewed | 38 | 38.3 | yes — **by the closed session 3** (also the done S6) | Compensation **missing**: Supine Spinal Twist – Static (item 214) is followed by none of its compensating exercises (Knees to Chest, Happy Baby Pose): BR6 warning. |
+| 3 | Full body flow | reviewed | 38 | 38.4 | yes (by the done S5; the open S4 alone would not lock it) | Its only difficulty-3 exercise (Quadriceps Stretch – Half-Kneeling – Dynamic, item 309) has **no regression** in the library. |
+| 4 | Shoulders (work in progress) | draft | — | 3.2 | no | A draft without a target duration |
+| 5 | Splits preparation | completed | 45 | 13.0 | no | Completed, not reviewed; the target does not match the calculated duration (BR8 case for the plan check) |
+| 6 | Ankles and calves | reviewed | 16 | 15.5 | no | Reviewed but not used by any session; contains a stato-dynamic exercise |
+| 7 | Hips and hamstrings (copy) | draft | 78 | 78.0 | no | **Duplicate** of plan 1 made with `duplicate_plan(1)` (items 701–718) |
+| 8 | Evening relaxation | reviewed | 17 | 17.0 | yes (S7) | Plan of the deactivated coach |
 
 **Plan check results** (BR1–BR8, `GET /api/v1/plans/{id}/check`, API 0.5.0). The reviewed plans keep warnings on purpose: the rules only warn, and a coach can finish a plan anyway. Checked by `backend/tests/integration/test_plan_builder_db.py`.
 
@@ -106,7 +106,7 @@ All test accounts share the password `Test-Only-2026!` (argon2id hashes).
 | 2 | BR6: Supine Spinal Twist – Static (214) — **none follows** |
 | 3 | none (until 0007: BR6 for item 309, its compensation 6 items later) |
 | 4 | BR1: the cool-down is missing; BR6 ×2: no compensation follows items 401, 402 |
-| 5 | BR5: static 67 % of the main part (2 of 3 exercises: the left/right pair 503/504 counts as one, and 506); BR6 ×2: none follows 502 and the pair 503/504; BR8: 6 min vs target 45 min |
+| 5 | BR5: static 67 % of the main part (2 of 3 exercises: the left/right pair 503/504 counts as one, and 506); BR6 ×2: none follows 502 and the pair 503/504; BR8: 13 min vs target 45 min |
 | 6 | none: Constructive Rest – Static (606) has no dynamic spine exercise before it, but it is in the family "relaxation", so BR4 is not checked |
 | 7 | as plan 1 (a copy) |
 
@@ -126,7 +126,7 @@ Check-ins use the energy scale low / normal / high, and discomfort only in body 
 
 ### 2.4 Recommendations
 
-Every candidate comes from the graphs: it shares a family and a main (target) muscle with the original exercise and is **not a progression** (harder version) of it. "Step" refers to the BR11 cascade (business rules v2).
+Every candidate comes from the graphs: it shares a family and a main (target) muscle with the original exercise and is **not a progression** (harder version) of it. "Step" refers to the BR11 cascade used before migration 0010: the rows are written by hand and stay valid (same graphs, same muscle), but the backend would now choose by goal and difficulty.
 
 | id | Session | Item → candidate | Rule / form | Factor, share | Cascade step | Decision |
 |---|---|---|---|---|---|---|

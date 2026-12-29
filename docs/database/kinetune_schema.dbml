@@ -135,8 +135,10 @@ Table exercise_muscle {
   exercise_id integer [not null]
   muscle_id smallint [not null]
   is_primary boolean [not null, default: false, note: 'true = the stretched (target) muscle']
+  target_order smallint [note: '1 = main goal, 2 = second, …; NULL for a secondary muscle']
   indexes {
     (exercise_id, muscle_id) [pk]
+    (exercise_id, target_order) [unique]
   }
 }
 
