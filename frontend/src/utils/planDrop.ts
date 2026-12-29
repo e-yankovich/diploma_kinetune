@@ -16,6 +16,9 @@ interface Box {
 
 const middle = (box: Box) => box.rect.top + box.rect.height / 2;
 const distance = (box: Box, y: number) => Math.max(box.rect.top - y, y - box.rect.bottom, 0);
+/** The box with the smallest distance, the first of equal ones. The list is not empty. */
+const nearest = (boxes: Box[], away: (box: Box) => number) =>
+  boxes.reduce((best, box) => (away(box) < away(best) ? box : best), boxes[0]);
 
 /**
  * The id under the pointer: an item (the dragged one takes its place) or a
@@ -28,15 +31,13 @@ export function dropTarget(
   items: Box[],
 ): UniqueIdentifier | null {
   if (phases.length === 0) return null;
-  const phase = phases.reduce((best, p) => (distance(p, y) < distance(best, y) ? p : best));
+  const phase = nearest(phases, (p) => distance(p, y));
   const inside = items
     .filter((i) => middle(i) >= phase.rect.top && middle(i) <= phase.rect.bottom)
     .sort((a, b) => a.rect.top - b.rect.top);
   if (inside.some((i) => i.id === activeId)) {
     // inside its own phase the rows move aside: the nearest row gives the place
-    return inside.reduce((best, i) =>
-      Math.abs(middle(i) - y) < Math.abs(middle(best) - y) ? i : best,
-    ).id;
+    return nearest(inside, (i) => Math.abs(middle(i) - y)).id;
   }
   // from another phase: before the first item below the pointer, else at the end
   return inside.find((i) => middle(i) > y)?.id ?? phase.id;
