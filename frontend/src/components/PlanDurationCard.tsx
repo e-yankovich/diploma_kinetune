@@ -1,17 +1,19 @@
 // Duration summary of the builder: calculated minutes against the target
-// (BR8, ±5 minutes), a bar with the target mark, the time of each phase and
+// (BR8, ±5 minutes), a bar with the allowed window and the target mark, the time of each phase and
 // the target choice. On phones it also holds the warnings pill that opens
 // the plan check (on wide screens the check is a side panel).
 import { forwardRef } from 'react';
 import { PHASES, type PlanDetail, type PlanWarning } from '../types/api';
 import { plural } from '../utils/format';
 import {
+  durationScale,
   formatClock,
   PHASE_LABEL,
   phaseSeconds,
   TARGET_CHOICES,
   targetState,
 } from '../utils/planBuilder';
+import checkIcon from '../assets/icons/check-small-green.svg';
 import { PillSelect } from './PillSelect';
 
 interface Props {
@@ -33,7 +35,7 @@ export const PlanDurationCard = forwardRef<HTMLDivElement, Props>(function PlanD
     target !== null && !TARGET_CHOICES.includes(target)
       ? [...TARGET_CHOICES, target].sort((a, b) => a - b)
       : TARGET_CHOICES;
-  const scale = Math.max(seconds, (target ?? 0) * 60) * 1.1 || 1;
+  const scale = durationScale(seconds, target);
 
   return (
     <section className="card duration-card" aria-label="Duration">
@@ -42,15 +44,21 @@ export const PlanDurationCard = forwardRef<HTMLDivElement, Props>(function PlanD
           <strong>{Math.round(seconds / 60)} min</strong>
           {target !== null && <span className="muted"> of {target} min target</span>}
         </p>
-        {state.kind === 'within' && <span className="chip chip--ready">✓ Within ±5 min</span>}
+        {state.kind === 'within' && (
+          <span className="chip chip--ready duration-card__state">
+            <img src={checkIcon} alt="" width={14} height={14} />
+            Within ±5 min
+          </span>
+        )}
         {(state.kind === 'over' || state.kind === 'under') && (
-          <span className="chip chip--hard">
+          <span className="chip chip--keep-in-mind duration-card__state">
             {state.minutes} min {state.kind === 'over' ? 'over' : 'under'} the target
           </span>
         )}
         <div ref={ref} className="duration-card__target">
           <PillSelect
             kind="choice"
+            compact
             label="Target"
             value={target === null ? '' : String(target)}
             options={[
@@ -68,11 +76,15 @@ export const PlanDurationCard = forwardRef<HTMLDivElement, Props>(function PlanD
       )}
       {target !== null && (
         <div className="duration-bar" aria-hidden="true">
-          <span className="duration-bar__fill" style={{ width: `${(seconds / scale) * 100}%` }} />
           <span
-            className="duration-bar__target"
-            style={{ left: `${((target * 60) / scale) * 100}%` }}
+            className="duration-bar__window"
+            style={{
+              left: `${scale.windowStart}%`,
+              width: `${scale.windowEnd - scale.windowStart}%`,
+            }}
           />
+          <span className="duration-bar__fill" style={{ width: `${scale.total}%` }} />
+          <span className="duration-bar__target" style={{ left: `${scale.target}%` }} />
         </div>
       )}
       <p className="duration-card__phases muted">

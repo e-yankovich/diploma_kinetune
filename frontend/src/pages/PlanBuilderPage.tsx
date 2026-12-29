@@ -23,6 +23,8 @@ import { Dialog } from '../components/Dialog';
 import { LockedPlanView } from '../components/LockedPlanView';
 import { ExercisePicker } from '../components/ExercisePicker';
 import { PlanCheckPanel } from '../components/PlanCheckPanel';
+import checkIcon from '../assets/icons/check-small.svg';
+import pencilIcon from '../assets/icons/pencil.svg';
 import { PlanDurationCard } from '../components/PlanDurationCard';
 import { PlanPhase } from '../components/PlanPhase';
 import { SkeletonRows } from '../components/Skeleton';
@@ -86,7 +88,7 @@ function PlanTitle({ plan, onRename }: { plan: PlanDetail | null; onRename: (t: 
             setEditing(true);
           }}
         >
-          <span aria-hidden="true">✎</span>
+          <img src={pencilIcon} alt="" width={16} height={16} />
         </button>
       </div>
     );
@@ -288,6 +290,9 @@ function Builder({ planId }: { planId: number | null }) {
           )}
           {plan && (
             <span className="muted builder__save" role="status">
+              {(builder.saveState === 'idle' || builder.saveState === 'saved') && (
+                <img src={checkIcon} alt="" width={14} height={14} />
+              )}
               {SAVE_TEXT[builder.saveState]}
             </span>
           )}

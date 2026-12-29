@@ -113,6 +113,23 @@ export function targetState(durationSec: number, targetMin: number | null): Targ
   return { kind: diff > 0 ? 'over' : 'under', minutes: Math.round(Math.abs(diff) / 60) };
 }
 
+/**
+ * Places on the duration bar in percent. The bar goes from 0 to the target
+ * plus 10 minutes, or to the total when the plan is longer than that.
+ */
+export function durationScale(durationSec: number, targetMin: number | null) {
+  const target = (targetMin ?? 0) * 60;
+  const tolerance = TARGET_TOLERANCE_MIN * 60;
+  const end = Math.max(target + 2 * tolerance, durationSec);
+  const percent = (sec: number) => (Math.max(sec, 0) / end) * 100;
+  return {
+    total: percent(durationSec),
+    target: percent(target),
+    windowStart: percent(target - tolerance),
+    windowEnd: percent(target + tolerance),
+  };
+}
+
 /** Reps typed by the coach: a whole number 1–200, or an error text. */
 /** `alternating`: the number covers both sides, so it is even. */
 export function validateReps(text: string, alternating = false): string | null {

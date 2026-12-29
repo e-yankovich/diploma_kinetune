@@ -184,6 +184,20 @@
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23ffffff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 4.5 3 3 3-3'/%3E%3C/svg%3E");
 }
 
+/* 32 px high; the select reaches 6 px above and below, so the tap area is 44 px */
+.pill-select--compact {
+  min-height: 2rem;
+  padding: 0 1.75rem 0 var(--space-3);
+  border-color: var(--border-default);
+  background-position: right 0.625rem center;
+  font-size: var(--font-size-small);
+}
+
+.pill-select--compact select {
+  inset: -0.4375rem 0;
+  height: var(--touch-target);
+}
+
 /* count of the list and "Reset filters" */
 .list-meta {
   display: flex;
@@ -1343,6 +1357,25 @@
   gap: var(--space-2) var(--space-3);
 }
 
+/* a long name wraps inside the title; the pencil stays next to it */
+.builder__head .builder__title-row {
+  flex-wrap: nowrap;
+  gap: var(--space-3);
+}
+
+/* the link keeps a tap area of 44 px without pushing the title down */
+.builder__plan > .breadcrumb {
+  position: relative;
+  align-self: flex-start;
+  min-height: 0;
+}
+
+.builder__plan > .breadcrumb::after {
+  position: absolute;
+  inset: -0.75rem 0;
+  content: '';
+}
+
 .builder__title-row {
   display: flex;
   flex-wrap: wrap;
@@ -1369,13 +1402,34 @@
   background: var(--bg-surface);
 }
 
+/* 36 px, a background only on hover or focus; the tap area is 44 px */
 .builder__rename {
-  font-size: 1.125rem;
+  position: relative;
+  width: 2.25rem;
+  height: 2.25rem;
+  min-width: 0;
+  min-height: 0;
+  background: transparent;
+}
+
+.builder__rename::after {
+  position: absolute;
+  inset: -0.25rem;
+  content: '';
+}
+
+.builder__rename:hover,
+.builder__rename:focus-visible {
+  background: var(--bg-muted);
 }
 
 .builder__save {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
   margin-left: auto;
-  font-size: var(--font-size-small);
+  font-size: var(--font-size-tiny);
+  font-weight: var(--font-weight-medium);
 }
 
 .builder__footer {
@@ -1408,7 +1462,7 @@
 .duration-card {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: 0.625rem;
 }
 
 .duration-card__top {
@@ -1421,17 +1475,27 @@
 .duration-card__minutes {
   margin: 0;
   margin-right: auto;
+  font-size: 0.875rem;
 }
 
 .duration-card__minutes strong {
-  font-size: 1.75rem;
+  font-size: 1.625rem;
   font-weight: var(--font-weight-semibold);
+  line-height: 1.15;
+}
+
+.duration-card__state {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  padding: var(--space-1) 0.625rem;
+  border-radius: var(--space-3);
 }
 
 .duration-card__phases {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1) var(--space-5);
+  gap: var(--space-1) var(--space-4);
   margin: 0;
   font-size: var(--font-size-small);
 }
@@ -1441,6 +1505,14 @@
   height: 0.625rem;
   border-radius: var(--radius-pill);
   background: var(--bg-muted);
+}
+
+/* the allowed ±5 minutes */
+.duration-bar__window {
+  position: absolute;
+  inset: 0 auto;
+  background: var(--accent-lime);
+  opacity: 0.5;
 }
 
 .duration-bar__fill {
@@ -1456,7 +1528,8 @@
   top: -0.25rem;
   bottom: -0.25rem;
   width: 2px;
-  background: var(--text-primary);
+  background: var(--fill-dark);
+  transform: translateX(-50%);
 }
 
 .warnings-pill {
@@ -1639,6 +1712,14 @@
 
 .plan-item__side {
   grid-area: side;
+}
+
+/* narrow phones: the side leaves room for the time */
+@media (max-width: 47.99em) {
+  .plan-item__side .pill-select {
+    padding: 0 1.75rem 0 var(--space-3);
+    background-position: right 0.625rem center;
+  }
 }
 
 .plan-item__time {

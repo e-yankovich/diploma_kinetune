@@ -137,6 +137,32 @@ test.describe('Plans', () => {
     // Finish needs a target; with warnings the coach confirms them
     await page.getByLabel('Target').selectOption({ label: '10 min' });
     await expect(page.getByText('All changes saved')).toBeVisible();
+    // the header and the time card fit 1440 px and 360 px
+    const before = page.viewportSize()!;
+    await page.setViewportSize({ width: phone ? 360 : 1440, height: before.height });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(page.getByText('under the target')).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+      ),
+    ).toBe(true);
+    await page.screenshot({ path: `reports/plan-header-${testInfo.project.name}.png` });
+    // the pencil stays in the line of the name, the side does not touch the time
+    const heading = await page.getByRole('heading', { level: 1 }).boundingBox();
+    const pencil = await page.getByRole('button', { name: 'Rename the plan' }).boundingBox();
+    expect(pencil!.y).toBeLessThan(heading!.y + heading!.height);
+    const side = await warmUp.locator('.plan-item__side-select').first().boundingBox();
+    const timeLeft = await warmUp
+      .locator('.plan-item__time')
+      .first()
+      .evaluate((el) => {
+        const text = document.createRange();
+        text.selectNodeContents(el.lastChild!);
+        return text.getBoundingClientRect().left;
+      });
+    expect(timeLeft - (side!.x + side!.width)).toBeGreaterThanOrEqual(4);
+    await page.setViewportSize(before);
     await page.getByRole('button', { name: 'Finish plan' }).click();
     const confirm = page.getByRole('dialog', {
       name: /^Finish with \d+ warnings?\?$/,

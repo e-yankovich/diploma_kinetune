@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { planDetail } from '../test/fixtures';
 import {
+  durationScale,
   dragAnnouncements,
   dropPlaceText,
   formatClock,
@@ -78,5 +79,22 @@ describe('drag-and-drop announcements', () => {
       "Moving Child's Pose – Static was cancelled.",
     );
     expect(dropPlaceText(plan, 999)).toBe('no place');
+  });
+});
+
+describe('durationScale', () => {
+  it('ends 10 minutes after the target and marks the window of ±5 minutes', () => {
+    expect(durationScale(5 * 60, 10)).toEqual({
+      total: 25,
+      target: 50,
+      windowStart: 25,
+      windowEnd: 75,
+    });
+  });
+
+  it('ends at the total when the plan is longer', () => {
+    const scale = durationScale(40 * 60, 10);
+    expect(scale.total).toBe(100);
+    expect(scale.target).toBe(25);
   });
 });

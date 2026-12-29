@@ -156,7 +156,7 @@ describe('PlanBuilderPage', () => {
         .map((s) => (s as HTMLSelectElement).value),
     ).toEqual(['left', 'right']);
     expect(screen.getAllByText('4 min').length).toBeGreaterThan(0);
-    expect(screen.getByText('✓ Within ±5 min')).toBeInTheDocument();
+    expect(screen.getByText('Within ±5 min')).toBeInTheDocument();
 
     // narrow screen: the warnings pill opens the plan check
     await userEvent.click(await screen.findByRole('button', { name: /2 warnings/ }));
