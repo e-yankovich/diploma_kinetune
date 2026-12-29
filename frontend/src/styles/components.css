@@ -3780,6 +3780,17 @@ input:checked + .area-chip__box {
   white-space: nowrap;
 }
 
+/* the number stands on the first line of the name, also when the name wraps */
+.prep-item,
+.rec-done__line {
+  align-items: baseline;
+}
+
+/* names start at the same place on plain rows and on decided cards */
+.rec-done .locked-item__number {
+  min-width: 1.5rem;
+}
+
 /* phones: under the name, as on the cards */
 @media (max-width: 47.99em) {
   .prep-item__reps {
@@ -3939,12 +3950,17 @@ input:checked + .area-chip__box {
 
 .rec-done__line {
   display: flex;
-  align-items: center;
   flex-wrap: wrap;
   gap: var(--space-3);
 }
 
+/* tag, decision and Undo: centred on one line */
+.rec-done__meta {
+  align-items: center;
+}
+
 .rec-done__name {
+  font-size: 1rem;
   flex: 1;
   min-width: 0;
   font-weight: var(--font-weight-medium);

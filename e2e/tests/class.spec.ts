@@ -114,6 +114,21 @@ test.describe('Class preparation and class view', () => {
       await expect(page.getByText(`${decided} of ${total} decided`)).toBeVisible();
     }
     await expect(finish).toBeEnabled();
+    // numbers stand on the first line of the names, and all names start at one place
+    const rows = await page.locator('.prep-item, .rec-done').evaluateAll((items) =>
+      items.map((item) => {
+        const box = (selector: string) => {
+          const text = document.createRange();
+          text.selectNodeContents(item.querySelector(selector)!.firstChild!);
+          return text.getClientRects()[0];
+        };
+        const number = box('.locked-item__number');
+        const name = box('.locked-item__name, .rec-done__name');
+        return { offset: Math.abs(number.bottom - name.bottom), left: Math.round(name.left) };
+      }),
+    );
+    expect(Math.max(...rows.map((r) => r.offset))).toBeLessThan(3);
+    expect(new Set(rows.map((r) => r.left)).size).toBe(1);
     // a decided card keeps the repetitions
     for (const card of await page.locator('.rec-done').all())
       await expect(card.locator('.rec-card__reps').first()).toHaveText(/^\d+ reps?/);
