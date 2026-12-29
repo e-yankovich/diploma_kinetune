@@ -3972,6 +3972,7 @@ input:checked + .area-chip__box {
 /* tag, decision and Undo: centred on one line */
 .rec-done__meta {
   align-items: center;
+  gap: var(--space-2);
 }
 
 .rec-done__name {
@@ -3992,30 +3993,53 @@ input:checked + .area-chip__box {
   font-weight: var(--font-weight-medium);
 }
 
-.text-button {
+.rec-done__decision--declined {
+  color: var(--text-secondary);
+}
+
+/* looks like a button: a decision can be taken back. The pill is 32 px high, the
+   tap area around it 44 px */
+.rec-done__undo {
+  display: inline-flex;
+  align-items: center;
   min-height: var(--touch-target);
-  padding: 0 var(--space-2);
+  margin-left: auto;
+  padding: 0;
   border: 0;
   background: none;
   color: var(--text-primary);
   font: inherit;
-  font-weight: var(--font-weight-semibold);
-  text-decoration: underline;
   cursor: pointer;
 }
 
-.text-button:disabled {
-  color: var(--text-disabled);
+.rec-done__undo-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 2rem;
+  padding: 0 0.625rem;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-semibold);
+}
+
+.rec-done__undo-pill svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.rec-done__undo:hover .rec-done__undo-pill {
+  background: var(--bg-canvas);
+}
+
+.rec-done__undo:disabled {
+  opacity: 0.5;
   cursor: default;
-}
-
-.text-button:focus-visible {
-  outline: 2px solid var(--fill-dark);
-  outline-offset: 1px;
-}
-
-.rec-done__undo {
-  margin-left: auto;
 }
 
 .session-page__close .prep-footer__hint {

@@ -75,20 +75,31 @@ export function RecommendationItem({
           </span>
         </span>
         <span className="rec-done__line rec-done__meta">
-          <RecTag kind={kind} short />
-          <span className="rec-done__decision">
+          {card.decision !== 'declined' && <RecTag kind={kind} short />}
+          <span
+            className={
+              card.decision === 'declined'
+                ? 'rec-done__decision rec-done__decision--declined'
+                : 'rec-done__decision'
+            }
+          >
             {card.decision === 'accepted' && <span aria-hidden="true">✓ </span>}
             {card.decision === null ? 'No decision' : decisionText(card)}
           </span>
           {editable && (
             <button
               type="button"
-              className="text-button rec-done__undo"
+              className="rec-done__undo"
               disabled={busy}
               aria-label={`Undo the decision on ${original.exercise.name}`}
               onClick={onUndo}
             >
-              Undo
+              <span className="rec-done__undo-pill">
+                <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                  <path d="M6 3 2.5 6.5 6 10M3 6.5h6.5a3.5 3.5 0 0 1 0 7H7" />
+                </svg>
+                Undo
+              </span>
             </button>
           )}
         </span>

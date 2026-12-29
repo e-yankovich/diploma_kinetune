@@ -291,7 +291,9 @@ describe('SessionPage', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Decline' }));
       await userEvent.click(await screen.findByRole('button', { name: 'Remind in class' }));
       expect(await screen.findByText('2 of 2 decided')).toBeInTheDocument();
-      expect(screen.getByText('Declined')).toBeInTheDocument();
+      // declined: no coloured tag any more, the text says what was declined
+      expect(screen.getByText('Replacement declined')).toBeInTheDocument();
+      expect(screen.queryByText('Replacement')).not.toBeInTheDocument();
       expect(screen.getByText('Reminder on')).toBeInTheDocument();
 
       await userEvent.click(screen.getByRole('button', { name: 'Finish preparation' }));

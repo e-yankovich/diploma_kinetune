@@ -86,11 +86,20 @@ export function shortExplanation(card: RecommendationCard): string {
   return text;
 }
 
-/** The decision of a collapsed card: warnings say "Reminder on" / "Skipped". */
+const DECLINED_TEXT: Record<CardKind, string> = {
+  replacement: 'Replacement declined',
+  alternative: 'Alternative declined',
+  warning: 'Reminder skipped',
+};
+
+/**
+ * The decision of a collapsed card. A declined card has no coloured tag any more,
+ * so its text names what was declined.
+ */
 export function decisionText(card: RecommendationCard): string {
   if (card.decision === null) return '';
-  if (card.is_warning) return card.decision === 'accepted' ? 'Reminder on' : 'Skipped';
-  return card.decision === 'accepted' ? 'Accepted' : 'Declined';
+  if (card.decision === 'declined') return DECLINED_TEXT[cardKind(card)];
+  return card.is_warning ? 'Reminder on' : 'Accepted';
 }
 
 /** The buttons: "Decline" / "Accept", on a warning "Skip" / "Remind in class". */

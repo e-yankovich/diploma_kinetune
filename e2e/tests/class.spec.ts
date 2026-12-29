@@ -127,6 +127,21 @@ test.describe('Class preparation and class view', () => {
       .click();
     await expect(page.getByText(`0 of ${total} decided`)).toBeVisible();
 
+    // a skipped advice does not ask to keep it in mind any more
+    const advice = await page.getByText('Keep in mind').count();
+    await page.getByRole('button', { name: 'Skip' }).first().click();
+    await expect(page.getByText('Reminder skipped')).toBeVisible();
+    await expect(page.getByText('Keep in mind')).toHaveCount(advice - 1);
+    await page
+      .getByText('Reminder skipped')
+      .evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await page.screenshot({ path: `reports/skipped-${test.info().project.name}.png` });
+    await page
+      .getByRole('button', { name: /^Undo the decision on / })
+      .first()
+      .click();
+    await expect(page.getByText(`0 of ${total} decided`)).toBeVisible();
+
     // accept every card (warnings: "Remind in class")
     for (let decided = 1; decided <= total; decided += 1) {
       await page

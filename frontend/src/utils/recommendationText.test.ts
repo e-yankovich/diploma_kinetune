@@ -73,9 +73,10 @@ describe('recommendation texts', () => {
     expect(decisionButtons(replacement)).toEqual({ decline: 'Decline', accept: 'Accept' });
     expect(decisionButtons(warning)).toEqual({ decline: 'Skip', accept: 'Remind in class' });
     expect(decisionText(replacement)).toBe('');
-    expect(decisionText({ ...replacement, decision: 'declined' })).toBe('Declined');
+    expect(decisionText({ ...replacement, decision: 'declined' })).toBe('Replacement declined');
+    expect(decisionText({ ...alternative, decision: 'declined' })).toBe('Alternative declined');
     expect(decisionText({ ...warning, decision: 'accepted' })).toBe('Reminder on');
-    expect(decisionText({ ...warning, decision: 'declined' })).toBe('Skipped');
+    expect(decisionText({ ...warning, decision: 'declined' })).toBe('Reminder skipped');
   });
 
   it('asks for decisions until every card has one', () => {
