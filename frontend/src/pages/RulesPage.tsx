@@ -248,7 +248,7 @@ export function RulesPage() {
               <ol className="rules-search">
                 <li>Same goal, else its second goal</li>
                 <li>Medium first, easy only if needed</li>
-                <li>Same type: dynamic or static</li>
+                <li>Same type, static after dynamic</li>
                 <li>
                   Nothing found
                   <RecTag kind="warning" />

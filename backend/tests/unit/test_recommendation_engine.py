@@ -273,6 +273,29 @@ class TestChoice:
             # nothing like it: the other kind is taken
             assert run([item(1, 1)], [lunge, other], counts(knee=4))[0].candidate_id == 2
 
+    def test_static_for_static_only_after_dynamic_work_for_the_same_goal(self):
+        hold = ex(1, mode="static", loads={KNEE: "high"}, muscles=(HAM, QUAD))
+        dynamic = ex(2, "Z dynamic", muscles=(HAM,))
+        static = ex(3, "A static", mode="static", muscles=(HAM,))
+        ham = ex(80, muscles=(HAM,), families=(7,))
+        quad = ex(81, muscles=(QUAD,), families=(7,))
+        ham_static = ex(82, mode="static", muscles=(HAM,), families=(7,))
+        library = [hold, dynamic, static, ham, quad, ham_static]
+
+        def pick(*plan, exercises=library):
+            return run(list(plan), exercises, counts(knee=4))[-1].candidate_id
+
+        assert pick(item(1, 80), item(2, 1)) == 3
+        assert pick(item(1, 80, phase="warm_up"), item(2, 1)) == 3
+        # another muscle, a static exercise or a later one does not prepare the goal
+        assert pick(item(1, 81), item(2, 1)) == 2
+        assert pick(item(1, 81), item(2, 82), item(3, 1)) == 2
+        assert pick(item(1, 81), item(2, 1), item(3, 80)) == 2
+        # relaxation stays static
+        rest = ex(1, mode="static", loads={KNEE: "high"}, relaxation=True)
+        rest_static = ex(3, "Z static", mode="static", relaxation=True)
+        assert pick(item(1, 81), item(2, 1), exercises=[rest, dynamic, rest_static, quad]) == 3
+
     def test_without_the_same_pose_the_pose_of_the_exercise_before_it(self):
         lunge = ex(1, pose="kneeling", loads={KNEE: "high"})
         a_prone = ex(2, "A", pose="prone")

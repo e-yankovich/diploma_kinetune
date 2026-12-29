@@ -1,0 +1,73 @@
+# Validation scenarios for the recommendations (NFR12)
+
+Draft. The expected outcomes are written by the author (a practising coach) before the platform's answer is shown.
+Each scenario: a group of 8, a class plan, what the group reported, and the exercise to change. The options are all exercises of the same families with a shared main muscle that are not in the plan, also unsuitable ones.
+
+## 1. Low energy, 5 of 8 — replacement for the group
+
+Plan: Cat-Cow – Dynamic; Forward Fold – Seated – Dynamic; Frog Stretch – Dynamic; **Pancake Fold – Static**; Kneeling Hip Shifts – Side-to-Side – Dynamic; Knees to Chest – Static.
+
+Expected (29 Dec 2026):
+- Best: Frog Stretch – Static. The dynamic frog was done before, so the static one continues it.
+- Also good: Pancake Fold – Dynamic (the same exercise in another mode; perhaps even better: low energy is not pain); Kneeling Half Middle Split – Dynamic, then Static.
+
+Platform (29 Dec 2026, rules of migration 0010): Kneeling Half Middle Split – Static. One of the author's good options, not the best one.
+Frog Stretch – Static was second: it shares one main muscle with the original, the half split shares two. Pancake Fold – Dynamic is excluded: with low energy no exercise of difficulty 3 is suggested.
+
+Ideas for the logic: prefer the static version of an exercise done dynamically earlier in the plan; with low energy the dynamic version of the same hard exercise can be acceptable.
+
+## 2. Knee discomfort, 3 of 8 — alternative for these participants
+
+Plan: Cat-Cow – Dynamic; Kneeling Middle Split Prep – Dynamic; Pancake Fold – Dynamic; **Middle Split – Static**; Kneeling Hip Shifts – Side-to-Side – Dynamic; Child's Pose – Static.
+
+Expected (29 Dec 2026):
+- Good, about equal: Frog Stretch – Dynamic or Static (the knees are bent, easier); Kneeling Half Middle Split – Dynamic or Static (easier than the full split).
+- Not: Kneeling Middle Split Prep – Static (the prep was already done in this plan); Pancake Fold – Static (probably not).
+- The author was not sure about the best one and did not remember the knee loads in the library.
+
+Platform (29 Dec 2026, rules of migration 0010): Kneeling Half Middle Split – Static. A match: one of the four equal options; the platform ranks exactly these four first.
+Knee loads in the library: Middle Split high; Frog Stretch and Pancake Fold medium; Kneeling Half Middle Split and Kneeling Middle Split Prep low.
+From scenario 3 on, the options show the load on the reported body part, as asked by the author.
+
+Author's note on the knee: in all middle split exercises the straight leg loads the knee inwards; kneeling on the knee is also uncomfortable for some people, but cushions usually solve it. To check in the library: Kneeling Half Middle Split and Kneeling Middle Split Prep have a low knee load.
+
+## 3. Discomfort in the pelvis and hips, 4 of 8 — replacement for the group
+
+Plan: Cat-Cow – Dynamic; Frog Stretch – Dynamic; **Kneeling Half Middle Split – Dynamic**; Pancake Fold – Static; Kneeling Hip Shifts – Side-to-Side – Dynamic; Happy Baby Pose – Static.
+
+Expected (29 Dec 2026):
+- Best: Frog Stretch – Static. Objectively easier, and it continues the dynamic frog done right before.
+- Also good: Kneeling Middle Split Prep – Dynamic or Static (easier).
+- Not: Kneeling Half Middle Split – Static (the same exercise); Middle Split – Static; Pancake Fold – Dynamic (probably not).
+
+Platform (29 Dec 2026, rules of migration 0010): Frog Stretch – Static. A full match with the best option; the platform's next two are the author's two other good options.
+
+## 4. Discomfort in the pelvis and hips, 2 of 8 — alternative for these participants
+
+Plan: Spinal Flexion and Extension – Standing – Dynamic; Forward Fold – Standing – Dynamic (Feet Together); **Lateral Lunge – Standing – Static**; Forward Fold – Standing – Static (Feet Together); Kneeling Hip Shifts – Side-to-Side – Dynamic; Knees to Chest – Static.
+
+Expected (29 Dec 2026):
+- Best: Kneeling Middle Split Prep – Dynamic, because nothing dynamic for the hips (inner thigh) comes before it in this plan.
+- Also good: Kneeling Middle Split Prep – Static. It would be the best one if a dynamic exercise for this area came before.
+- Not named as suitable: Lateral Lunge – Side-to-Side – Dynamic.
+- Idea: the dynamic version first and then the static one (two exercises instead of one; the platform suggests only one).
+
+Platform (29 Dec 2026, rules of migration 0010): Kneeling Middle Split Prep – Static. One of the author's good options, not the best one; the dynamic version was second.
+Idea for the logic: "same mode as the original" should apply to a static exercise only when the target muscle was already worked dynamically earlier in the plan; otherwise the dynamic version comes first.
+
+## 5. Poor sleep, 4 of 8 — replacement for the group
+
+Plan: Cat-Cow – Dynamic; Hip Flexor Stretch – Half-Kneeling – Dynamic; Half Split Hamstring Stretch – Dynamic; **Quadriceps Stretch – High Lunge – Static**; Half Split Hamstring Stretch – Static; Child's Pose – Static.
+
+Expected (29 Dec 2026):
+- Best: Hip Flexor Stretch – Half-Kneeling – Static. Its dynamic version was done before, so it fits in very well.
+- Not: Forward Lunge, Heel to Glutes – Dynamic; Front Split – Dynamic and Static.
+- Not sure: the five quadriceps stretches (the author did not remember them by name; pictures would help); the medium dynamic ones on balance "maybe".
+
+Platform (29 Dec 2026, rules of migration 0010): Hip Flexor Stretch – Half-Kneeling – Static. A full match; it is the only candidate the rules allow.
+
+## Interim result, scenarios 1–5 (rules of migration 0010)
+
+The platform's choice was one of the author's good options in 5 of 5, and the best (or an equal best) option in 3 of 5 (2, 3, 5).
+A trial of the idea from scenario 4 (static for static only when the target muscle was worked dynamically earlier, else dynamic first) gives the best option in 4 of 5; scenario 1 stays a good option.
+The idea was added to the rules on 29 Dec 2026 (the author's decision). Because the rules were changed after these scenarios, the match rate must be measured on new ones.

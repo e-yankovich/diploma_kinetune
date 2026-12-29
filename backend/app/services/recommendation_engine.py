@@ -37,11 +37,12 @@ details"). In short:
   closest to the target is kept (the session check shows BR8 later).
 - Ranking: a little easier, not the easiest. The goal (the first main muscle of
   the original, else the second, …), the difficulty (medium for a medium or
-  hard original, easy last), the same mode, more shared main muscles, the
-  original's own family, symmetric for symmetric and one-sided for one-sided, the
-  same starting pose (else the pose of the exercise planned right before it in the
-  class), a lower load on the reported body parts, fewer repetition changes, then
-  the name.
+  hard original, easy last), the same mode (for a static original only when an
+  earlier exercise of the plan works this goal dynamically, else dynamic first;
+  not for relaxation), more shared main muscles, the original's own family,
+  symmetric for symmetric and one-sided for one-sided, the same starting pose
+  (else the pose of the exercise planned right before it in the class), a lower
+  load on the reported body parts, fewer repetition changes, then the name.
 - Nothing found: a warning with general advice (BR11).
 
 Durations: the database gives the duration of one repetition of an exercise for
@@ -424,6 +425,20 @@ class _Planner:
                 return False
         return True
 
+    def _wanted_mode(self, place: _Place, cand: RecExercise) -> str:
+        """The mode of the original; for a static one dynamic, unless an earlier place works the
+        goal dynamically whatever the coach decides (relaxation needs no preparation)."""
+        original = place.original
+        if original.mode != "static" or original.is_relaxation:
+            return original.mode
+        goal = original.main_muscles[_goal(original, cand)]
+        prepared = any(
+            p.first_seq < place.first_seq
+            and all(v.mode == "dynamic" and goal in v.main_muscles for v in p.variants())
+            for p in self.places
+        )
+        return "static" if prepared else "dynamic"
+
     def _pose_change(self, place: _Place, cand: RecExercise) -> int:
         """0 = the starting pose of the original, 1 = of the exercise planned right before it (in
         any phase, whatever is proposed for it), 2 = another one: the group changes the pose."""
@@ -442,7 +457,7 @@ class _Planner:
         return (
             _goal(original, cand),
             abs(cand.difficulty - min(original.difficulty, MEDIUM)),
-            0 if cand.mode == original.mode else 1,
+            0 if cand.mode == self._wanted_mode(place, cand) else 1,
             -len(set(cand.main_muscles) & set(original.main_muscles)),
             0 if original.families & cand.families else 1,
             0 if cand.is_symmetric == original.is_symmetric else 1,
