@@ -75,7 +75,7 @@ export function RecommendationItem({
           </span>
         </span>
         <span className="rec-done__line rec-done__meta">
-          <RecTag kind={kind} />
+          <RecTag kind={kind} short />
           <span className="rec-done__decision">
             {card.decision === 'accepted' && <span aria-hidden="true">✓ </span>}
             {card.decision === null ? 'No decision' : decisionText(card)}

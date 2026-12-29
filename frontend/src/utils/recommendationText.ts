@@ -86,10 +86,10 @@ export function shortExplanation(card: RecommendationCard): string {
   return text;
 }
 
-/** The decision of a collapsed card: warnings say "Reminder in class" / "Skipped". */
+/** The decision of a collapsed card: warnings say "Reminder on" / "Skipped". */
 export function decisionText(card: RecommendationCard): string {
   if (card.decision === null) return '';
-  if (card.is_warning) return card.decision === 'accepted' ? 'Reminder in class' : 'Skipped';
+  if (card.is_warning) return card.decision === 'accepted' ? 'Reminder on' : 'Skipped';
   return card.decision === 'accepted' ? 'Accepted' : 'Declined';
 }
 

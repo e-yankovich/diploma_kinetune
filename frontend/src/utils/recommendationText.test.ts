@@ -74,7 +74,7 @@ describe('recommendation texts', () => {
     expect(decisionButtons(warning)).toEqual({ decline: 'Skip', accept: 'Remind in class' });
     expect(decisionText(replacement)).toBe('');
     expect(decisionText({ ...replacement, decision: 'declined' })).toBe('Declined');
-    expect(decisionText({ ...warning, decision: 'accepted' })).toBe('Reminder in class');
+    expect(decisionText({ ...warning, decision: 'accepted' })).toBe('Reminder on');
     expect(decisionText({ ...warning, decision: 'declined' })).toBe('Skipped');
   });
 

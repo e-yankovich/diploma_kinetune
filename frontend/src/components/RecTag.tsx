@@ -35,11 +35,12 @@ function KindIcon({ kind }: { kind: CardKind }) {
   );
 }
 
-export function RecTag({ kind }: { kind: CardKind }) {
+/** `short`: on a decided card, where the decision and Undo stand on the same line. */
+export function RecTag({ kind, short = false }: { kind: CardKind; short?: boolean }) {
   return (
     <span className={`rec-tag rec-tag--${kind}`}>
       <KindIcon kind={kind} />
-      {KIND_TAG[kind]}
+      {short && kind === 'replacement' ? 'Replacement' : KIND_TAG[kind]}
     </span>
   );
 }

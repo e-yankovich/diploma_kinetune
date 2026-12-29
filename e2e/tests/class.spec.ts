@@ -145,6 +145,22 @@ test.describe('Class preparation and class view', () => {
     );
     expect(Math.max(...rows.map((r) => r.offset))).toBeLessThan(3);
     expect(new Set(rows.map((r) => r.left)).size).toBe(1);
+    // tag, decision and Undo share one line, also at 360 px
+    if (test.info().project.name === 'phone')
+      await page.setViewportSize({ width: 360, height: usual.height });
+    const wrapped = await page.locator('.rec-done__meta').evaluateAll(
+      (metas) =>
+        metas.filter((meta) => {
+          const boxes = [...meta.children].map((c) => c.getBoundingClientRect());
+          return Math.max(...boxes.map((b) => b.top)) >= Math.min(...boxes.map((b) => b.bottom));
+        }).length,
+    );
+    expect(wrapped).toBe(0);
+    await page.screenshot({
+      path: `reports/decided-${test.info().project.name}.png`,
+      fullPage: true,
+    });
+    await page.setViewportSize(usual);
     // a decided card keeps the repetitions
     for (const card of await page.locator('.rec-done').all())
       await expect(card.locator('.rec-card__reps').first()).toHaveText(/^\d+ reps?/);

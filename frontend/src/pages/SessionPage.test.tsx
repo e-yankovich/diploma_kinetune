@@ -269,6 +269,7 @@ describe('SessionPage', () => {
       // accept: the card collapses to the new exercise with Undo
       await userEvent.click(screen.getByRole('button', { name: 'Accept' }));
       expect(await screen.findByText('Accepted')).toBeInTheDocument();
+      expect(screen.getByText('Replacement')).toBeInTheDocument(); // the short tag
       expect(screen.getByText('Supine Hamstring Stretch – Static')).toBeInTheDocument();
       expect(screen.getByText('5 reps each side')).toBeInTheDocument(); // reps and side stay
       expect(screen.getByText('1 of 2 decided')).toBeInTheDocument();
@@ -288,7 +289,7 @@ describe('SessionPage', () => {
       await userEvent.click(await screen.findByRole('button', { name: 'Remind in class' }));
       expect(await screen.findByText('2 of 2 decided')).toBeInTheDocument();
       expect(screen.getByText('Declined')).toBeInTheDocument();
-      expect(screen.getByText('Reminder in class')).toBeInTheDocument();
+      expect(screen.getByText('Reminder on')).toBeInTheDocument();
 
       await userEvent.click(screen.getByRole('button', { name: 'Finish preparation' }));
       expect(await screen.findByText('Preparation finished')).toBeInTheDocument();
