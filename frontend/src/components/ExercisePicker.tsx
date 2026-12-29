@@ -9,6 +9,7 @@ import { useBodyAreas, useFamilies } from '../hooks/useLibrary';
 import { usePagedList } from '../hooks/usePagedList';
 import { DEFAULT_FILTERS } from '../state/appState';
 import { PHASES, type ExerciseFilters, type ExerciseSummary, type Phase } from '../types/api';
+import { plural } from '../utils/format';
 import { PHASE_LABEL } from '../utils/planBuilder';
 import { Button } from './Button';
 import { DifficultyChip, ModeChip } from './Chip';
@@ -93,6 +94,12 @@ export function ExercisePicker({ phase, onPhase, onAdd, idPrefix, inPlan }: Prop
       )}
       {!list.loading && !list.error && list.items.length === 0 && (
         <StateMessage title="No exercises match" message="Change the search or the filters." />
+      )}
+      {/* how much of the library is on the screen: the rest comes with "Show more" */}
+      {!list.loading && list.items.length > 0 && list.total !== null && (
+        <p className="picker__count" role="status">
+          {list.items.length} of {plural(list.total, 'exercise')}
+        </p>
       )}
       {!list.loading && list.items.length > 0 && (
         <ul className="picker__list">

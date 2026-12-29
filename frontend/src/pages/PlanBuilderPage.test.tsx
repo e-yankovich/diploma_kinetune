@@ -249,6 +249,8 @@ describe('PlanBuilderPage', () => {
       'aria-pressed',
       'true',
     );
+    // how many exercises are shown and how many match
+    expect(await within(picker).findByText(/^\d+ of \d+ exercises?$/)).toBeInTheDocument();
     await userEvent.click(within(picker).getByRole('button', { name: 'Cool-down' }));
     await userEvent.click(
       await within(picker).findByRole('button', {

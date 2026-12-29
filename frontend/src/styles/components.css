@@ -2122,6 +2122,12 @@
   flex-wrap: wrap;
 }
 
+.picker__count {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-small);
+}
+
 .picker__list {
   display: flex;
   flex-direction: column;
