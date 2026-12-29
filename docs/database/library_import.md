@@ -200,4 +200,4 @@ Example (family "ankle mobility"): every pair is a variation; in addition Ankle 
 
 ## 5. Current library (import of 25 Nov 2026)
 
-99 exercises (all active), 20 families, 150 family memberships, 228 joint links, 223 muscle links, 70 compensations; 595 variation pairs (derived from the families, not stored); 255 automatic progressions and 0 manual progressions stored in `exercise_relation`; all 255 progression pairs are also variations. Warnings: the families "hip mobility" and "wrist mobility" have one exercise each; this is intended by the author (DQ35 stays a warning).
+99 exercises (all active), 20 families, 153 family memberships, 228 joint links, 224 muscle links, 70 compensations; 628 variation pairs (derived from the families, not stored); 255 automatic progressions and 0 manual progressions stored in `exercise_relation`; all 255 progression pairs are also variations. Warnings: the families "hip mobility" and "wrist mobility" have one exercise each; this is intended by the author (DQ35 stays a warning).
