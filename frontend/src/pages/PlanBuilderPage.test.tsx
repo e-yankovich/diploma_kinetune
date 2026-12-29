@@ -168,6 +168,7 @@ describe('PlanBuilderPage', () => {
     expect(within(sheet).getByText('Passed · 6 rules')).toBeInTheDocument();
     expect(within(sheet).queryByText(/BR\d/)).not.toBeInTheDocument();
 
+    expect(within(sheet).getByText(/, exercises? \d/)).toBeInTheDocument();
     await userEvent.click(within(sheet).getByRole('button', { name: 'Show in plan' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(document.getElementById('plan-item-702')).toHaveClass('plan-item--highlighted');

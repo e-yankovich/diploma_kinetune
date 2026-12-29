@@ -59,6 +59,19 @@ export function itemsOf(plan: PlanDetail | null, phase: Phase): PlanItem[] {
     .sort((a, b) => a.position - b.position);
 }
 
+/** Where the items of a warning stand, with the numbers of the plan: "Main part, exercises 2, 3". */
+export function itemPlaces(plan: PlanDetail | null, itemIds: number[]): string {
+  return PHASES.flatMap((phase) => {
+    const numbers = itemsOf(plan, phase).flatMap((item, index) =>
+      itemIds.includes(item.id) ? [index + 1] : [],
+    );
+    if (numbers.length === 0) return [];
+    return [
+      `${PHASE_LABEL[phase]}, ${numbers.length === 1 ? 'exercise' : 'exercises'} ${numbers.join(', ')}`,
+    ];
+  }).join(' · ');
+}
+
 export function phaseSeconds(plan: PlanDetail | null, phase: Phase): number {
   return itemsOf(plan, phase).reduce((sum, item) => sum + item.duration_sec, 0);
 }

@@ -77,10 +77,14 @@ export function PlanItemRow({ item, number, highlighted, onReps, onSide, onRemov
     transform,
     transition,
     isDragging,
+    isOver,
+    activeIndex,
   } = useSortable({ id: item.id });
   const { exercise } = item;
   const classes = ['plan-item'];
   if (highlighted) classes.push('plan-item--highlighted');
+  // an exercise of another phase would land before this row
+  if (isOver && activeIndex === -1) classes.push('plan-item--drop-before');
   if (isDragging) classes.push('plan-item--dragging');
 
   return (

@@ -6,8 +6,8 @@
 // back to the list (everything is saved already); "Finish plan" runs the final
 // check and asks "Finish with N warnings?" when warnings remain.
 import {
-  closestCenter,
   DndContext,
+  DragOverlay,
   KeyboardSensor,
   PointerSensor,
   useSensor,
@@ -43,6 +43,7 @@ import {
   TITLE_MAX,
   UNTITLED,
 } from '../utils/planBuilder';
+import { planCollision } from '../utils/planDrop';
 
 const WIDE = '(min-width: 75em)';
 const HIGHLIGHT_MS = 5000;
@@ -166,6 +167,7 @@ function Builder({ planId }: { planId: number | null }) {
   const [finishing, setFinishing] = useState(false);
   const [targetError, setTargetError] = useState<string | null>(null);
   const [highlighted, setHighlighted] = useState<Set<number>>(new Set());
+  const [dragged, setDragged] = useState<string | null>(null);
   const targetRef = useRef<HTMLDivElement>(null);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -214,6 +216,7 @@ function Builder({ planId }: { planId: number | null }) {
   }
 
   function onDragEnd({ active, over }: DragEndEvent) {
+    setDragged(null);
     if (!plan || !over) return;
     const moving = plan.items.find((item) => item.id === active.id);
     if (!moving) return;
@@ -255,6 +258,7 @@ function Builder({ planId }: { planId: number | null }) {
   const hasItems = (plan?.items.length ?? 0) > 0;
   const checkPanel = (withTitle: boolean) => (
     <PlanCheckPanel
+      plan={plan}
       warnings={warnings}
       hasItems={hasItems}
       onShow={showInPlan}
@@ -309,7 +313,11 @@ function Builder({ planId }: { planId: number | null }) {
 
         <DndContext
           sensors={sensors}
-          collisionDetection={closestCenter}
+          collisionDetection={planCollision}
+          onDragStart={({ active }) =>
+            setDragged(plan?.items.find((item) => item.id === active.id)?.exercise.name ?? null)
+          }
+          onDragCancel={() => setDragged(null)}
           onDragEnd={onDragEnd}
           accessibility={{
             announcements: dragAnnouncements(plan),
@@ -328,6 +336,10 @@ function Builder({ planId }: { planId: number | null }) {
               onRemove={(item) => builder.remove(item.id)}
             />
           ))}
+          {/* follows the pointer, also over another phase; the row itself stays as a pale copy */}
+          <DragOverlay dropAnimation={null}>
+            {dragged !== null && <div className="plan-drag-card">{dragged}</div>}
+          </DragOverlay>
         </DndContext>
 
         <div className="builder__footer">

@@ -134,6 +134,55 @@ test.describe('Plans', () => {
     await expect(names).toHaveText(['Ankle Circles – Standing', 'Ankle Circles – Seated']);
     await expect(warmUp.getByLabel('Reps of Ankle Circles – Seated')).toHaveValue('12');
 
+    // drag to another phase: the exercise lands between the rows where it is dropped
+    const usual = page.viewportSize()!;
+    await page.setViewportSize({ width: usual.width, height: 1800 });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const coolDown = page.getByRole('region', { name: 'Cool-down' });
+    const handle = page.getByRole('button', { name: "Move Child's Pose – Static", exact: true });
+    const from = (await handle.boundingBox())!;
+    const second = (await warmUp.locator('.plan-item').nth(1).boundingBox())!;
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(from.x + from.width / 2, second.y + 10, { steps: 10 });
+    await expect(warmUp.locator('.plan-item--drop-before')).toHaveCount(1);
+    // the card with the name follows the pointer
+    const card = (await page.locator('.plan-drag-card').boundingBox())!;
+    expect(Math.abs(card.y - second.y)).toBeLessThan(120);
+    await page.screenshot({ path: `reports/drag-${testInfo.project.name}.png` });
+    await page.mouse.up();
+    await expect(names).toHaveText([
+      'Ankle Circles – Standing',
+      "Child's Pose – Static",
+      'Ankle Circles – Seated',
+    ]);
+    // the plan check says where the exercise stands (dnd-kit ignores clicks for
+    // 50 ms after a drop, so the test waits for the new check first)
+    if (phone) await page.getByRole('button', { name: /2 warnings/ }).click();
+    await expect(page.getByText('Warm-up, exercise 2').first()).toBeVisible();
+    // the rows come to rest without overlapping
+    await expect(async () => {
+      const upper = (await warmUp.locator('.plan-item').nth(1).boundingBox())!;
+      const lower = (await warmUp.locator('.plan-item').nth(2).boundingBox())!;
+      expect(lower.y).toBeGreaterThanOrEqual(upper.y + upper.height);
+    }).toPass();
+    await page.screenshot({ path: `reports/warning-place-${testInfo.project.name}.png` });
+    if (phone)
+      await page
+        .getByRole('dialog', { name: 'Plan check' })
+        .getByRole('button', { name: 'Close' })
+        .click();
+    // and back into the empty cool-down
+    const back = (await handle.boundingBox())!;
+    const empty = (await coolDown.boundingBox())!;
+    await page.mouse.move(back.x + back.width / 2, back.y + back.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(back.x + back.width / 2, empty.y + empty.height / 2, { steps: 10 });
+    await page.mouse.up();
+    await expect(coolDown.locator('.plan-item__name')).toHaveText(["Child's Pose – Static"]);
+    await expect(page.getByText('All changes saved')).toBeVisible();
+    await page.setViewportSize(usual);
+
     // Finish needs a target; with warnings the coach confirms them
     await page.getByLabel('Target').selectOption({ label: '10 min' });
     await expect(page.getByText('All changes saved')).toBeVisible();

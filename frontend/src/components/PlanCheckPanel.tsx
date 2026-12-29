@@ -1,11 +1,12 @@
 // The plan check (US2.2): warnings with a short title by the rule's meaning,
 // the API's message and "Show in plan"; then the rules that passed. No rule
 // codes (decided 15 Dec 2026). Warnings never block anything.
-import type { PlanWarning } from '../types/api';
+import type { PlanDetail, PlanWarning } from '../types/api';
 import { plural } from '../utils/format';
-import { PLAN_CHECK_RULES, RULE_TITLE, WARNING_TITLE } from '../utils/planBuilder';
+import { itemPlaces, PLAN_CHECK_RULES, RULE_TITLE, WARNING_TITLE } from '../utils/planBuilder';
 
 interface Props {
+  plan: PlanDetail | null;
   warnings: PlanWarning[] | null;
   hasItems: boolean;
   onShow: (warning: PlanWarning) => void;
@@ -13,7 +14,7 @@ interface Props {
   withTitle?: boolean;
 }
 
-export function PlanCheckPanel({ warnings, hasItems, onShow, withTitle = true }: Props) {
+export function PlanCheckPanel({ plan, warnings, hasItems, onShow, withTitle = true }: Props) {
   const failed = new Set(warnings?.map((w) => w.rule_id) ?? []);
   const passed = PLAN_CHECK_RULES.filter((rule) => !failed.has(rule));
   return (
@@ -41,9 +42,14 @@ export function PlanCheckPanel({ warnings, hasItems, onShow, withTitle = true }:
                 </h3>
                 <p>{warning.message}</p>
                 {warning.item_ids.length > 0 && (
-                  <button type="button" className="link-button" onClick={() => onShow(warning)}>
-                    Show in plan
-                  </button>
+                  <div className="warning-card__foot">
+                    <span className="warning-card__place">
+                      {itemPlaces(plan, warning.item_ids)}
+                    </span>
+                    <button type="button" className="link-button" onClick={() => onShow(warning)}>
+                      Show in plan
+                    </button>
+                  </div>
                 )}
               </li>
             ))}

@@ -68,6 +68,7 @@ export function PlanPhase({ phase, items, highlighted, onAdd, onReps, onSide, on
           ))}
         </ol>
       </SortableContext>
+      {isOver && items.length > 0 && <div className="plan-phase__drop-end" aria-hidden="true" />}
       {items.length === 0 && (
         <p className="muted plan-phase__empty">No exercises yet. Add one or drag one here.</p>
       )}
