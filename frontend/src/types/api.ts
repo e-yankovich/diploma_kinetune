@@ -377,6 +377,8 @@ export interface FactorCount {
 export interface RecommendedExercise {
   id: number;
   name: string;
+  /** false: with side "both" the sides alternate */
+  is_symmetric: boolean;
 }
 
 /** One plan item, or a left/right pair of one exercise in one phase. */

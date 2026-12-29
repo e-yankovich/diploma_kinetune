@@ -44,6 +44,7 @@ class FactorCount(BaseModel):
 class RecommendedExercise(BaseModel):
     id: int
     name: str
+    is_symmetric: bool = Field(description="false: with side both the sides alternate")
 
 
 class RecommendedPlace(BaseModel):

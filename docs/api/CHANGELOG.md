@@ -10,6 +10,9 @@ Changed (migration 0008):
 - `PATCH /plans/{id}/items/{item_id}` with only `side`: `both` to `left`/`right` gives each side half of the repetitions, `left`/`right` to `both` doubles them.
 - Plan check BR5 (`GET /plans/{id}/check`, `POST /plans/{id}/finish`) and the recommendations: static exercises may be up to 65 % of the main part instead of 40 % (migration 0009).
 
+Added:
+- `GET /sessions/{id}/recommendations`: `is_symmetric` of the original and of the candidate.
+
 ## 0.15.0 — 2026-12-28
 
 Added:

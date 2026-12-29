@@ -4,7 +4,9 @@ import {
   cardKind,
   decisionButtons,
   decisionText,
+  placeNumber,
   repsText,
+  shortExplanation,
   triggerText,
   undecidedHint,
 } from './recommendationText';
@@ -31,10 +33,40 @@ describe('recommendation texts', () => {
   });
 
   it('writes the reps of one item or of a left/right pair', () => {
-    expect(repsText(1, null)).toBe('1 rep');
-    expect(repsText(10, null)).toBe('10 reps');
-    expect(repsText(4, 4)).toBe('4 reps each side');
-    expect(repsText(4, 5)).toBe('4 reps left, 5 right');
+    expect(repsText(1, null, 'both', true)).toBe('1 rep');
+    expect(repsText(10, null, 'both', false)).toBe('10 reps · Alternating');
+    expect(repsText(2, null, 'right', false)).toBe('2 reps · Right');
+    expect(repsText(4, 4, 'left', false)).toBe('4 reps each side');
+    expect(repsText(4, 5, 'left', false)).toBe('4 reps left, 5 right');
+    expect(repsText(4, 5, 'right', false)).toBe('4 reps right, 5 left');
+  });
+
+  it('numbers a pair with both of its places', () => {
+    expect(placeNumber(31, null)).toBe('31');
+    expect(placeNumber(31, 32)).toBe('31–32');
+    expect(placeNumber(3, 6)).toBe('3, 6');
+  });
+
+  it('shortens a template explanation to what the card does not show', () => {
+    expect(shortExplanation(replacement)).toBe(
+      'A gentler version of the same stretch, a lower load on the knee.',
+    );
+    expect(
+      shortExplanation({
+        ...alternative,
+        explanation: '1 of 8. "B" is offered next to "A" for those who need it: no balance needed.',
+      }),
+    ).toBe('No balance needed.');
+    expect(shortExplanation(warning)).toBe(
+      'No suitable substitute was found in the library. Consider fewer repetitions, a smaller amplitude or a slower pace.',
+    );
+    // unknown or AI texts stay whole
+    expect(shortExplanation({ ...replacement, explanation: 'Another text.' })).toBe(
+      'Another text.',
+    );
+    expect(shortExplanation({ ...replacement, explanation_source: 'llm' })).toBe(
+      replacement.explanation,
+    );
   });
 
   it('uses "Got it" and "Skip" on warnings', () => {

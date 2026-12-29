@@ -5,8 +5,9 @@
 // only this session.
 import { useState } from 'react';
 import { PHASES, type Decision, type PlanDetail, type RecommendationCard } from '../types/api';
-import { formatMinutes, plural } from '../utils/format';
+import { formatMinutes } from '../utils/format';
 import { itemsOf, PHASE_LABEL, phaseSeconds } from '../utils/planBuilder';
+import { placeNumber, repsText } from '../utils/recommendationText';
 import { RecommendationItem } from './RecommendationItem';
 
 type View = 'full' | 'changes';
@@ -28,6 +29,7 @@ export function PreparationPlan({ plan, cards, base, editable, busyId, onDecide,
   const pairItems = new Set(
     cards.map((c) => c.place.pair_plan_item_id).filter((id) => id !== null),
   );
+  const positionOf = new Map(plan.items.map((i) => [i.id, i.position]));
   const decided = cards.filter((c) => c.decision !== null).length;
 
   return (
@@ -75,7 +77,10 @@ export function PreparationPlan({ plan, cards, base, editable, busyId, onDecide,
                       key={item.id}
                       card={card}
                       base={base}
-                      position={item.position}
+                      position={placeNumber(
+                        item.position,
+                        positionOf.get(card.place.pair_plan_item_id ?? -1) ?? null,
+                      )}
                       editable={editable}
                       busy={busyId === card.id}
                       onDecide={(decision) => onDecide(card, decision)}
@@ -88,8 +93,7 @@ export function PreparationPlan({ plan, cards, base, editable, busyId, onDecide,
                     <span className="locked-item__number">{item.position}</span>
                     <span className="locked-item__name">{item.exercise.name}</span>
                     <span className="muted prep-item__reps">
-                      {plural(item.reps_count, 'rep')}
-                      {item.side !== 'both' && ` · ${item.side === 'left' ? 'Left' : 'Right'}`}
+                      {repsText(item.reps_count, null, item.side, item.exercise.is_symmetric)}
                     </span>
                   </li>
                 );

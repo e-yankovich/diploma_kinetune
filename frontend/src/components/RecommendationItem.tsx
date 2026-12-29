@@ -1,7 +1,9 @@
 // One recommendation card on the preparation screen (Figma "9 · Prepare for
 // class"): the type tag, the trigger ("Knee · 3 of 8"), the original and the
-// candidate, why it fits, and the decision. A decided card collapses to one row
-// with Undo until "Finish preparation"; then the decision is final. No rule codes.
+// candidate with their repetitions and sides, why it fits, and the decision. Each
+// fact is said once. A decided card collapses to one row with Undo until "Finish
+// preparation"; then the decision is final. No rule codes.
+import { Fragment } from 'react';
 import type { Decision, RecommendationCard } from '../types/api';
 import {
   cardKind,
@@ -9,6 +11,7 @@ import {
   decisionText,
   factorText,
   repsText,
+  shortExplanation,
 } from '../utils/recommendationText';
 import { Button } from './Button';
 import { RecTag } from './RecTag';
@@ -17,8 +20,8 @@ interface Props {
   card: RecommendationCard;
   /** the number the shares are counted from */
   base: number;
-  /** the position of the item in its phase */
-  position: number;
+  /** the place in the phase: "31", or "31–32" for a left/right pair */
+  position: string;
   /** decisions and Undo are possible (session closed) */
   editable: boolean;
   busy: boolean;
@@ -37,23 +40,39 @@ export function RecommendationItem({
 }: Props) {
   const kind = cardKind(card);
   const original = card.place;
-  const originalReps = repsText(original.reps_count, original.pair_reps_count);
+  const originalReps = repsText(
+    original.reps_count,
+    original.pair_reps_count,
+    original.side,
+    original.exercise.is_symmetric,
+  );
   const candidateReps =
-    card.candidate_reps_count === null
+    card.candidate === null || card.candidate_reps_count === null
       ? ''
-      : repsText(card.candidate_reps_count, card.pair_candidate_reps_count);
+      : repsText(
+          card.candidate_reps_count,
+          card.pair_candidate_reps_count,
+          original.side,
+          card.candidate.is_symmetric,
+        );
 
   if (card.decision !== null || !editable) {
     // an accepted replacement is what the class does now
-    const name =
-      kind === 'replacement' && card.decision === 'accepted' && card.candidate
-        ? card.candidate.name
-        : original.exercise.name;
+    const replaced = kind === 'replacement' && card.decision === 'accepted' && card.candidate;
     return (
       <li className="rec-done">
         <span className="rec-done__line">
           <span className="locked-item__number">{position}</span>
-          <span className="rec-done__name">{name}</span>
+          <span className="rec-done__name">
+            {replaced ? replaced.name : original.exercise.name}
+            <span className="rec-card__reps">{replaced ? candidateReps : originalReps}</span>
+            {kind === 'alternative' && card.decision === 'accepted' && card.candidate && (
+              <span className="rec-done__extra">
+                + {card.candidate.name}
+                <span className="rec-card__reps">{candidateReps}</span>
+              </span>
+            )}
+          </span>
         </span>
         <span className="rec-done__line rec-done__meta">
           <RecTag kind={kind} />
@@ -87,10 +106,14 @@ export function RecommendationItem({
       </div>
       <p className="rec-card__trigger">
         {card.factors.map((f, i) => (
-          <span key={`${f.factor}-${f.body_area_id}`} className="rec-card__factor">
-            {factorText(f, base)}
-            {i < card.factors.length - 1 && ', '}
-          </span>
+          // the space stands outside: the line can break only between factors
+          <Fragment key={`${f.factor}-${f.body_area_id}`}>
+            {i > 0 && ' '}
+            <span className="rec-card__factor">
+              {factorText(f, base)}
+              {i < card.factors.length - 1 && ','}
+            </span>
+          </Fragment>
         ))}
       </p>
       <div className="rec-card__box">
@@ -98,30 +121,35 @@ export function RecommendationItem({
           <>
             <p className="rec-card__from">
               <span className="visually-hidden">Instead of </span>
-              <s>
-                {original.exercise.name} · {originalReps}
-              </s>
+              <s>{original.exercise.name}</s>
+              {originalReps !== candidateReps && (
+                <span className="rec-card__reps">{originalReps}</span>
+              )}
             </p>
             <span className="rec-card__arrow" aria-hidden="true">
               ↓
             </span>
             <p id={titleId} className="rec-card__name">
-              {card.candidate.name} · {candidateReps}
+              {card.candidate.name}
+              <span className="rec-card__reps">{candidateReps}</span>
             </p>
           </>
         ) : kind === 'alternative' && card.candidate ? (
           <>
             <p id={titleId} className="rec-card__name rec-card__name--plain">
-              {original.exercise.name} · {originalReps}
+              {original.exercise.name}
+              <span className="rec-card__reps">{originalReps}</span>
             </p>
             <span className="rec-card__plus">+ next to it</span>
             <p className="rec-card__name">
-              {card.candidate.name} · {candidateReps}
+              {card.candidate.name}
+              <span className="rec-card__reps">{candidateReps}</span>
             </p>
           </>
         ) : (
           <p id={titleId} className="rec-card__name">
-            {original.exercise.name} · {originalReps}
+            {original.exercise.name}
+            <span className="rec-card__reps">{originalReps}</span>
           </p>
         )}
       </div>
@@ -129,11 +157,12 @@ export function RecommendationItem({
         <p className="rec-card__note">Show both versions to the whole group.</p>
       )}
       <div className="rec-card__why">
-        <p className="rec-card__why-title">
-          Why
-          {card.explanation_source === 'llm' && <span className="ai-badge">✦ AI-written</span>}
-        </p>
-        <p>{card.explanation}</p>
+        {card.explanation_source === 'llm' && (
+          <p className="rec-card__why-title">
+            <span className="ai-badge">✦ AI-written</span>
+          </p>
+        )}
+        <p>{shortExplanation(card)}</p>
       </div>
       <div className="rec-card__actions">
         <Button variant="secondary" disabled={busy} onClick={() => onDecide('declined')}>

@@ -247,8 +247,10 @@ describe('SessionPage', () => {
         ),
       ).toBeInTheDocument();
       expect(
-        screen.getByText('Supine Hamstring Stretch – Static · 5 reps each side'),
+        screen.getByText('A gentler version of the same stretch, a lower load on the knee.'),
       ).toBeInTheDocument();
+      expect(screen.getByText('5 reps each side')).toBeInTheDocument();
+      expect(screen.getByText(/^No suitable substitute was found/)).toBeInTheDocument();
       expect(screen.getAllByText(/Half Split Hamstring Stretch/)).toHaveLength(1);
       expect(screen.getByText('Ankle Circles – Seated')).toBeInTheDocument();
       // a warning: general advice, "Skip" / "Got it"
@@ -268,6 +270,7 @@ describe('SessionPage', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Accept' }));
       expect(await screen.findByText('Accepted')).toBeInTheDocument();
       expect(screen.getByText('Supine Hamstring Stretch – Static')).toBeInTheDocument();
+      expect(screen.getByText('5 reps each side')).toBeInTheDocument(); // reps and side stay
       expect(screen.getByText('1 of 2 decided')).toBeInTheDocument();
       const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST');
       expect(post?.[0]).toBe('/api/v1/sessions/4/recommendations/31/decision');

@@ -7,7 +7,11 @@ import { formatTime } from './sessionTime';
 /** A ready class is completed by itself this long after its planned end (the backend's rule). */
 export const AUTO_COMPLETE_MINUTES = 15;
 
-const SIDE_TEXT: Record<Side, string> = { both: 'Alternating', left: 'Left', right: 'Right' };
+export const SIDE_TEXT: Record<Side, string> = {
+  both: 'Alternating',
+  left: 'Left',
+  right: 'Right',
+};
 
 /** "Symmetric" for a symmetric exercise, otherwise the side of the item. */
 export function sideText(exercise: ClassExercise, side: Side): string {

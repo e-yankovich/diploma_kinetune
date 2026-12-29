@@ -255,10 +255,10 @@ The recommendations of the session (US4.1–US4.3), in class order. They are cal
       "id": 12, "rule_id": 9, "form": "alternative", "is_warning": false,
       "place": {
         "plan_item_id": 207, "pair_plan_item_id": null, "phase": "main", "side": "both",
-        "exercise": {"id": 41, "name": "Bow Pose – Prone – Dynamic"},
+        "exercise": {"id": 41, "name": "Bow Pose – Prone – Dynamic", "is_symmetric": true},
         "reps_count": 10, "pair_reps_count": null
       },
-      "candidate": {"id": 57, "name": "Thoracic Extension – Prone on Forearms – Dynamic"},
+      "candidate": {"id": 57, "name": "Thoracic Extension – Prone on Forearms – Dynamic", "is_symmetric": true},
       "candidate_reps_count": 10, "pair_candidate_reps_count": null,
       "affected_count": 3,
       "factors": [{"factor": "discomfort", "body_area_id": 6, "body_area_name": "Lower back", "count": 3}],

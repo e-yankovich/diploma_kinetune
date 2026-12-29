@@ -6581,12 +6581,18 @@
           "name": {
             "type": "string",
             "title": "Name"
+          },
+          "is_symmetric": {
+            "type": "boolean",
+            "title": "Is Symmetric",
+            "description": "false: with side both the sides alternate"
           }
         },
         "type": "object",
         "required": [
           "id",
-          "name"
+          "name",
+          "is_symmetric"
         ],
         "title": "RecommendedExercise"
       },

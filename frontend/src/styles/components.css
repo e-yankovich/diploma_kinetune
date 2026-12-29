@@ -3780,6 +3780,14 @@ input:checked + .area-chip__box {
   white-space: nowrap;
 }
 
+/* phones: under the name, as on the cards */
+@media (max-width: 47.99em) {
+  .prep-item__reps {
+    grid-column: 2;
+    margin-top: calc(-1 * var(--space-3));
+  }
+}
+
 /* the type tag of a card: Replacement for everyone / Alternative / Keep in mind */
 .rec-tag {
   display: inline-flex;
@@ -3878,6 +3886,14 @@ input:checked + .area-chip__box {
   font-weight: var(--font-weight-medium);
 }
 
+/* repetitions and side on their own line under the name */
+.rec-card__reps {
+  display: block;
+  color: var(--text-secondary);
+  font-size: var(--font-size-small);
+  font-weight: normal;
+}
+
 .rec-card__note {
   margin: 0;
   color: var(--text-secondary);
@@ -3929,8 +3945,15 @@ input:checked + .area-chip__box {
 }
 
 .rec-done__name {
+  flex: 1;
+  min-width: 0;
   font-weight: var(--font-weight-medium);
   overflow-wrap: anywhere;
+}
+
+.rec-done__extra {
+  display: block;
+  margin-top: var(--space-1);
 }
 
 .rec-done__decision {

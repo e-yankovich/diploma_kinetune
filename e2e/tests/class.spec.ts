@@ -72,6 +72,18 @@ test.describe('Class preparation and class view', () => {
     await expect(page.getByText('Replacement for everyone').first()).toBeVisible();
     await expect(page.getByText(/Pelvis and hips · 4 of 8/).first()).toBeVisible();
     await expect(page.getByText(/\bBR\d/)).toHaveCount(0);
+    // each fact once: the numbers and names are not repeated in the explanation
+    await expect(page.locator('.rec-card__why').first()).toBeVisible();
+    await expect(page.locator('.rec-card__why', { hasText: /reported|"/ })).toHaveCount(0);
+    // no line is wider than its card (the trigger line with three factors)
+    const tooWide = await page
+      .locator('.rec-card__trigger, .rec-card__box, .rec-card__why')
+      .evaluateAll((blocks) => blocks.filter((b) => b.scrollWidth > b.clientWidth).length);
+    expect(tooWide).toBe(0);
+    await page.screenshot({
+      path: `reports/prepare-${test.info().project.name}.png`,
+      fullPage: true,
+    });
     const finish = page.getByRole('button', { name: 'Finish preparation' });
     await expect(finish).toBeDisabled();
 
@@ -82,17 +94,33 @@ test.describe('Class preparation and class view', () => {
     await expect(page.getByText('Neck Circles – Dynamic')).toBeVisible();
 
     // US5.1: a decision can be undone until the preparation is finished
-    await page.getByRole('button', { name: /^(Accept|Got it)$/ }).first().click();
+    await page
+      .getByRole('button', { name: /^(Accept|Got it)$/ })
+      .first()
+      .click();
     await expect(page.getByText(`1 of ${total} decided`)).toBeVisible();
-    await page.getByRole('button', { name: /^Undo the decision on / }).first().click();
+    await page
+      .getByRole('button', { name: /^Undo the decision on / })
+      .first()
+      .click();
     await expect(page.getByText(`0 of ${total} decided`)).toBeVisible();
 
     // accept every card (warnings: "Got it")
     for (let decided = 1; decided <= total; decided += 1) {
-      await page.getByRole('button', { name: /^(Accept|Got it)$/ }).first().click();
+      await page
+        .getByRole('button', { name: /^(Accept|Got it)$/ })
+        .first()
+        .click();
       await expect(page.getByText(`${decided} of ${total} decided`)).toBeVisible();
     }
     await expect(finish).toBeEnabled();
+    // a decided card keeps the repetitions
+    for (const card of await page.locator('.rec-done').all())
+      await expect(card.locator('.rec-card__reps').first()).toHaveText(/^\d+ reps?/);
+    await page.screenshot({
+      path: `reports/prepared-${test.info().project.name}.png`,
+      fullPage: true,
+    });
     await finish.click();
     // the candidates keep BR1–BR8 for any decisions: normally nothing new to confirm
     const warnings = page.getByRole('dialog', { name: /^Finish with/ });
@@ -105,7 +133,9 @@ test.describe('Class preparation and class view', () => {
     await expect(page.getByRole('heading', { level: 1, name: group })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Main part' })).toBeVisible();
     await expect(page.getByText(/ of 8/)).toHaveCount(0);
-    await expect(page.getByText(/If you don’t, it finishes automatically at \d\d:\d\d/)).toBeVisible();
+    await expect(
+      page.getByText(/If you don’t, it finishes automatically at \d\d:\d\d/),
+    ).toBeVisible();
 
     // "Finish class": a confirmation first, "Keep going" changes nothing
     await page.getByRole('button', { name: 'Finish class' }).click();
