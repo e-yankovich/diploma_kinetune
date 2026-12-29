@@ -3877,14 +3877,25 @@ input:checked + .area-chip__box {
   margin: 0;
 }
 
-.rec-card__from {
-  color: var(--text-secondary);
+.rec-card__blocks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
 }
 
-.rec-card__arrow,
-.rec-card__plus {
+/* the proposed exercise stands out in the colour of its tag */
+.rec-card__box--replacement {
+  background: var(--tag-replacement);
+}
+
+.rec-card__box--alternative {
+  background: var(--tag-alternative);
+}
+
+.rec-card__label {
   color: var(--text-secondary);
-  font-size: var(--font-size-small);
+  font-size: var(--font-size-tiny);
+  font-weight: var(--font-weight-semibold);
 }
 
 .rec-card__name {
@@ -3894,7 +3905,12 @@ input:checked + .area-chip__box {
 }
 
 .rec-card__name--plain {
+  font-size: 1rem;
   font-weight: var(--font-weight-medium);
+}
+
+.rec-card__name s {
+  color: var(--text-secondary);
 }
 
 /* repetitions and side on their own line under the name */
@@ -3903,12 +3919,6 @@ input:checked + .area-chip__box {
   color: var(--text-secondary);
   font-size: var(--font-size-small);
   font-weight: normal;
-}
-
-.rec-card__note {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: var(--font-size-small);
 }
 
 .rec-card__why p {

@@ -97,9 +97,8 @@ export function RecommendationItem({
   }
 
   const buttons = decisionButtons(card);
-  const titleId = `rec-${card.id}-title`;
   return (
-    <li className={`rec-card rec-card--${kind}`} aria-labelledby={titleId}>
+    <li className={`rec-card rec-card--${kind}`} aria-label={original.exercise.name}>
       <div className="rec-card__head">
         <span className="locked-item__number">{position}</span>
         <RecTag kind={kind} />
@@ -116,45 +115,29 @@ export function RecommendationItem({
           </Fragment>
         ))}
       </p>
-      <div className="rec-card__box">
-        {kind === 'replacement' && card.candidate ? (
-          <>
-            <p className="rec-card__from">
-              <span className="visually-hidden">Instead of </span>
-              <s>{original.exercise.name}</s>
-              {originalReps !== candidateReps && (
-                <span className="rec-card__reps">{originalReps}</span>
-              )}
+      {card.candidate ? (
+        // two blocks: what the plan has, and the proposed exercise in the colour of the tag
+        <div className="rec-card__blocks">
+          <div className="rec-card__box">
+            <p className="rec-card__label">In your plan</p>
+            <p className="rec-card__name rec-card__name--plain">
+              {kind === 'replacement' ? <s>{original.exercise.name}</s> : original.exercise.name}
             </p>
-            <span className="rec-card__arrow" aria-hidden="true">
-              ↓
-            </span>
-            <p id={titleId} className="rec-card__name">
-              {card.candidate.name}
-              <span className="rec-card__reps">{candidateReps}</span>
+            <p className="rec-card__reps">{originalReps}</p>
+          </div>
+          <div className={`rec-card__box rec-card__box--${kind}`}>
+            <p className="rec-card__label">
+              {kind === 'replacement' ? 'Replace with' : '+ Also show to the group'}
             </p>
-          </>
-        ) : kind === 'alternative' && card.candidate ? (
-          <>
-            <p id={titleId} className="rec-card__name rec-card__name--plain">
-              {original.exercise.name}
-              <span className="rec-card__reps">{originalReps}</span>
-            </p>
-            <span className="rec-card__plus">+ next to it</span>
-            <p className="rec-card__name">
-              {card.candidate.name}
-              <span className="rec-card__reps">{candidateReps}</span>
-            </p>
-          </>
-        ) : (
-          <p id={titleId} className="rec-card__name">
-            {original.exercise.name}
-            <span className="rec-card__reps">{originalReps}</span>
-          </p>
-        )}
-      </div>
-      {kind === 'alternative' && (
-        <p className="rec-card__note">Show both versions to the whole group.</p>
+            <p className="rec-card__name">{card.candidate.name}</p>
+            <p className="rec-card__reps">{candidateReps}</p>
+          </div>
+        </div>
+      ) : (
+        <div className="rec-card__box">
+          <p className="rec-card__name">{original.exercise.name}</p>
+          <p className="rec-card__reps">{originalReps}</p>
+        </div>
       )}
       <div className="rec-card__why">
         {card.explanation_source === 'llm' && (

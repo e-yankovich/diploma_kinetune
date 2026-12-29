@@ -249,6 +249,9 @@ describe('SessionPage', () => {
       expect(
         screen.getByText('A gentler version of the same stretch, a lower load on the knee.'),
       ).toBeInTheDocument();
+      expect(screen.getByText('In your plan')).toBeInTheDocument();
+      expect(screen.getByText('4 reps each side')).toBeInTheDocument();
+      expect(screen.getByText('Replace with')).toBeInTheDocument();
       expect(screen.getByText('5 reps each side')).toBeInTheDocument();
       expect(screen.getByText(/^No suitable substitute was found/)).toBeInTheDocument();
       expect(screen.getAllByText(/Half Split Hamstring Stretch/)).toHaveLength(1);

@@ -84,6 +84,12 @@ test.describe('Class preparation and class view', () => {
       path: `reports/prepare-${test.info().project.name}.png`,
       fullPage: true,
     });
+    // two blocks: the exercise of the plan and the proposed one
+    await expect(page.locator('.rec-card--alternative .rec-card__label').first()).toHaveText(
+      'In your plan',
+    );
+    await expect(page.getByText('+ Also show to the group').first()).toBeVisible();
+    await expect(page.getByText('Replace with').first()).toBeVisible();
     const finish = page.getByRole('button', { name: 'Finish preparation' });
     await expect(finish).toBeDisabled();
 
