@@ -100,6 +100,7 @@
   border: 1px solid var(--border-control);
   border-radius: var(--radius-input);
   font: inherit;
+  font-size: var(--font-size-field);
   color: var(--text-primary);
   /* magnifier icon */
   background: var(--bg-surface)
@@ -164,6 +165,7 @@
   width: 100%;
   opacity: 0;
   font: inherit;
+  font-size: var(--font-size-field);
   cursor: pointer;
 }
 
@@ -265,6 +267,7 @@
   border: 1px solid var(--border-control);
   border-radius: var(--radius-input);
   font: inherit;
+  font-size: var(--font-size-field);
   background: var(--bg-surface);
   color: var(--text-primary);
 }
@@ -1888,6 +1891,7 @@
   border: 1px solid var(--border-control);
   border-radius: var(--radius-input);
   font: inherit;
+  font-size: var(--font-size-field);
   text-align: center;
   color: var(--text-primary);
   background: var(--bg-surface);

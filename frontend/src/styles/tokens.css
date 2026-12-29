@@ -59,6 +59,9 @@
   /* type: system font for now (no font download); sizes from the design */
   --font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-size-base: 0.9375rem; /* 15 px body */
+  --font-size-field: var(
+    --font-size-base
+  ); /* text fields and selects; 16 px on touch screens, see below */
   --font-size-small: 0.8125rem; /* 13 px hints */
   --font-size-tiny: 0.75rem; /* 12 px chips, table headers */
   --font-size-card-title: 1.0625rem; /* 17 px */
@@ -88,4 +91,12 @@
   --content-width: 70rem; /* 1120 px */
   --content-width-narrow: 40rem; /* 640 px, Settings */
   --tab-bar-height: 4.25rem; /* 68 px mobile bottom tab bar */
+}
+
+/* iOS zooms the page in when a field with text under 16 px gets the focus, and
+   keeps that zoom on the next screens */
+@media (pointer: coarse) {
+  :root {
+    --font-size-field: 1rem;
+  }
 }

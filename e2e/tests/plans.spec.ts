@@ -77,6 +77,13 @@ test.describe('Plans', () => {
       expect(Math.abs(symmetric - (pill?.x ?? 0))).toBeLessThan(1);
     }
 
+    // on a phone smaller text would make iOS zoom in (fields.spec.ts)
+    if (phone)
+      await expect(warmUp.getByLabel('Reps of Ankle Circles – Seated')).toHaveCSS(
+        'font-size',
+        '16px',
+      );
+
     // reps of an item, saved when the coach presses Enter
     await warmUp.getByLabel('Reps of Ankle Circles – Seated').fill('12');
     await warmUp.getByLabel('Reps of Ankle Circles – Seated').press('Enter');
