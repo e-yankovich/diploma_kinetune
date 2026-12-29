@@ -69,12 +69,12 @@ describe('recommendation texts', () => {
     );
   });
 
-  it('uses "Got it" and "Skip" on warnings', () => {
+  it('uses "Remind in class" and "Skip" on warnings', () => {
     expect(decisionButtons(replacement)).toEqual({ decline: 'Decline', accept: 'Accept' });
-    expect(decisionButtons(warning)).toEqual({ decline: 'Skip', accept: 'Got it' });
+    expect(decisionButtons(warning)).toEqual({ decline: 'Skip', accept: 'Remind in class' });
     expect(decisionText(replacement)).toBe('');
     expect(decisionText({ ...replacement, decision: 'declined' })).toBe('Declined');
-    expect(decisionText({ ...warning, decision: 'accepted' })).toBe('Got it');
+    expect(decisionText({ ...warning, decision: 'accepted' })).toBe('Reminder in class');
     expect(decisionText({ ...warning, decision: 'declined' })).toBe('Skipped');
   });
 

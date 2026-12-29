@@ -6,7 +6,7 @@ number of participants present (T10), so the coach never sees a closed
 session without its recommendations, or a new number with old ones. The
 LLM is not called here: every recommendation gets its template explanation.
 
-Decisions (T4): one per recommendation, warnings too ("Got it" = accepted,
+Decisions (T4): one per recommendation, warnings too ("Remind in class" = accepted,
 "Skip" = declined), only while the class is being prepared (session closed).
 Undo deletes the decision; from "Finish preparation" on decisions are final
 (the database refuses the delete as well, DQ41).

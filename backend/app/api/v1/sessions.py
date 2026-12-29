@@ -202,7 +202,7 @@ RecommendationId = Annotated[int, Path(gt=0)]
     "/sessions/{session_id}/recommendations/{recommendation_id}/decision",
     response_model=SessionRecommendations,
     summary="Accept or decline a recommendation",
-    description='One decision per recommendation, warnings too (`accepted` = "Got it", '
+    description='One decision per recommendation, warnings too (`accepted` = "Remind in class", '
     '`declined` = "Skip"), only while the session is `closed` (else 409 '
     "`session_not_editable`). A second decision answers 409 `already_decided`: undo the first one. "
     "The answer is the whole list, as after any change. The plan never changes: an accepted "

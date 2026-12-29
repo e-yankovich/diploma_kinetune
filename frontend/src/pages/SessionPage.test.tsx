@@ -253,9 +253,9 @@ describe('SessionPage', () => {
       expect(screen.getByText(/^No suitable substitute was found/)).toBeInTheDocument();
       expect(screen.getAllByText(/Half Split Hamstring Stretch/)).toHaveLength(1);
       expect(screen.getByText('Ankle Circles – Seated')).toBeInTheDocument();
-      // a warning: general advice, "Skip" / "Got it"
+      // a warning: general advice, "Skip" / "Remind in class"
       expect(screen.getByText('Keep in mind')).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Got it' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Remind in class' })).toBeInTheDocument();
 
       const finish = screen.getByRole('button', { name: 'Finish preparation' });
       expect(finish).toBeDisabled();
@@ -285,10 +285,10 @@ describe('SessionPage', () => {
       expect(await screen.findByRole('button', { name: 'Accept' })).toBeInTheDocument();
 
       await userEvent.click(screen.getByRole('button', { name: 'Decline' }));
-      await userEvent.click(await screen.findByRole('button', { name: 'Got it' }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Remind in class' }));
       expect(await screen.findByText('2 of 2 decided')).toBeInTheDocument();
       expect(screen.getByText('Declined')).toBeInTheDocument();
-      expect(screen.getByText('Got it')).toBeInTheDocument();
+      expect(screen.getByText('Reminder in class')).toBeInTheDocument();
 
       await userEvent.click(screen.getByRole('button', { name: 'Finish preparation' }));
       expect(await screen.findByText('Preparation finished')).toBeInTheDocument();

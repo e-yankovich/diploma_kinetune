@@ -26,7 +26,7 @@ class Decision(StrEnum):
 class DecisionCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    decision: Decision = Field(description='accepted ("Got it" for a warning) or declined ("Skip")')
+    decision: Decision = Field(description='accepted ("Remind in class" for a warning) or declined ("Skip")')
 
 
 class ExplanationSource(StrEnum):

@@ -86,17 +86,17 @@ export function shortExplanation(card: RecommendationCard): string {
   return text;
 }
 
-/** The decision of a collapsed card: warnings say "Got it" / "Skipped". */
+/** The decision of a collapsed card: warnings say "Reminder in class" / "Skipped". */
 export function decisionText(card: RecommendationCard): string {
   if (card.decision === null) return '';
-  if (card.is_warning) return card.decision === 'accepted' ? 'Got it' : 'Skipped';
+  if (card.is_warning) return card.decision === 'accepted' ? 'Reminder in class' : 'Skipped';
   return card.decision === 'accepted' ? 'Accepted' : 'Declined';
 }
 
-/** The buttons: "Decline" / "Accept", on a warning "Skip" / "Got it". */
+/** The buttons: "Decline" / "Accept", on a warning "Skip" / "Remind in class". */
 export function decisionButtons(card: RecommendationCard): { decline: string; accept: string } {
   return card.is_warning
-    ? { decline: 'Skip', accept: 'Got it' }
+    ? { decline: 'Skip', accept: 'Remind in class' }
     : { decline: 'Decline', accept: 'Accept' };
 }
 

@@ -93,9 +93,25 @@ test.describe('Class preparation and class view', () => {
     await page.getByRole('button', { name: 'Full plan' }).click();
     await expect(page.getByText('Neck Circles – Dynamic')).toBeVisible();
 
+    // the button of an advice stays on one line at 360 px
+    const usual = page.viewportSize()!;
+    if (test.info().project.name === 'phone')
+      await page.setViewportSize({ width: 360, height: usual.height });
+    const remind = page.getByRole('button', { name: 'Remind in class' }).first();
+    const skip = page.getByRole('button', { name: 'Skip' }).first();
+    const lines = await remind.evaluate((el) => {
+      const text = document.createRange();
+      text.selectNodeContents(el);
+      return new Set([...text.getClientRects()].map((r) => Math.round(r.top))).size;
+    });
+    expect(lines).toBe(1);
+    await skip.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `reports/remind-${test.info().project.name}.png` });
+    await page.setViewportSize(usual);
+
     // US5.1: a decision can be undone until the preparation is finished
     await page
-      .getByRole('button', { name: /^(Accept|Got it)$/ })
+      .getByRole('button', { name: /^(Accept|Remind in class)$/ })
       .first()
       .click();
     await expect(page.getByText(`1 of ${total} decided`)).toBeVisible();
@@ -105,10 +121,10 @@ test.describe('Class preparation and class view', () => {
       .click();
     await expect(page.getByText(`0 of ${total} decided`)).toBeVisible();
 
-    // accept every card (warnings: "Got it")
+    // accept every card (warnings: "Remind in class")
     for (let decided = 1; decided <= total; decided += 1) {
       await page
-        .getByRole('button', { name: /^(Accept|Got it)$/ })
+        .getByRole('button', { name: /^(Accept|Remind in class)$/ })
         .first()
         .click();
       await expect(page.getByText(`${decided} of ${total} decided`)).toBeVisible();

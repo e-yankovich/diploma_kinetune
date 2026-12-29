@@ -302,7 +302,7 @@ Content-Type: application/json
 | `decision` | Card | Meaning |
 |---|---|---|
 | `accepted` | replacement, alternative | The concrete plan of the session uses the candidate (replacement) or shows it next to the original (alternative); the plan itself never changes |
-| `accepted` | warning | "Got it": the coach applies the general advice |
+| `accepted` | warning | "Remind in class": the class view shows the general advice at the exercise |
 | `declined` | any | "Skip": the original stays |
 
 `DELETE` on the same path is **Undo**: the card is undecided again. Without a decision it changes nothing. A decision is never changed in place: Undo, then decide again.

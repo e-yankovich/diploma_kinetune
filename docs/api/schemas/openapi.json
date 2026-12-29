@@ -3266,7 +3266,7 @@
           "Sessions"
         ],
         "summary": "Accept or decline a recommendation",
-        "description": "One decision per recommendation, warnings too (`accepted` = \"Got it\", `declined` = \"Skip\"), only while the session is `closed` (else 409 `session_not_editable`). A second decision answers 409 `already_decided`: undo the first one. The answer is the whole list, as after any change. The plan never changes: an accepted replacement or alternative changes only the concrete plan of this session.",
+        "description": "One decision per recommendation, warnings too (`accepted` = \"Remind in class\", `declined` = \"Skip\"), only while the session is `closed` (else 409 `session_not_editable`). A second decision answers 409 `already_decided`: undo the first one. The answer is the whole list, as after any change. The plan never changes: an accepted replacement or alternative changes only the concrete plan of this session.",
         "operationId": "decide_api_v1_sessions__session_id__recommendations__recommendation_id__decision_post",
         "security": [
           {
@@ -4793,7 +4793,7 @@
         "properties": {
           "decision": {
             "$ref": "#/components/schemas/Decision",
-            "description": "accepted (\"Got it\" for a warning) or declined (\"Skip\")"
+            "description": "accepted (\"Remind in class\" for a warning) or declined (\"Skip\")"
           }
         },
         "additionalProperties": false,
