@@ -1,0 +1,667 @@
+[
+  {
+    "id": 1,
+    "present": 8,
+    "reported": {
+      "low_energy": 5
+    },
+    "form": "replacement",
+    "plan": {
+      "warm_up": [
+        "Cat-Cow – Quadruped – Dynamic",
+        "Forward Fold – Seated – Dynamic"
+      ],
+      "main": [
+        "Frog Stretch – Dynamic",
+        "Pancake Fold – Static",
+        "Kneeling Hip Shifts – Side-to-Side – Dynamic"
+      ],
+      "cool_down": [
+        "Knees to Chest – Static"
+      ]
+    },
+    "exercise": "Pancake Fold – Static",
+    "best": [
+      "Frog Stretch – Static"
+    ],
+    "accepted": [
+      "Pancake Fold – Dynamic",
+      "Kneeling Half Middle Split – Dynamic",
+      "Kneeling Half Middle Split – Static"
+    ],
+    "platform": "Kneeling Half Middle Split – Static",
+    "match": true
+  },
+  {
+    "id": 2,
+    "present": 8,
+    "reported": {
+      "knee": 3
+    },
+    "form": "alternative",
+    "plan": {
+      "warm_up": [
+        "Cat-Cow – Quadruped – Dynamic"
+      ],
+      "main": [
+        "Kneeling Middle Split Prep – Dynamic",
+        "Pancake Fold – Dynamic",
+        "Middle Split – Static",
+        "Kneeling Hip Shifts – Side-to-Side – Dynamic"
+      ],
+      "cool_down": [
+        "Child's Pose – Static"
+      ]
+    },
+    "exercise": "Middle Split – Static",
+    "best": [
+      "Frog Stretch – Dynamic",
+      "Frog Stretch – Static",
+      "Kneeling Half Middle Split – Dynamic",
+      "Kneeling Half Middle Split – Static"
+    ],
+    "accepted": [],
+    "platform": "Kneeling Half Middle Split – Static",
+    "match": true
+  },
+  {
+    "id": 3,
+    "present": 8,
+    "reported": {
+      "pelvis_hips": 4
+    },
+    "form": "replacement",
+    "plan": {
+      "warm_up": [
+        "Cat-Cow – Quadruped – Dynamic"
+      ],
+      "main": [
+        "Frog Stretch – Dynamic",
+        "Kneeling Half Middle Split – Dynamic",
+        "Pancake Fold – Static",
+        "Kneeling Hip Shifts – Side-to-Side – Dynamic"
+      ],
+      "cool_down": [
+        "Happy Baby Pose – Static"
+      ]
+    },
+    "exercise": "Kneeling Half Middle Split – Dynamic",
+    "best": [
+      "Frog Stretch – Static"
+    ],
+    "accepted": [
+      "Kneeling Middle Split Prep – Dynamic",
+      "Kneeling Middle Split Prep – Static"
+    ],
+    "platform": "Frog Stretch – Static",
+    "match": true
+  },
+  {
+    "id": 4,
+    "present": 8,
+    "reported": {
+      "pelvis_hips": 2
+    },
+    "form": "alternative",
+    "plan": {
+      "warm_up": [
+        "Spinal Flexion and Extension – Standing – Dynamic",
+        "Forward Fold – Standing – Dynamic (Feet Together)"
+      ],
+      "main": [
+        "Lateral Lunge – Standing – Static",
+        "Forward Fold – Standing – Static (Feet Together)",
+        "Kneeling Hip Shifts – Side-to-Side – Dynamic"
+      ],
+      "cool_down": [
+        "Knees to Chest – Static"
+      ]
+    },
+    "exercise": "Lateral Lunge – Standing – Static",
+    "best": [
+      "Kneeling Middle Split Prep – Dynamic"
+    ],
+    "accepted": [
+      "Kneeling Middle Split Prep – Static"
+    ],
+    "platform": "Kneeling Middle Split Prep – Dynamic",
+    "match": true
+  },
+  {
+    "id": 5,
+    "present": 8,
+    "reported": {
+      "poor_sleep": 4
+    },
+    "form": "replacement",
+    "plan": {
+      "warm_up": [
+        "Cat-Cow – Quadruped – Dynamic",
+        "Hip Flexor Stretch – Half-Kneeling – Dynamic"
+      ],
+      "main": [
+        "Half Split Hamstring Stretch – Dynamic",
+        "High Lunge – Static",
+        "Half Split Hamstring Stretch – Static"
+      ],
+      "cool_down": [
+        "Child's Pose – Static"
+      ]
+    },
+    "exercise": "High Lunge – Static",
+    "best": [
+      "Hip Flexor Stretch – Half-Kneeling – Static"
+    ],
+    "accepted": [],
+    "platform": "Hip Flexor Stretch – Half-Kneeling – Static",
+    "match": true
+  },
+  {
+    "id": 6,
+    "present": 8,
+    "reported": {
+      "lower_back": 5
+    },
+    "form": "replacement",
+    "plan": {
+      "warm_up": [
+        "Spinal Flexion and Extension – Standing – Dynamic",
+        "Cat-Cow – Quadruped – Dynamic"
+      ],
+      "main": [
+        "Thoracic Extension – Prone on Forearms – Dynamic",
+        "Bow Pose – Prone – Static",
+        "Shoulder Flexion – Quadruped – Alternating – Dynamic"
+      ],
+      "cool_down": [
+        "Child's Pose – Static"
+      ]
+    },
+    "exercise": "Bow Pose – Prone – Static",
+    "best": [
+      "Shoulder Flexion – Quadruped – Bilateral – Dynamic",
+      "Shoulder Flexion – Quadruped – Bilateral – Static"
+    ],
+    "accepted": [
+      "Cobra Stretch – Dynamic",
+      "Cobra Stretch – Static",
+      "Seated Spinal Flexion and Extension – Dynamic (Cross-Legged)",
+      "Spinal Extension – Seated – Static",
+      "Spinal Extension – Standing – Static",
+      "Thoracic Extension – Prone on Forearms – Static"
+    ],
+    "platform": "Cobra Stretch – Static",
+    "match": true
+  },
+  {
+    "id": 7,
+    "present": 8,
+    "reported": {
+      "low_energy": 3
+    },
+    "form": "alternative",
+    "plan": {
+      "warm_up": [
+        "Cat-Cow – Quadruped – Dynamic",
+        "Hip Flexor Stretch – Half-Kneeling – Dynamic"
+      ],
+      "main": [
+        "Half Split Hamstring Stretch – Dynamic",
+        "Pigeon Stretch – Static",
+        "Kneeling Hip Shifts – Side-to-Side – Dynamic"
+      ],
+      "cool_down": [
+        "Knees to Chest – Static"
+      ]
+    },
+    "exercise": "Pigeon Stretch – Static",
+    "best": [
+      "Pigeon Stretch – Dynamic"
+    ],
+    "accepted": [
+      "Supine Figure-Four Stretch – Dynamic",
+      "Supine Figure-Four Stretch – Static",
+      "no change"
+    ],
+    "platform": "no change",
+    "match": true
+  },
+  {
+    "id": 8,
+    "present": 8,
+    "reported": {
+      "knee": 4
+    },
+    "form": "replacement",
+    "plan": {
+      "warm_up": [
+        "Cat-Cow – Quadruped – Dynamic",
+        "Hip Flexor Stretch – Half-Kneeling – Dynamic"
+      ],
+      "main": [
+        "Half Split Hamstring Stretch – Dynamic",
+        "Quadriceps Stretch – Half-Kneeling – Static",
+        "Half Split Hamstring Stretch – Static"
+      ],
+      "cool_down": [
+        "Child's Pose – Static"
+      ]
+    },
+    "exercise": "Quadriceps Stretch – Half-Kneeling – Static",
+    "best": [
+      "Hip Flexor Stretch – Half-Kneeling – Static"
+    ],
+    "accepted": [
+      "Quadriceps Stretch – Standing – Dynamic",
+      "Quadriceps Stretch – Standing – Static",
+      "High Lunge – Dynamic",
+      "High Lunge – Static"
+    ],
+    "platform": "High Lunge – Dynamic",
+    "match": true
+  },
+  {
+    "id": 9,
+    "present": 8,
+    "reported": {
+      "low_energy": 5
+    },
+    "form": "replacement",
+    "plan": {
+      "warm_up": [
+        "Spinal Flexion and Extension – Standing – Dynamic",
+        "Forward Fold – Standing – Dynamic (Feet Together)"
+      ],
+      "main": [
+        "Lateral Lunge – Side-to-Side – Standing – Dynamic",
+        "Forward Fold – Standing – Static (Feet Together)",
+        "Kneeling Hip Shifts – Side-to-Side – Dynamic"
+      ],
+      "cool_down": [
+        "Happy Baby Pose – Static"
+      ]
+    },
+    "exercise": "Lateral Lunge – Side-to-Side – Standing – Dynamic",
+    "best": [
+      "Kneeling Middle Split Prep – Dynamic"
+    ],
+    "accepted": [],
+    "platform": "Kneeling Middle Split Prep – Dynamic",
+    "match": true
+  },
+  {
+    "id": 10,
+    "present": 8,
+    "reported": {
+      "pelvis_hips": 4
+    },
+    "form": "replacement",
+    "plan": {
+      "warm_up": [
+        "Cat-Cow – Quadruped – Dynamic",
+        "Hip Flexor Stretch – Half-Kneeling – Dynamic"
+      ],
+      "main": [
+        "Half Split Hamstring Stretch – Dynamic",
+        "Front Split Stretch – Static",
+        "Kneeling Hip Shifts – Side-to-Side – Dynamic"
+      ],
+      "cool_down": [
+        "Knees to Chest – Static"
+      ]
+    },
+    "exercise": "Front Split Stretch – Static",
+    "best": [
+      "Half Split Hamstring Stretch – Static"
+    ],
+    "accepted": [
+      "Supine Hamstring Stretch – Dynamic (Single-Leg)",
+      "Supine Hamstring Stretch – Static (Single-Leg)"
+    ],
+    "platform": "Half Split Hamstring Stretch – Static",
+    "match": true
+  },
+  {
+    "id": 11,
+    "present": 8,
+    "reported": {
+      "wrists_hands": 3
+    },
+    "form": "alternative",
+    "plan": {
+      "warm_up": [
+        "Spinal Flexion and Extension – Standing – Dynamic",
+        "Cat-Cow – Quadruped – Dynamic"
+      ],
+      "main": [
+        "Hip Flexor Stretch – Half-Kneeling – Dynamic",
+        "Cobra Stretch – Dynamic",
+        "Thread the Needle – Quadruped – Dynamic",
+        "Half Split Hamstring Stretch – Dynamic",
+        "Half Split Hamstring Stretch – Static"
+      ],
+      "cool_down": [
+        "Child's Pose – Static"
+      ]
+    },
+    "exercise": "Cobra Stretch – Dynamic",
+    "best": [
+      "Thoracic Extension – Prone on Forearms – Dynamic"
+    ],
+    "accepted": [
+      "Thoracic Extension – Prone on Forearms – Static",
+      "Shoulder Flexion – Quadruped – Alternating – Dynamic",
+      "Shoulder Flexion – Quadruped – Bilateral – Dynamic",
+      "Spinal Extension – Seated – Static",
+      "Spinal Extension – Standing – Static"
+    ],
+    "platform": "Shoulder Flexion – Quadruped – Bilateral – Dynamic",
+    "match": true
+  },
+  {
+    "id": 12,
+    "present": 8,
+    "reported": {
+      "low_energy": 5
+    },
+    "form": "replacement",
+    "plan": {
+      "warm_up": [
+        "Spinal Flexion and Extension – Standing – Dynamic",
+        "Cat-Cow – Quadruped – Dynamic"
+      ],
+      "main": [
+        "Thoracic Extension – Prone on Forearms – Dynamic",
+        "Shoulder Flexion – Quadruped – Bilateral – Static",
+        "Thread the Needle – Quadruped – Dynamic"
+      ],
+      "cool_down": [
+        "Child's Pose – Static"
+      ]
+    },
+    "exercise": "Shoulder Flexion – Quadruped – Bilateral – Static",
+    "best": [
+      "Shoulder Flexion – Quadruped – Bilateral – Dynamic"
+    ],
+    "accepted": [
+      "Shoulder Flexion – Quadruped – Alternating – Dynamic"
+    ],
+    "platform": "Shoulder Flexion – Quadruped – Bilateral – Dynamic",
+    "match": true
+  },
+  {
+    "id": 13,
+    "present": 8,
+    "reported": {
+      "wrists_hands": 4
+    },
+    "form": "replacement",
+    "plan": {
+      "warm_up": [
+        "Cat-Cow – Quadruped – Dynamic",
+        "Forward Fold – Standing – Dynamic (Feet Together)"
+      ],
+      "main": [
+        "Half Split Hamstring Stretch – Dynamic",
+        "Downward Dog – Static",
+        "Thread the Needle – Quadruped – Dynamic"
+      ],
+      "cool_down": [
+        "Child's Pose – Static"
+      ]
+    },
+    "exercise": "Downward Dog – Static",
+    "best": [
+      "Half Split Hamstring Stretch – Static"
+    ],
+    "accepted": [
+      "Supine Hamstring Stretch – Dynamic (Single-Leg)",
+      "Supine Hamstring Stretch – Static (Single-Leg)",
+      "Downward Dog – Dynamic"
+    ],
+    "platform": "Half Split Hamstring Stretch – Static",
+    "match": true
+  },
+  {
+    "id": 14,
+    "present": 8,
+    "reported": {
+      "knee": 2,
+      "low_energy": 5
+    },
+    "form": "replacement",
+    "plan": {
+      "warm_up": [
+        "Cat-Cow – Quadruped – Dynamic",
+        "Forward Fold – Seated – Dynamic"
+      ],
+      "main": [
+        "Kneeling Middle Split Prep – Dynamic",
+        "Middle Split – Static",
+        "Kneeling Hip Shifts – Side-to-Side – Dynamic"
+      ],
+      "cool_down": [
+        "Happy Baby Pose – Static"
+      ]
+    },
+    "exercise": "Middle Split – Static",
+    "best": [
+      "Frog Stretch – Static"
+    ],
+    "accepted": [
+      "Frog Stretch – Dynamic",
+      "Kneeling Half Middle Split – Dynamic",
+      "Kneeling Half Middle Split – Static",
+      "Kneeling Middle Split Prep – Static"
+    ],
+    "platform": "Kneeling Half Middle Split – Static",
+    "match": true
+  },
+  {
+    "id": 15,
+    "present": 8,
+    "reported": {
+      "poor_sleep": 3
+    },
+    "form": "alternative",
+    "plan": {
+      "warm_up": [
+        "Spinal Flexion and Extension – Standing – Dynamic",
+        "Forward Fold – Standing – Dynamic (Feet Together)",
+        "Ankle Circles – Standing",
+        "Cat-Cow – Quadruped – Dynamic"
+      ],
+      "main": [
+        "Half Split Hamstring Stretch – Dynamic",
+        "Half Split Hamstring Stretch – Static",
+        "Thread the Needle – Quadruped – Dynamic"
+      ],
+      "cool_down": [
+        "Child's Pose – Static"
+      ]
+    },
+    "exercise": "Ankle Circles – Standing",
+    "best": [
+      "Ankle Flexion and Extension – Standing"
+    ],
+    "accepted": [
+      "Calf Stretch – Quadruped – Dynamic"
+    ],
+    "platform": "Ankle Circles – Seated",
+    "match": false
+  },
+  {
+    "id": 16,
+    "present": 8,
+    "reported": {
+      "shoulder_girdle": 5
+    },
+    "form": "replacement",
+    "plan": {
+      "warm_up": [
+        "Spinal Flexion and Extension – Standing – Dynamic",
+        "Forward Fold – Standing – Dynamic (Feet Together)",
+        "Downward Dog – Dynamic",
+        "Cat-Cow – Quadruped – Dynamic"
+      ],
+      "main": [
+        "Hip Flexor Stretch – Half-Kneeling – Dynamic",
+        "Kneeling Middle Split Prep – Dynamic",
+        "Frog Stretch – Static",
+        "Kneeling Hip Shifts – Side-to-Side – Dynamic"
+      ],
+      "cool_down": [
+        "Supine Spinal Twist – Static",
+        "Child's Pose – Static"
+      ]
+    },
+    "exercise": "Downward Dog – Dynamic",
+    "best": [
+      "Hamstring Stretch – Standing – Dynamic (Single-Leg)"
+    ],
+    "accepted": [
+      "Half Split Hamstring Stretch – Dynamic",
+      "Calf Stretch – Standing Forward Fold – Dynamic (Single-Leg)",
+      "Calf Stretch – Standing – Dynamic",
+      "Calf Stretch – Seated – Dynamic",
+      "Shoulder Flexion – Quadruped – Alternating – Dynamic",
+      "Shoulder Flexion – Quadruped – Bilateral – Dynamic",
+      "Supine Hamstring Stretch – Dynamic (Single-Leg)"
+    ],
+    "platform": "Half Split Hamstring Stretch – Dynamic",
+    "match": true
+  },
+  {
+    "id": 17,
+    "present": 8,
+    "reported": {
+      "low_energy": 3
+    },
+    "form": "alternative",
+    "plan": {
+      "warm_up": [
+        "Ankle Flexion and Extension – Standing",
+        "Forward Fold – Standing – Dynamic (Feet Together)",
+        "Cat-Cow – Quadruped – Dynamic"
+      ],
+      "main": [
+        "Half Split Hamstring Stretch – Dynamic",
+        "Downward Dog – Alternating Heel Drops – Dynamic",
+        "Half Split Hamstring Stretch – Static",
+        "Thread the Needle – Quadruped – Dynamic"
+      ],
+      "cool_down": [
+        "Child's Pose – Static"
+      ]
+    },
+    "exercise": "Downward Dog – Alternating Heel Drops – Dynamic",
+    "best": [
+      "Calf Stretch – Quadruped – Dynamic",
+      "Downward Dog – Dynamic"
+    ],
+    "accepted": [
+      "Forward Fold – Ankle Flexion and Extension – Seated – Dynamic"
+    ],
+    "platform": "Downward Dog – Dynamic",
+    "match": true
+  },
+  {
+    "id": 18,
+    "present": 8,
+    "reported": {
+      "pelvis_hips": 2
+    },
+    "form": "alternative",
+    "plan": {
+      "warm_up": [
+        "Cat-Cow – Quadruped – Dynamic",
+        "Hip Flexor Stretch – Half-Kneeling – Dynamic"
+      ],
+      "main": [
+        "Half Split Hamstring Stretch – Dynamic",
+        "Pigeon Stretch – Dynamic",
+        "Kneeling Hip Shifts – Side-to-Side – Dynamic",
+        "Supine Figure-Four Stretch – Dynamic",
+        "Supine Figure-Four Stretch – Static"
+      ],
+      "cool_down": [
+        "Knees to Chest – Static"
+      ]
+    },
+    "exercise": "Pigeon Stretch – Dynamic",
+    "best": [
+      "reminder"
+    ],
+    "accepted": [],
+    "platform": "reminder",
+    "match": true
+  },
+  {
+    "id": 19,
+    "present": 8,
+    "reported": {
+      "head_neck": 3
+    },
+    "form": "alternative",
+    "plan": {
+      "warm_up": [
+        "Neck Circles – Dynamic",
+        "Spinal Flexion and Extension – Standing – Dynamic",
+        "Forward Fold – Standing – Dynamic (Feet Together)",
+        "Cat-Cow – Quadruped – Dynamic"
+      ],
+      "main": [
+        "Half Split Hamstring Stretch – Dynamic",
+        "Half Split Hamstring Stretch – Static",
+        "Thread the Needle – Quadruped – Dynamic"
+      ],
+      "cool_down": [
+        "Child's Pose – Static"
+      ]
+    },
+    "exercise": "Neck Circles – Dynamic",
+    "best": [
+      "Neck Lateral Flexion – Dynamic"
+    ],
+    "accepted": [
+      "reminder"
+    ],
+    "platform": "Neck Lateral Flexion – Dynamic",
+    "match": true
+  },
+  {
+    "id": 20,
+    "present": 8,
+    "reported": {
+      "knee": 3
+    },
+    "form": "alternative",
+    "plan": {
+      "warm_up": [
+        "Ankle Flexion and Extension – Standing",
+        "Spinal Flexion and Extension – Standing – Dynamic",
+        "Cat-Cow – Quadruped – Dynamic"
+      ],
+      "main": [
+        "Hip Flexor Stretch – Half-Kneeling – Dynamic",
+        "Forward Lunge, Heel to Glutes – Half-Kneeling – Dynamic",
+        "Half Split Hamstring Stretch – Dynamic",
+        "Half Split Hamstring Stretch – Static"
+      ],
+      "cool_down": [
+        "Child's Pose – Static"
+      ]
+    },
+    "exercise": "Forward Lunge, Heel to Glutes – Half-Kneeling – Dynamic",
+    "best": [
+      "High Lunge – Dynamic"
+    ],
+    "accepted": [
+      "Hip Flexor Stretch – Half-Kneeling – Static",
+      "High Lunge – Static",
+      "High Lunge – Static-Dynamic"
+    ],
+    "platform": "High Lunge – Dynamic",
+    "match": true
+  }
+]
