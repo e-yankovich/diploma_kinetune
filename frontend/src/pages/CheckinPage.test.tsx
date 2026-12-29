@@ -147,7 +147,7 @@ describe('CheckinPage', () => {
     mockFetch([[URL_RE, () => jsonResponse(form)]]);
     open();
     expect(
-      await screen.findByRole('heading', { name: 'You have already checked in' }),
+      await screen.findByRole('heading', { name: /^You have already checked\sin$/ }),
     ).toBeInTheDocument();
     expect(screen.getByText('Laura · Tue, 22 Dec · 19:00')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Submit' })).not.toBeInTheDocument();
@@ -220,12 +220,12 @@ describe('CheckinPage', () => {
     ]);
     const { unmount } = open();
     expect(
-      await screen.findByRole('heading', { name: 'This link does not work' }),
+      await screen.findByRole('heading', { name: /^This link does not\swork$/ }),
     ).toBeInTheDocument();
     unmount();
     open('short');
     expect(
-      await screen.findByRole('heading', { name: 'This link does not work' }),
+      await screen.findByRole('heading', { name: /^This link does not\swork$/ }),
     ).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -244,7 +244,7 @@ describe('CheckinPage', () => {
     ]);
     open();
     expect(
-      await screen.findByRole('heading', { name: 'The form could not be loaded' }),
+      await screen.findByRole('heading', { name: /^The\sform could not be\sloaded$/ }),
     ).toBeInTheDocument();
     down = false;
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));

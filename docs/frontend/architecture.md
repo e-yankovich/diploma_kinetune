@@ -248,6 +248,7 @@ All API errors are logged to the console by `utils/logger.ts` with status, code 
 ## Responsive and accessible UI
 
 - Breakpoints in `em`: the navigation switches at 48em (768 px: bottom tab bar below, top navigation above); card grid 1 / 2 / 3 columns at 40em and 64em; the filter bar is one row from 48em, below it the search is above the pills and the pills scroll sideways in their own row.
+- Line breaks: headings use `text-wrap: balance`, other texts `text-wrap: pretty`, so a line does not hold a single last word. The participant's texts also get non-breaking spaces after prepositions and before the last word (`src/i18n/tidy.ts`), because older phones do not know `text-wrap`. `e2e/tests/wrapping.spec.ts` measures the lines at six phone widths in Chromium and WebKit, in English and Russian.
 - Text fields and selects have 16 px text on touch screens (`--font-size-field`, `pointer: coarse`): iOS zooms the page in when a field with smaller text gets the focus and keeps the zoom on the next screens. Zooming by the user stays allowed (no `maximum-scale`).
 - The exercise table turns into cards below 48em (name; mode, difficulty, starting pose; families), the same markup laid out with CSS grid, so there is no horizontal scroll at 360 px. The name link covers the whole row or card, so the row is one large touch target.
 - Relative units everywhere (`rem`, `em`, `%`, `clamp()` for the H1), so browser zoom and system font size scale the interface.

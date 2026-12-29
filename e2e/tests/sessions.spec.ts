@@ -64,7 +64,7 @@ test.describe('Sessions and check-in', () => {
     await participant.goto(link);
     await expect(participant.getByRole('heading', { name: 'Как вы сегодня?' })).toBeVisible();
     await expect(participant.getByText(group)).toHaveCount(0); // never the group
-    await expect(participant.getByText(/Это не медицинский совет/)).toBeVisible();
+    await expect(participant.getByText(/Это не\sмедицинский совет/)).toBeVisible();
     await participant.getByText('Низкая').click();
     await participant.getByText('Колено').click();
     await participant.getByRole('switch', { name: 'Плохо спал(а) этой ночью' }).check();

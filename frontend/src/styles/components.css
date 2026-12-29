@@ -3352,6 +3352,7 @@ input:checked + .area-chip__box {
 }
 
 .checkin-message__text {
+  text-wrap: balance;
   margin: 0;
   color: var(--text-secondary);
   font-size: 1rem;
@@ -4344,6 +4345,7 @@ input:checked + .area-chip__box {
 }
 
 .rules-grid dd {
+  text-wrap: balance;
   margin: var(--space-1) 0 0;
   font-size: var(--font-size-small);
   line-height: 1.4;
@@ -4576,6 +4578,7 @@ input:checked + .area-chip__box {
   }
 
   .rules-grid dd {
+    text-wrap: balance;
     margin-top: var(--space-2);
     font-size: 0.875rem;
   }
