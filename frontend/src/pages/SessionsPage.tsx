@@ -87,7 +87,9 @@ export function SessionsPage() {
         </Button>
       </PageHeader>
 
-      {nextSession && <NextSessionCard session={nextSession} />}
+      {nextSession && (
+        <NextSessionCard key={nextSession.id} session={nextSession} onStatusChange={next.reload} />
+      )}
 
       <div
         className="segmented segmented--compact sessions-tabs"
