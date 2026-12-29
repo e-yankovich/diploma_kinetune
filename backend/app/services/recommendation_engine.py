@@ -38,8 +38,9 @@ details"). In short:
 - Ranking: a little easier, not the easiest. The goal (the first main muscle of
   the original, else the second, …), the difficulty (medium for a medium or
   hard original, easy last), the same mode, more shared main muscles, the
-  original's own family, the same starting pose, a lower load on the reported
-  body parts, fewer repetition changes, then the name.
+  original's own family, the same starting pose (else the pose of the exercise
+  planned right before it in the class), a lower load on the reported body parts,
+  fewer repetition changes, then the name.
 - Nothing found: a warning with general advice (BR11).
 
 Durations: the database gives the duration of one repetition of an exercise for
@@ -422,6 +423,18 @@ class _Planner:
                 return False
         return True
 
+    def _pose_change(self, place: _Place, cand: RecExercise) -> int:
+        """0 = the starting pose of the original, 1 = of the exercise planned right before it (in
+        any phase, whatever is proposed for it), 2 = another one: the group changes the pose."""
+        if cand.starting_pose == place.original.starting_pose:
+            return 0
+        before = max(
+            (p for p in self.places if p.first_seq < place.first_seq),
+            key=lambda p: p.first_seq,
+            default=None,
+        )
+        return 1 if before and cand.starting_pose == before.original.starting_pose else 2
+
     def _rank(self, place: _Place, factors: list[Factor], cand: RecExercise, change: int) -> tuple:
         original = place.original
         areas = [f.body_area_id for f in factors if f.kind == DISCOMFORT]
@@ -431,7 +444,7 @@ class _Planner:
             0 if cand.mode == original.mode else 1,
             -len(set(cand.main_muscles) & set(original.main_muscles)),
             0 if original.families & cand.families else 1,
-            0 if cand.starting_pose == original.starting_pose else 1,
+            self._pose_change(place, cand),
             max((cand.load_on(a) for a in areas), default=0),
             abs(change),
             cand.name,

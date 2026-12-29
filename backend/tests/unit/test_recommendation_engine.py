@@ -264,6 +264,34 @@ class TestChoice:
         found = run([item(9, 90), item(10, 1)], [WARM, *library, static], counts(knee=4))
         assert found[0].candidate_id == 6
 
+    def test_without_the_same_pose_the_pose_of_the_exercise_before_it(self):
+        lunge = ex(1, pose="kneeling", loads={KNEE: "high"})
+        a_prone = ex(2, "A", pose="prone")
+        z_seated = ex(3, "Z", pose="seated")
+        before = ex(80, pose="seated", families=(7,))
+        earlier = ex(81, pose="prone", families=(7,))
+        library = [lunge, a_prone, z_seated, before, earlier]
+
+        def pick(*plan, exercises=library):
+            return run(list(plan), exercises, counts(knee=4))[-1].candidate_id
+
+        assert pick(item(1, 1)) == 2  # the first exercise of the class: the name decides
+        assert pick(item(1, 81), item(2, 80), item(3, 1)) == 3  # only the one right before counts
+        assert pick(item(1, 80), item(2, 81), item(3, 1)) == 2
+        assert pick(item(1, 80, phase="warm_up"), item(2, 1)) == 3  # also from the phase before
+        # the same pose as the original still comes first
+        kneeling = ex(4, "Z kneeling", pose="kneeling")
+        assert pick(item(1, 80), item(2, 1), exercises=[*library, kneeling]) == 4
+
+    def test_the_pose_before_is_the_planned_one_even_if_a_change_is_proposed_there(self):
+        squat = ex(1, pose="seated", loads={KNEE: "high"}, families=(5,))
+        squat_easier = ex(2, pose="supine", families=(5,))
+        lunge = ex(3, pose="kneeling", loads={KNEE: "high"})
+        a_supine, z_seated = ex(4, "A", pose="supine"), ex(5, "Z", pose="seated")
+        library = [squat, squat_easier, lunge, a_supine, z_seated]
+        found = run([item(1, 1), item(2, 3)], library, counts(knee=4))
+        assert [r.candidate_id for r in found] == [2, 5]
+
 
 class TestPlanRules:
     def test_br2_a_warm_up_candidate_is_dynamic(self):
