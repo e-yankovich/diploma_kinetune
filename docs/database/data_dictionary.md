@@ -48,7 +48,7 @@ DBMS: PostgreSQL 18 · OLTP · normalised to 3NF · all objects in schema `kinet
 | `muscle` | 28 |
 | `joint` | 11 |
 | `rule` | 11 |
-| `exercise` | ~100 (99 in the current library) |
+| `exercise` | 100 |
 | `exercise_muscle`, `exercise_joint` | ~230 each |
 | `exercise_family` | ~20 |
 | `exercise_family_member` | ~150 |

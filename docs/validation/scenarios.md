@@ -59,7 +59,7 @@ Idea for the logic: "same mode as the original" should apply to a static exercis
 
 ## 5. Poor sleep, 4 of 8 — replacement for the group
 
-Plan: Cat-Cow – Dynamic; Hip Flexor Stretch – Half-Kneeling – Dynamic; Half Split Hamstring Stretch – Dynamic; **Quadriceps Stretch – High Lunge – Static**; Half Split Hamstring Stretch – Static; Child's Pose – Static.
+Plan: Cat-Cow – Dynamic; Hip Flexor Stretch – Half-Kneeling – Dynamic; Half Split Hamstring Stretch – Dynamic; **High Lunge – Static**; Half Split Hamstring Stretch – Static; Child's Pose – Static.
 
 Expected (29 Dec 2026):
 - Best: Hip Flexor Stretch – Half-Kneeling – Static. Its dynamic version was done before, so it fits in very well.
@@ -101,3 +101,40 @@ Expected (29 Dec 2026):
 Platform (29 Dec 2026, with the static-after-dynamic rule): Supine Figure-Four Stretch – Dynamic. A good option, not the best one: with low energy no exercise of difficulty 3 is suggested, so Pigeon Stretch – Dynamic is excluded.
 Idea for the logic (also in scenario 1): with low energy or poor sleep, a static exercise is first replaced by its own dynamic version, also a hard one, but not on balance. The library has 34 exercises in two or three modes; their names differ only in the mode. Decided: not added.
 Decided 29 Dec 2026: the cause was the library. The pigeon is not a hard exercise compared with the splits, so the difficulty of Pigeon Stretch – Dynamic and Static is medium now (was hard). With low energy the platform gives no suggestion for it any more, which the author's remark allows; with hip discomfort it still suggests the figure-four stretch.
+
+## 8. Knee discomfort, 4 of 8 — replacement for the group
+
+Plan: Cat-Cow – Dynamic; Hip Flexor Stretch – Half-Kneeling – Dynamic; Half Split Hamstring Stretch – Dynamic; **Quadriceps Stretch – Half-Kneeling – Static**; Half Split Hamstring Stretch – Static; Child's Pose – Static.
+
+Expected (29 Dec 2026):
+- Best: Hip Flexor Stretch – Half-Kneeling – Static.
+- Also good: Quadriceps Stretch – Standing – Dynamic or Static, then High Lunge – Dynamic or Static (on balance).
+- Not named as suitable: Forward Lunge, Heel to Glutes – Dynamic; Quadriceps Stretch – Half-Kneeling – Dynamic; Front Split – Dynamic and Static.
+
+Platform (29 Dec 2026): High Lunge – Dynamic. A good option, not the best one: it keeps the first goal (quads), the hip flexor stretch only the second one, so it was fourth.
+Idea for the logic: when the original is not on balance, prefer an exercise that is not on balance either. Not changed yet; to see in the next scenarios.
+
+## 9. Low energy, 5 of 8 — replacement for the group
+
+Plan: Spinal Flexion and Extension – Standing – Dynamic; Forward Fold – Standing – Dynamic (Feet Together); **Lateral Lunge – Side-to-Side – Dynamic**; Forward Fold – Standing – Static (Feet Together); Kneeling Hip Shifts – Side-to-Side – Dynamic; Happy Baby Pose – Static.
+
+Expected (29 Dec 2026):
+- Best, without doubt: Kneeling Middle Split Prep – Dynamic.
+- Also good (added by the author after seeing the platform's answer): Kneeling Half Middle Split – Dynamic. It was not in the list, because it is not in the family "side lunge".
+- Not: Kneeling Middle Split Prep – Static, because no dynamic exercise for these muscles comes before it. Lateral Lunge – Static was not named.
+
+Platform (29 Dec 2026): Kneeling Middle Split Prep – Dynamic. A full match with the best option.
+
+## 10. Discomfort in the pelvis and hips, 4 of 8 — replacement for the group
+
+Plan: Cat-Cow – Dynamic; Hip Flexor Stretch – Half-Kneeling – Dynamic; Half Split Hamstring Stretch – Dynamic; **Front Split – Static**; Kneeling Hip Shifts – Side-to-Side – Dynamic; Knees to Chest – Static.
+
+Expected (29 Dec 2026):
+- Best: Half Split Hamstring Stretch – Static.
+- Also very good: Supine Hamstring Stretch (Single-Leg).
+- Not: Hamstring Stretch – Standing (too easy); all Downward Dog variants; Quadriceps Stretch – Standing; Front Split – Dynamic.
+- No answer: High Lunge (the description was wrong, see below), Quadriceps Stretch – Half-Kneeling, Forward Lunge, Heel to Glutes.
+
+Platform (29 Dec 2026): Half Split Hamstring Stretch – Static. A full match with the best option; the platform's second and third are the two supine hamstring stretches.
+
+Library corrected after scenario 10 (29 Dec 2026): "Quadriceps Stretch – High Lunge" is now "High Lunge" (Dynamic, Static) with a new description: the back knee is off the floor and the foot is not held by hand. High Lunge – Static-Dynamic is new. The names in the scenarios above were updated.
