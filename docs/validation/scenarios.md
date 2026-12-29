@@ -3,6 +3,8 @@
 Draft. The expected outcomes are written by the author (a practising coach) before the platform's answer is shown.
 Each scenario: a group of 8, a class plan, what the group reported, and the exercise to change. The options are all exercises of the same families with a shared main muscle that are not in the plan, also unsuitable ones.
 
+How a scenario is counted: a match = the platform chose an exercise the author called best, good or acceptable; the best choices are also counted separately. The expected outcome is what the author would do in a real class, not what the rules would give.
+
 ## 1. Low energy, 5 of 8 — replacement for the group
 
 Plan: Cat-Cow – Dynamic; Forward Fold – Seated – Dynamic; Frog Stretch – Dynamic; **Pancake Fold – Static**; Kneeling Hip Shifts – Side-to-Side – Dynamic; Knees to Chest – Static.
@@ -71,3 +73,31 @@ Platform (29 Dec 2026, rules of migration 0010): Hip Flexor Stretch – Half-Kne
 The platform's choice was one of the author's good options in 5 of 5, and the best (or an equal best) option in 3 of 5 (2, 3, 5).
 A trial of the idea from scenario 4 (static for static only when the target muscle was worked dynamically earlier, else dynamic first) gives the best option in 4 of 5; scenario 1 stays a good option.
 The idea was added to the rules on 29 Dec 2026 (the author's decision). Because the rules were changed after these scenarios, the match rate must be measured on new ones.
+
+## 6. Discomfort in the lower back, 5 of 8 — replacement for the group
+
+Plan: Spinal Flexion and Extension – Standing – Dynamic; Cat-Cow – Dynamic; Thoracic Extension – Prone on Forearms – Dynamic; **Bow Pose – Static**; Shoulder Flexion – Quadruped – Alternating – Dynamic; Child's Pose – Static.
+
+Expected (29 Dec 2026):
+- Best, from practice: Shoulder Flexion – Quadruped – Bilateral – Dynamic or Static. The upper back extends and the lower back is not loaded.
+- Also good: Spinal Extension – Seated or Standing – Static; Thoracic Extension – Prone on Forearms – Static; Seated Spinal Flexion and Extension – Dynamic (very easy, but good for people who find the cobra hard).
+- Acceptable: Cobra – Dynamic or Static. Easier and a lower load, but with a sore lower back the cobra is often uncomfortable too. The author expected the platform to choose it.
+- Not: Bow Pose – Dynamic (as hard as the original).
+
+Changed by the author after seeing the platform's answer: the cobra is a good option, the next step down from the bow. In a real class the author often gives three levels at once: bow, cobra and the shoulder flexion.
+
+Platform (29 Dec 2026, with the static-after-dynamic rule): Cobra Stretch – Static. A good option (first answer: acceptable), not the best one; Shoulder Flexion – Quadruped – Bilateral – Dynamic was third.
+Idea for the logic: with discomfort, the load on the sore body part should count earlier in the order (today it comes after the goal, difficulty, mode, shared muscles and pose). Not changed yet; to see in the next scenarios.
+
+## 7. Low energy, 3 of 8 — alternative for these participants
+
+Plan: Cat-Cow – Dynamic; Hip Flexor Stretch – Half-Kneeling – Dynamic; Half Split Hamstring Stretch – Dynamic; **Pigeon Stretch – Static**; Kneeling Hip Shifts – Side-to-Side – Dynamic; Knees to Chest – Static.
+
+Expected (29 Dec 2026):
+- Best: Pigeon Stretch – Dynamic. The same exercise; the dynamic version is always easier than the static one.
+- Also good: Supine Figure-Four Stretch – Dynamic or Static.
+- Remark: the exercise is done on the floor, so with low energy it may need no suggestion at all.
+
+Platform (29 Dec 2026, with the static-after-dynamic rule): Supine Figure-Four Stretch – Dynamic. A good option, not the best one: with low energy no exercise of difficulty 3 is suggested, so Pigeon Stretch – Dynamic is excluded.
+Idea for the logic (also in scenario 1): with low energy or poor sleep, a static exercise is first replaced by its own dynamic version, also a hard one, but not on balance. The library has 34 exercises in two or three modes; their names differ only in the mode. Decided: not added.
+Decided 29 Dec 2026: the cause was the library. The pigeon is not a hard exercise compared with the splits, so the difficulty of Pigeon Stretch – Dynamic and Static is medium now (was hard). With low energy the platform gives no suggestion for it any more, which the author's remark allows; with hip discomfort it still suggests the figure-four stretch.
