@@ -18,7 +18,7 @@ interface Props {
   onRemove: () => void;
 }
 
-const SIDE_LABEL: Record<Side, string> = { both: 'Both sides', left: 'Left', right: 'Right' };
+const SIDE_LABEL: Record<Side, string> = { both: 'Alternating', left: 'Left', right: 'Right' };
 
 function RepsField({ item, onReps }: Pick<Props, 'item' | 'onReps'>) {
   const [text, setText] = useState(String(item.reps_count));
@@ -28,7 +28,7 @@ function RepsField({ item, onReps }: Pick<Props, 'item' | 'onReps'>) {
     setShown(item.reps_count);
     setText(String(item.reps_count));
   }
-  const error = validateReps(text);
+  const error = validateReps(text, !item.exercise.is_symmetric && item.side === 'both');
   const id = `reps-${item.id}`;
 
   function commit() {
@@ -77,10 +77,14 @@ export function PlanItemRow({ item, number, highlighted, onReps, onSide, onRemov
     transform,
     transition,
     isDragging,
+    isOver,
+    activeIndex,
   } = useSortable({ id: item.id });
   const { exercise } = item;
   const classes = ['plan-item'];
   if (highlighted) classes.push('plan-item--highlighted');
+  // an exercise of another phase would land before this row
+  if (isOver && activeIndex === -1) classes.push('plan-item--drop-before');
   if (isDragging) classes.push('plan-item--dragging');
 
   return (
@@ -115,7 +119,7 @@ export function PlanItemRow({ item, number, highlighted, onReps, onSide, onRemov
       <RepsField key={item.id} item={item} onReps={onReps} />
       <span className="plan-item__side">
         {exercise.is_symmetric ? (
-          <span className="muted">Symmetric</span>
+          <span className="plan-item__symmetric muted">Symmetric</span>
         ) : (
           <span className="pill-select plan-item__side-select">
             <span className="pill-select__text" aria-hidden="true">

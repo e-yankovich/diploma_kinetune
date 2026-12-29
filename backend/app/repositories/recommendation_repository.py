@@ -70,10 +70,12 @@ class RecommendationRow:
     seq: int
     exercise_id: int
     exercise_name: str
+    exercise_is_symmetric: bool
     reps_count: int
     pair_reps_count: int | None
     candidate_id: int | None
     candidate_name: str | None
+    candidate_is_symmetric: bool | None
     candidate_reps_count: int | None
     pair_candidate_reps_count: int | None
     affected_count: int
@@ -235,7 +237,9 @@ class SqlAlchemyRecommendationRepository:
                 pair.c.reps_count.label("pair_reps_count"),
                 original.id.label("exercise_id"),
                 original.name.label("exercise_name"),
+                original.is_symmetric.label("exercise_is_symmetric"),
                 candidate.name.label("candidate_name"),
+                candidate.is_symmetric.label("candidate_is_symmetric"),
                 RecommendationDecision.decision,
             )
             .join(item, item.c.plan_item_id == Recommendation.plan_item_id)
@@ -272,10 +276,12 @@ class SqlAlchemyRecommendationRepository:
                 seq=r.seq,
                 exercise_id=r.exercise_id,
                 exercise_name=r.exercise_name,
+                exercise_is_symmetric=r.exercise_is_symmetric,
                 reps_count=r.reps_count,
                 pair_reps_count=r.pair_reps_count,
                 candidate_id=r.Recommendation.candidate_exercise_id,
                 candidate_name=r.candidate_name,
+                candidate_is_symmetric=r.candidate_is_symmetric,
                 candidate_reps_count=r.Recommendation.candidate_reps_count,
                 pair_candidate_reps_count=r.Recommendation.pair_candidate_reps_count,
                 affected_count=r.Recommendation.affected_count,

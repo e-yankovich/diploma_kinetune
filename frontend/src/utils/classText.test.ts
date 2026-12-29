@@ -13,7 +13,7 @@ describe('class texts', () => {
 
   it('names the side, or "Symmetric"', () => {
     expect(sideText(neck, 'both')).toBe('Symmetric');
-    expect(sideText(pigeon, 'both')).toBe('Both sides');
+    expect(sideText(pigeon, 'both')).toBe('Alternating');
     expect(sideText(pigeon, 'left')).toBe('Left');
     expect(sideText(pigeon, 'right')).toBe('Right');
   });

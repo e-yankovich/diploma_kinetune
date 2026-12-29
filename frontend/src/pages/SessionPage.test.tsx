@@ -247,13 +247,18 @@ describe('SessionPage', () => {
         ),
       ).toBeInTheDocument();
       expect(
-        screen.getByText('Supine Hamstring Stretch – Static · 5 reps each side'),
+        screen.getByText('A gentler version of the same stretch, a lower load on the knee.'),
       ).toBeInTheDocument();
+      expect(screen.getByText('In your plan')).toBeInTheDocument();
+      expect(screen.getByText('4 reps each side')).toBeInTheDocument();
+      expect(screen.getByText('Replace with')).toBeInTheDocument();
+      expect(screen.getByText('5 reps each side')).toBeInTheDocument();
+      expect(screen.getByText(/^No suitable substitute was found/)).toBeInTheDocument();
       expect(screen.getAllByText(/Half Split Hamstring Stretch/)).toHaveLength(1);
       expect(screen.getByText('Ankle Circles – Seated')).toBeInTheDocument();
-      // a warning: general advice, "Skip" / "Got it"
+      // a warning: general advice, "Skip" / "Remind in class"
       expect(screen.getByText('Keep in mind')).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Got it' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Remind in class' })).toBeInTheDocument();
 
       const finish = screen.getByRole('button', { name: 'Finish preparation' });
       expect(finish).toBeDisabled();
@@ -267,7 +272,9 @@ describe('SessionPage', () => {
       // accept: the card collapses to the new exercise with Undo
       await userEvent.click(screen.getByRole('button', { name: 'Accept' }));
       expect(await screen.findByText('Accepted')).toBeInTheDocument();
+      expect(screen.getByText('Replacement')).toBeInTheDocument(); // the short tag
       expect(screen.getByText('Supine Hamstring Stretch – Static')).toBeInTheDocument();
+      expect(screen.getByText('5 reps each side')).toBeInTheDocument(); // reps and side stay
       expect(screen.getByText('1 of 2 decided')).toBeInTheDocument();
       const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST');
       expect(post?.[0]).toBe('/api/v1/sessions/4/recommendations/31/decision');
@@ -282,10 +289,12 @@ describe('SessionPage', () => {
       expect(await screen.findByRole('button', { name: 'Accept' })).toBeInTheDocument();
 
       await userEvent.click(screen.getByRole('button', { name: 'Decline' }));
-      await userEvent.click(await screen.findByRole('button', { name: 'Got it' }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Remind in class' }));
       expect(await screen.findByText('2 of 2 decided')).toBeInTheDocument();
-      expect(screen.getByText('Declined')).toBeInTheDocument();
-      expect(screen.getByText('Got it')).toBeInTheDocument();
+      // declined: no coloured tag any more, the text says what was declined
+      expect(screen.getByText('Replacement declined')).toBeInTheDocument();
+      expect(screen.queryByText('Replacement')).not.toBeInTheDocument();
+      expect(screen.getByText('Reminder on')).toBeInTheDocument();
 
       await userEvent.click(screen.getByRole('button', { name: 'Finish preparation' }));
       expect(await screen.findByText('Preparation finished')).toBeInTheDocument();

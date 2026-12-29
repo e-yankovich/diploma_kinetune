@@ -75,9 +75,9 @@ DBMS: PostgreSQL 18 · OLTP · normalised to 3NF · all objects in schema `kinet
 | Type | Values | Meaning |
 |---|---|---|
 | `phase` | `warm_up`, `main`, `cool_down` | Part of the class a plan item belongs to |
-| `exercise_mode` | `dynamic`, `static`, `stato_dynamic` | How the exercise is performed. `dynamic`: continuous movement (BR2: only these in the warm-up; BR4: only these count as the dynamic exercise that must precede a static one). `static`: holding a position (BR4; BR5: static ≤ 40 % of the main part). `stato_dynamic`: a hold combined with small movements; not allowed in the warm-up (BR2), does not count as dynamic in BR4 and is not counted as static in BR5. Order used by the graph derivation: dynamic < static < stato_dynamic (§4.2). |
+| `exercise_mode` | `dynamic`, `static`, `stato_dynamic` | How the exercise is performed. `dynamic`: continuous movement (BR2: only these in the warm-up; BR4: only these count as the dynamic exercise that must precede a static one). `static`: holding a position (BR4; BR5: static ≤ 65 % of the main part). `stato_dynamic`: a hold combined with small movements; not allowed in the warm-up (BR2), does not count as dynamic in BR4 and is not counted as static in BR5. Order used by the graph derivation: dynamic < static < stato_dynamic (§4.2). |
 | `starting_pose` | `seated`, `standing`, `balance`, `quadruped`, `downward_dog`, `supine`, `prone`, `kneeling`, `front_split` | Starting position, as used in the library. Only `balance` has a meaning in the rules: BR9/BR10 (balance exercises are affected by low energy or poor sleep), BR11 (the cascade looks for a candidate without balance) and the graph derivation (balance makes an exercise harder). The other values are for display and filtering. |
-| `side` | `left`, `right`, `both` | Which side a plan item is performed on. `both`: both sides within one item. An asymmetric exercise can also be planned as two items, `left` and `right` (BR7). |
+| `side` | `left`, `right`, `both` | Which side a plan item is performed on. `both` of an asymmetric exercise: **alternating sides** (right, left, right, left) in one item (0008). An asymmetric exercise can also be planned as two items, `left` and `right` (BR7). |
 | `relation_type` | `progression` | Type of a stored graph edge. Only `progression` exists: a harder version (the target is harder by at least one attribute and easier by none, or a manual progression); the reverse direction is a regression. Variations are **not** stored as edges: two exercises are variations iff they share a family (`v_exercise_variation`, §7). One pair can be both (shared family + progression). Criteria in §4.2. |
 | `load_level` | `low`, `medium`, `high` | How much an exercise loads a joint (`exercise_joint.load_level`). BR9/BR10 react to `high`; the BR11 cascade looks for no load, then a lower load; the graph derivation compares loads (§4.2). |
 | `energy_level` | `low`, `normal`, `high` | Self-rated energy in the check-in. `low` is the low-energy factor of BR9/BR10. |
@@ -132,7 +132,7 @@ The business rules BR1–BR11 from thesis Table 2.7. Recommendations refer to th
 | `description` | text | no | | | The rule's logic (business rules v2) |
 | `explanation` | text | no | | | Template explanation shown to the coach with a recommendation, with placeholders the backend fills (e.g. `{exercise}`, `{body_area}`, `{share}`). Also used as the fallback when the LLM fails. |
 
-Data quality: exactly 11 rows, ids 1–11 (**Q**, DQ14). The texts are loaded by migration 0002 and updated by 0007; the full list is in `test_data.md` §1. **The texts of this table are the source of truth for the rules** (author, 17 Dec 2026): the backend follows them, and the thesis table is aligned to them.
+Data quality: exactly 11 rows, ids 1–11 (**Q**, DQ14). The texts are loaded by migration 0002 and updated by 0007, 0008 and 0009; the full list is in `test_data.md` §1. **The texts of this table are the source of truth for the rules** (author, 17 Dec 2026): the backend follows them, and the thesis table is aligned to them.
 
 **Placeholders in `explanation`.** The backend replaces them; a template never contains participant data, only counts and names from the library.
 
@@ -386,9 +386,9 @@ One exercise in a plan, at a given position within a phase.
 | `phase` | phase | no | | | |
 | `position` | smallint | no | | | Order within the phase, starting at 1. CHECK `position >= 1`. |
 | `side` | side | no | | `both` | Left, right or both. For a symmetric exercise it must be `both` (**T**, DQ25). |
-| `reps_count` | smallint | no | | | Number of repetitions: **per side** for an asymmetric exercise, **total** for a symmetric one (including "Alternating" / "Side-to-Side" exercises). For a static exercise: number of holds. No default: the coach enters it. CHECK `reps_count > 0`. |
+| `reps_count` | smallint | no | | | Number of repetitions of the item, **total** (0008): an asymmetric exercise with side `both` alternates sides, half of the repetitions for each, so the number is **even** (**T**, DQ45); an item with side `left` or `right` counts its own side. For a static exercise: number of holds. No default: the coach enters it. CHECK `reps_count > 0`. |
 
-The duration of an item is **calculated, not stored** (3NF): `reps_count × exercise.rep_duration_sec`, doubled when the exercise is asymmetric (`is_symmetric = false`) and `side = 'both'` (both sides in one item). The formula exists once, in `item_duration_sec()` (§7). The plan duration for BR8 is the sum over `v_plan_item`.
+The duration of an item is **calculated, not stored** (3NF): `reps_count × exercise.rep_duration_sec`. Before migration 0008 the repetitions of an asymmetric exercise with `side = 'both'` were per side and the duration was doubled; the migration doubled these repetitions, so no duration changed. The formula exists once, in `item_duration_sec()` (§7). The plan duration for BR8 is the sum over `v_plan_item`.
 
 Keys: UQ (`plan_id`, `phase`, `position`), `DEFERRABLE INITIALLY DEFERRED` so items can be reordered within one transaction.
 Data quality: positions within a phase are continuous 1..n with no gaps (**A**, checked by **Q**, DQ13). Each plan has at least one item in the `main` phase before it can be used in a session (**A**). Items of a locked plan cannot be inserted, changed or deleted (**T**, DQ31).
@@ -467,7 +467,7 @@ A suggestion for one **place** of the plan, generated when the check-in is close
 | `form` | recommendation_form | no | | | What the rule called for: alternative or replacement |
 | `is_warning` | boolean | no | | `false` | `true` = no suitable substitute was found; the coach gets general advice instead. CHECK `is_warning = (candidate_exercise_id IS NULL)`. |
 | `candidate_exercise_id` | integer | yes | FK → `exercise` | | The proposed substitute. NULL exactly when `is_warning`. Must differ from the plan item's exercise (**T**, DQ02); asymmetric for an item with one side and for a pair (**T**, DQ43). |
-| `candidate_reps_count` | smallint | yes | | | Repetitions of the candidate on `plan_item_id` (0007): the item's, or changed one at a time to keep the plan within 5 minutes of its target (BR11). Set exactly when there is a candidate; CHECK `> 0`. |
+| `candidate_reps_count` | smallint | yes | | | Repetitions of the candidate on `plan_item_id` (0007): the item's, or changed one at a time to keep the plan within 5 minutes of its target (BR11); an even number, changed two at a time, for a candidate that alternates sides (**T**, DQ45). Set exactly when there is a candidate; CHECK `> 0`. |
 | `pair_candidate_reps_count` | smallint | yes | | | Repetitions of the candidate on `pair_plan_item_id` (the second side). Set exactly when there is a candidate and a pair; CHECK `> 0`. |
 | `affected_count` | smallint | no | | | Participants who reported the strongest factor = the highest count in `recommendation_factor` (**Q**, DQ44). CHECK `>= 0`. |
 | `explanation` | text | no | | | Text shown to the coach. CHECK `btrim(explanation) <> ''`. |
@@ -591,6 +591,7 @@ Data quality is grouped by dimension. Single-table rules are listed in §4. The 
 | DQ42 | Security | `app_user.password_changed_at` is set by the database whenever the password hash changes; no role writes it | T | error |
 | DQ43 | Consistency | A recommendation for a pair names the left and the right item of one exercise in one phase; a candidate for an item with one side (and for a pair) is asymmetric (0007) | T | error |
 | DQ44 | Completeness | Every recommendation has at least one factor; its `affected_count` equals the highest factor count; a discomfort factor names a body part of the check-in form (0007) | Q | error |
+| DQ45 | Consistency | Alternating sides (asymmetric exercise, `side = 'both'`): the number of repetitions of a plan item and of a recommended candidate is even (0008) | T | error |
 
 Check queries (Q) are kept in Git next to the migrations and run (a) in the automated tests, (b) after every library import, and (c) before the pilot.
 
@@ -602,7 +603,7 @@ Derived values are calculated when they are read, not stored (3NF). Each formula
 
 | Object | Kind | Returns | Used for |
 |---|---|---|---|
-| `item_duration_sec(reps_count, rep_duration_sec, is_symmetric, side)` | function, IMMUTABLE | Item duration in seconds: `reps_count × rep_duration_sec`, × 2 if `is_symmetric = false` and `side = 'both'` | The only implementation of the duration formula; used by both views |
+| `item_duration_sec(reps_count, rep_duration_sec, is_symmetric, side)` | function, IMMUTABLE | Item duration in seconds: `reps_count × rep_duration_sec` (0008: no doubling; the last two parameters are kept for the views) | The only implementation of the duration formula; used by both views |
 | `v_plan_item` | view | Items of a **blueprint**: `plan_id`, `plan_item_id`, `seq`, `phase`, `position`, `exercise_id`, `side`, `reps_count`, `duration_sec` | Plan check BR1–BR8 on the blueprint (plan review); plan duration for BR8 = `sum(duration_sec)` |
 | `v_exercise_variation` | view | Variation pairs: `exercise_id`, `variation_id`, `family_id` — different exercises that share a family, both directions, one row per shared family | The variation graph as pairs (explanations, debugging). The candidate search reads `exercise_family_member` directly (one hop). |
 | `v_session_plan` | view | Items of the **concrete plan of a session**: `session_id`, `plan_id`, `plan_item_id`, `seq`, `phase`, `position`, `exercise_id` (effective, after accepted replacements), `original_exercise_id`, `is_replaced`, `replacement_recommendation_id`, `alternative_exercise_ids` (accepted alternatives, shown next to the original), `side`, `reps_count` (the candidate's after an accepted replacement), `duration_sec` (of the effective exercise and repetitions), `original_reps_count`, `alternative_reps_counts` (0007, in the order of `alternative_exercise_ids`) | Session view (US5.2); BR1–BR8 check on the concrete plan (session review) |

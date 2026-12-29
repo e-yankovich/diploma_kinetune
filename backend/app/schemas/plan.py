@@ -85,7 +85,9 @@ class PlanItemOut(BaseModel):
     position: int = Field(ge=1, description="Order within the phase, from 1")
     side: Side
     reps_count: int = Field(
-        gt=0, description="Per side for an asymmetric exercise, total for a symmetric one"
+        gt=0,
+        description="Total repetitions of the item; side `both` of an asymmetric exercise means "
+        "alternating sides, so the number is even",
     )
     duration_sec: int = Field(gt=0)
     exercise: PlanExercise
@@ -120,8 +122,8 @@ Reps = Annotated[
     Field(
         ge=1,
         le=REPS_MAX,
-        description="Per side for an asymmetric exercise, total for a symmetric one; "
-        "the item duration follows from it",
+        description="Total repetitions of the item; even for an asymmetric exercise with side `both` "
+        "(alternating sides). The item duration follows from it",
     ),
 ]
 
@@ -160,7 +162,8 @@ class PlanItemCreate(_Request):
     )
     side: Side = Field(
         default=Side.BOTH,
-        description="`left` or `right` (asymmetric exercises only) also adds the other side "
+        description="`both` of an asymmetric exercise = alternating sides; "
+        "`left` or `right` (asymmetric exercises only) also adds the other side "
         "right after it with the same reps",
     )
     reps_count: Reps

@@ -17,7 +17,7 @@ migration 0007 (17 Dec 2026):
   belong to other families too) are not checked: a resting pose needs no
   warming up.
 - BR5: a left/right pair of one exercise counts as one exercise, like one
-  item with side `both`. More than 40 % gives the warning.
+  item with side `both`. More than 65 % gives the warning.
 - BR6: one of the compensating exercises follows, however far (the distance
   hint was removed on 17 Dec 2026); for a left/right pair it follows the
   second item.
@@ -32,7 +32,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Protocol
 
-STATIC_SHARE_LIMIT = 0.40  # BR5
+STATIC_SHARE_LIMIT = 0.65  # BR5
 DURATION_TOLERANCE_SEC = 5 * 60  # BR8: ±5 minutes
 RELAXATION_FAMILY = "relaxation"  # BR4 is not checked for its members
 
@@ -164,7 +164,7 @@ def check_plan(
 
     groups = pair_groups(items, lambda i: i.exercise.id)
 
-    # BR5: static exercises are at most 40 % of the main part (pairs count once)
+    # BR5: static exercises are at most 65 % of the main part (pairs count once)
     main = [g for g in groups if g[0].phase == "main"]
     static = [g for g in main if g[0].exercise.mode == "static"]
     if main and len(static) / len(main) > STATIC_SHARE_LIMIT:

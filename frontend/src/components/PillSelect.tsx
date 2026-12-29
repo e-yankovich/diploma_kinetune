@@ -18,14 +18,27 @@ interface Props {
    * choice: always one of the options (e.g. the sort), shown as "Label: option", never dark.
    */
   kind?: 'filter' | 'choice';
+  /** a lower pill with "Label option" (the plan target); the area to tap stays 44 px */
+  compact?: boolean;
 }
 
-export function PillSelect({ label, value, options, onChange, kind = 'filter' }: Props) {
+export function PillSelect({
+  label,
+  value,
+  options,
+  onChange,
+  kind = 'filter',
+  compact = false,
+}: Props) {
   const chosen = options.find((o) => o.value === value)?.label;
-  const shown = kind === 'choice' ? `${label}: ${chosen ?? ''}` : (chosen ?? label);
+  const shown =
+    kind === 'choice' ? `${label}${compact ? '' : ':'} ${chosen ?? ''}` : (chosen ?? label);
   const active = kind === 'filter' && value !== '';
+  const classes = ['pill-select'];
+  if (active) classes.push('pill-select--active');
+  if (compact) classes.push('pill-select--compact');
   return (
-    <span className={active ? 'pill-select pill-select--active' : 'pill-select'}>
+    <span className={classes.join(' ')}>
       <span className="pill-select__text" aria-hidden="true">
         {shown}
       </span>

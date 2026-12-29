@@ -170,7 +170,7 @@ All fields of SessionSummary, plus `checkin_token` (43 characters; the participa
 - **SessionRecommendations** (`GET /sessions/{id}/recommendations`): `session_id`, `status`, `base_count`, `checkin_count`, `most_of_main_part_affected`, `items` (RecommendationCard, class order, not paginated).
 - **RecommendationCard**: `id`, `rule_id` (9, 10, 11), `form` ([RecommendationForm](#recommendationform)), `is_warning`, `place` (RecommendedPlace), `candidate` (RecommendedExercise or null for a warning), `candidate_reps_count`, `pair_candidate_reps_count`, `affected_count`, `factors` (FactorCount, strongest first), `explanation`, `explanation_source` (`template`, `llm`), `decision` ([Decision](#decision) or null).
 - **RecommendedPlace**: `plan_item_id`, `pair_plan_item_id` (the other side of a left/right pair or null), `phase`, `side`, `exercise` (RecommendedExercise), `reps_count`, `pair_reps_count`.
-- **RecommendedExercise**: `id`, `name`.
+- **RecommendedExercise**: `id`, `name`, `is_symmetric` (`false`: with `side: both` the sides alternate).
 - **FactorCount**: `factor` ([CheckinFactor](#checkinfactor)), `body_area_id` and `body_area_name` (only for discomfort), `count`.
 
 ## DecisionCreate, PreparationFinish, PreparationFinishResult

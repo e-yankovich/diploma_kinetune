@@ -6,7 +6,7 @@ number of participants present (T10), so the coach never sees a closed
 session without its recommendations, or a new number with old ones. The
 LLM is not called here: every recommendation gets its template explanation.
 
-Decisions (T4): one per recommendation, warnings too ("Got it" = accepted,
+Decisions (T4): one per recommendation, warnings too ("Remind in class" = accepted,
 "Skip" = declined), only while the class is being prepared (session closed).
 Undo deletes the decision; from "Finish preparation" on decisions are final
 (the database refuses the delete as well, DQ41).
@@ -40,11 +40,17 @@ def _card(r: RecommendationRow) -> RecommendationCard:
             pair_plan_item_id=r.pair_plan_item_id,
             phase=r.phase,
             side=r.side,
-            exercise=RecommendedExercise(id=r.exercise_id, name=r.exercise_name),
+            exercise=RecommendedExercise(
+                id=r.exercise_id, name=r.exercise_name, is_symmetric=r.exercise_is_symmetric
+            ),
             reps_count=r.reps_count,
             pair_reps_count=r.pair_reps_count,
         ),
-        candidate=RecommendedExercise(id=r.candidate_id, name=r.candidate_name) if r.candidate_id else None,
+        candidate=RecommendedExercise(
+            id=r.candidate_id, name=r.candidate_name, is_symmetric=r.candidate_is_symmetric
+        )
+        if r.candidate_id
+        else None,
         candidate_reps_count=r.candidate_reps_count,
         pair_candidate_reps_count=r.pair_candidate_reps_count,
         affected_count=r.affected_count,

@@ -118,7 +118,7 @@
   padding-bottom: calc(var(--tab-bar-height) + var(--space-8));
 }
 
-/* narrow pages (Settings, About) */
+/* narrow pages (Settings) */
 .page-narrow {
   max-width: var(--content-width-narrow);
   margin: 0 auto;

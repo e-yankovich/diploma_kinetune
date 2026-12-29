@@ -100,6 +100,7 @@
   border: 1px solid var(--border-control);
   border-radius: var(--radius-input);
   font: inherit;
+  font-size: var(--font-size-field);
   color: var(--text-primary);
   /* magnifier icon */
   background: var(--bg-surface)
@@ -164,6 +165,7 @@
   width: 100%;
   opacity: 0;
   font: inherit;
+  font-size: var(--font-size-field);
   cursor: pointer;
 }
 
@@ -182,6 +184,20 @@
   color: var(--text-on-dark);
   background-color: var(--fill-dark);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23ffffff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 4.5 3 3 3-3'/%3E%3C/svg%3E");
+}
+
+/* 32 px high; the select reaches 6 px above and below, so the tap area is 44 px */
+.pill-select--compact {
+  min-height: 2rem;
+  padding: 0 1.75rem 0 var(--space-3);
+  border-color: var(--border-default);
+  background-position: right 0.625rem center;
+  font-size: var(--font-size-small);
+}
+
+.pill-select--compact select {
+  inset: -0.4375rem 0;
+  height: var(--touch-target);
 }
 
 /* count of the list and "Reset filters" */
@@ -251,6 +267,7 @@
   border: 1px solid var(--border-control);
   border-radius: var(--radius-input);
   font: inherit;
+  font-size: var(--font-size-field);
   background: var(--bg-surface);
   color: var(--text-primary);
 }
@@ -708,23 +725,194 @@
   color: var(--text-primary);
 }
 
-/* About: one text card */
-.about > :first-child {
-  margin-top: 0;
+/* About page (Figma "About") */
+.about {
+  display: grid;
+  gap: 0.875rem;
+  max-width: 56.25rem;
+  margin: 0 auto;
 }
 
-.about .card__title {
-  margin: var(--space-5) 0 var(--space-2);
-}
-
-.about ol,
-.about ul {
+.about h2,
+.about h3,
+.about p,
+.about .page-header {
   margin: 0;
-  padding-left: var(--space-5);
 }
 
-.about li + li {
-  margin-top: var(--space-1);
+.about h3,
+.about__privacy h2 {
+  font-size: var(--font-size-card-title);
+  line-height: 1.2;
+}
+
+.about__lead {
+  max-width: 45rem;
+  font-size: 1.125rem;
+  line-height: 1.45;
+}
+
+.about__section {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.about__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.about__head h2 {
+  font-size: 1.25rem;
+  line-height: 1.2;
+}
+
+.about__link {
+  display: inline-flex;
+  flex: none;
+  gap: 0.375rem;
+  align-items: center;
+  min-height: var(--touch-target);
+  font-size: 0.875rem;
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+  text-decoration: none;
+}
+
+.about__link:hover {
+  text-decoration: underline;
+}
+
+.about__link-long {
+  display: none;
+}
+
+.about__steps,
+.about__cards {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.about__step,
+.about__card,
+.about__privacy {
+  padding: 1.125rem;
+}
+
+.about__step {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-1) 0.875rem;
+  align-content: start;
+}
+
+.about .about__step h3 {
+  font-size: 1rem;
+}
+
+.about__step p,
+.about__card p {
+  font-size: 0.875rem;
+  line-height: 1.43;
+  color: var(--text-secondary);
+}
+
+.about__number {
+  display: grid;
+  grid-row: 1 / span 2;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  font-size: 0.875rem;
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-on-dark);
+  background: var(--fill-dark);
+  border-radius: var(--radius-pill);
+}
+
+.about__card {
+  display: grid;
+  gap: 0.625rem;
+  align-content: start;
+}
+
+.about__privacy {
+  display: flex;
+  gap: var(--space-4);
+  align-items: flex-start;
+  margin-top: var(--space-5);
+  background: var(--tag-alternative);
+  border-radius: var(--radius-card);
+}
+
+.about__privacy-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  background: var(--bg-surface);
+  border-radius: var(--radius-pill);
+}
+
+.about__privacy p {
+  margin-top: 0.375rem;
+  line-height: 1.47;
+}
+
+@media (min-width: 48em) {
+  .about {
+    gap: var(--space-5);
+    padding-top: var(--space-4);
+  }
+
+  .about__lead {
+    font-size: 1.375rem;
+  }
+
+  .about__head h2 {
+    font-size: 1.5rem;
+  }
+
+  .about__link-long {
+    display: inline;
+  }
+
+  .about__link-short {
+    display: none;
+  }
+
+  .about__steps,
+  .about__cards {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .about__step {
+    grid-template-columns: 1fr;
+    gap: var(--space-3);
+    padding: var(--space-5);
+  }
+
+  .about__number {
+    grid-row: auto;
+  }
+
+  .about__card,
+  .about__privacy {
+    padding: var(--space-6);
+  }
+}
+
+@media (min-width: 64em) {
+  .about__steps {
+    grid-template-columns: repeat(4, 1fr);
+  }
 }
 
 /* families (Figma "Library / Families"): the whole card opens the family */
@@ -1247,6 +1435,11 @@
   box-shadow: var(--shadow-floating);
 }
 
+/* the gap of the dialog separates the paragraphs; low specificity, so a class can still set a margin */
+:where(.dialog) p {
+  margin: 0;
+}
+
 .dialog:focus {
   outline: none;
 }
@@ -1338,6 +1531,25 @@
   gap: var(--space-2) var(--space-3);
 }
 
+/* a long name wraps inside the title; the pencil stays next to it */
+.builder__head .builder__title-row {
+  flex-wrap: nowrap;
+  gap: var(--space-3);
+}
+
+/* the link keeps a tap area of 44 px without pushing the title down */
+.builder__plan > .breadcrumb {
+  position: relative;
+  align-self: flex-start;
+  min-height: 0;
+}
+
+.builder__plan > .breadcrumb::after {
+  position: absolute;
+  inset: -0.75rem 0;
+  content: '';
+}
+
 .builder__title-row {
   display: flex;
   flex-wrap: wrap;
@@ -1364,13 +1576,34 @@
   background: var(--bg-surface);
 }
 
+/* 36 px, a background only on hover or focus; the tap area is 44 px */
 .builder__rename {
-  font-size: 1.125rem;
+  position: relative;
+  width: 2.25rem;
+  height: 2.25rem;
+  min-width: 0;
+  min-height: 0;
+  background: transparent;
+}
+
+.builder__rename::after {
+  position: absolute;
+  inset: -0.25rem;
+  content: '';
+}
+
+.builder__rename:hover,
+.builder__rename:focus-visible {
+  background: var(--bg-muted);
 }
 
 .builder__save {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
   margin-left: auto;
-  font-size: var(--font-size-small);
+  font-size: var(--font-size-tiny);
+  font-weight: var(--font-weight-medium);
 }
 
 .builder__footer {
@@ -1403,7 +1636,7 @@
 .duration-card {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: 0.625rem;
 }
 
 .duration-card__top {
@@ -1416,17 +1649,27 @@
 .duration-card__minutes {
   margin: 0;
   margin-right: auto;
+  font-size: 0.875rem;
 }
 
 .duration-card__minutes strong {
-  font-size: 1.75rem;
+  font-size: 1.625rem;
   font-weight: var(--font-weight-semibold);
+  line-height: 1.15;
+}
+
+.duration-card__state {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  padding: var(--space-1) 0.625rem;
+  border-radius: var(--space-3);
 }
 
 .duration-card__phases {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1) var(--space-5);
+  gap: var(--space-1) var(--space-4);
   margin: 0;
   font-size: var(--font-size-small);
 }
@@ -1436,6 +1679,14 @@
   height: 0.625rem;
   border-radius: var(--radius-pill);
   background: var(--bg-muted);
+}
+
+/* the allowed ±5 minutes */
+.duration-bar__window {
+  position: absolute;
+  inset: 0 auto;
+  background: var(--accent-lime);
+  opacity: 0.5;
 }
 
 .duration-bar__fill {
@@ -1451,7 +1702,8 @@
   top: -0.25rem;
   bottom: -0.25rem;
   width: 2px;
-  background: var(--text-primary);
+  background: var(--fill-dark);
+  transform: translateX(-50%);
 }
 
 .warnings-pill {
@@ -1485,6 +1737,22 @@
 .plan-phase--over {
   outline: 2px dashed var(--border-control);
   outline-offset: -2px;
+}
+
+/* the place where an exercise of another phase would land */
+.plan-phase__drop-end,
+.plan-item--drop-before::before {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--fill-dark);
+}
+
+.plan-item--drop-before::before {
+  position: absolute;
+  top: -0.375rem;
+  right: 0;
+  left: 0;
+  content: '';
 }
 
 .plan-phase__head {
@@ -1557,9 +1825,21 @@
 }
 
 .plan-item--dragging {
-  z-index: 2;
-  box-shadow: var(--shadow-floating);
-  opacity: 0.9;
+  opacity: 0.4;
+}
+
+/* the name of the dragged exercise next to the pointer */
+.plan-drag-card {
+  width: max-content;
+  max-width: calc(100% - 3rem);
+  /* to the right of the handle: the line of the new place stays visible */
+  margin-left: 3rem;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-input);
+  font-weight: var(--font-weight-semibold);
+  background: var(--bg-surface);
+  box-shadow: 0 4px 16px rgb(28 28 26 / 0.15);
 }
 
 .plan-item__handle {
@@ -1611,6 +1891,7 @@
   border: 1px solid var(--border-control);
   border-radius: var(--radius-input);
   font: inherit;
+  font-size: var(--font-size-field);
   text-align: center;
   color: var(--text-primary);
   background: var(--bg-surface);
@@ -1626,11 +1907,22 @@
 }
 
 .reps-field__error {
+  /* wraps inside the field: a long text must not push the side out of the card */
+  width: 0;
+  min-width: 100%;
   flex-basis: 100%;
 }
 
 .plan-item__side {
   grid-area: side;
+}
+
+/* narrow phones: the side leaves room for the time */
+@media (max-width: 47.99em) {
+  .plan-item__side .pill-select {
+    padding: 0 1.75rem 0 var(--space-3);
+    background-position: right 0.625rem center;
+  }
 }
 
 .plan-item__time {
@@ -1672,6 +1964,11 @@
     border-color: transparent;
     border-bottom-color: var(--border-default);
     border-radius: var(--radius-input);
+  }
+
+  /* in line with the text inside the side pills (their border and padding) */
+  .plan-item__symmetric {
+    padding-left: calc(var(--space-4) + 1px);
   }
 
   .plan-item--highlighted {
@@ -1734,6 +2031,22 @@
   font-size: 0.875rem;
 }
 
+/* where the exercises stand and the link, apart from the message */
+.warning-card__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+  margin-top: var(--space-1);
+  padding-top: var(--space-1);
+  border-top: 1px solid #e3d98a;
+}
+
+.warning-card__place {
+  font-weight: var(--font-weight-semibold);
+}
+
 .warning-card .link-button {
   align-self: flex-start;
   min-height: 2rem;
@@ -1757,6 +2070,8 @@
 }
 
 .finish-warnings li {
+  display: flex;
+  gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-input);
   background: var(--tag-keep-in-mind);
@@ -1770,29 +2085,47 @@
   gap: var(--space-3);
 }
 
+.picker__target {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.picker__target-label {
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-medium);
+  color: var(--text-secondary);
+}
+
+/* the three phases share the width; the chosen one is lime, as in the tab bar */
 .picker__phases {
-  align-self: flex-start;
-  max-width: 100%;
+  display: flex;
+  background: var(--bg-canvas);
 }
 
 .picker__phases .segmented__item {
-  padding: 0 var(--space-3);
+  flex: 1 1 auto;
+  padding: 0 var(--space-2);
+  font-size: var(--font-size-small);
   white-space: nowrap;
 }
 
-/* the narrow side panel: the three phases share its width */
-.builder__library .picker__phases {
-  align-self: stretch;
+.picker__phases .segmented__item--active {
+  background: var(--accent-lime);
 }
 
-.builder__library .picker__phases .segmented__item {
-  flex: 1;
-  padding: 0 var(--space-1);
-  font-size: var(--font-size-small);
+/* full-screen dialog on a phone: the dialog itself has the canvas colour */
+.dialog .picker__phases {
+  background: var(--bg-surface);
 }
 
 .picker__filters {
   flex-wrap: wrap;
+}
+
+.picker__count {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-small);
 }
 
 .picker__list {
@@ -1809,7 +2142,8 @@
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas:
     'name add'
-    'chips add';
+    'chips add'
+    'state add';
   align-items: center;
   gap: var(--space-1) var(--space-2);
   padding: var(--space-2) var(--space-3);
@@ -1821,6 +2155,24 @@
   padding: var(--space-2) 0;
   border-bottom: 1px solid var(--border-default);
   border-radius: 0;
+}
+
+/* already in the plan: a state of the row, not one more tag */
+.picker__item--in-plan {
+  background: var(--row-in-plan);
+}
+
+/* the side panel has rows without side padding: the tint goes to the panel's edges */
+.builder__library .picker__item--in-plan {
+  margin: 0 calc(-1 * var(--space-3));
+  padding: var(--space-2) var(--space-3);
+}
+
+.picker__in-plan {
+  grid-area: state;
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-semibold);
+  color: var(--status-success);
 }
 
 .picker__name {
@@ -3006,6 +3358,7 @@ input:checked + .area-chip__box {
 }
 
 .checkin-message__text {
+  text-wrap: balance;
   margin: 0;
   color: var(--text-secondary);
   font-size: 1rem;
@@ -3433,6 +3786,25 @@ input:checked + .area-chip__box {
   white-space: nowrap;
 }
 
+/* the number stands on the first line of the name, also when the name wraps */
+.prep-item,
+.rec-done__line {
+  align-items: baseline;
+}
+
+/* names start at the same place on plain rows and on decided cards */
+.rec-done .locked-item__number {
+  min-width: 1.5rem;
+}
+
+/* phones: under the name, as on the cards */
+@media (max-width: 47.99em) {
+  .prep-item__reps {
+    grid-column: 2;
+    margin-top: calc(-1 * var(--space-3));
+  }
+}
+
 /* the type tag of a card: Replacement for everyone / Alternative / Keep in mind */
 .rec-tag {
   display: inline-flex;
@@ -3511,14 +3883,25 @@ input:checked + .area-chip__box {
   margin: 0;
 }
 
-.rec-card__from {
-  color: var(--text-secondary);
+.rec-card__blocks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
 }
 
-.rec-card__arrow,
-.rec-card__plus {
+/* the proposed exercise stands out in the colour of its tag */
+.rec-card__box--replacement {
+  background: var(--tag-replacement);
+}
+
+.rec-card__box--alternative {
+  background: var(--tag-alternative);
+}
+
+.rec-card__label {
   color: var(--text-secondary);
-  font-size: var(--font-size-small);
+  font-size: var(--font-size-tiny);
+  font-weight: var(--font-weight-semibold);
 }
 
 .rec-card__name {
@@ -3528,13 +3911,20 @@ input:checked + .area-chip__box {
 }
 
 .rec-card__name--plain {
+  font-size: 1rem;
   font-weight: var(--font-weight-medium);
 }
 
-.rec-card__note {
-  margin: 0;
+.rec-card__name s {
+  color: var(--text-secondary);
+}
+
+/* repetitions and side on their own line under the name */
+.rec-card__reps {
+  display: block;
   color: var(--text-secondary);
   font-size: var(--font-size-small);
+  font-weight: normal;
 }
 
 .rec-card__why p {
@@ -3564,6 +3954,11 @@ input:checked + .area-chip__box {
   gap: var(--space-2);
 }
 
+/* "Skip" is short: more room keeps "Remind in class" on one line at 360 px */
+.rec-card--warning .rec-card__actions {
+  grid-template-columns: 2fr 3fr;
+}
+
 /* a decided card: one muted row with the decision and Undo */
 .rec-done {
   display: flex;
@@ -3576,14 +3971,27 @@ input:checked + .area-chip__box {
 
 .rec-done__line {
   display: flex;
-  align-items: center;
   flex-wrap: wrap;
   gap: var(--space-3);
 }
 
+/* tag, decision and Undo: centred on one line */
+.rec-done__meta {
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .rec-done__name {
+  font-size: 1rem;
+  flex: 1;
+  min-width: 0;
   font-weight: var(--font-weight-medium);
   overflow-wrap: anywhere;
+}
+
+.rec-done__extra {
+  display: block;
+  margin-top: var(--space-1);
 }
 
 .rec-done__decision {
@@ -3591,30 +3999,53 @@ input:checked + .area-chip__box {
   font-weight: var(--font-weight-medium);
 }
 
-.text-button {
+.rec-done__decision--declined {
+  color: var(--text-secondary);
+}
+
+/* looks like a button: a decision can be taken back. The pill is 32 px high, the
+   tap area around it 44 px */
+.rec-done__undo {
+  display: inline-flex;
+  align-items: center;
   min-height: var(--touch-target);
-  padding: 0 var(--space-2);
+  margin-left: auto;
+  padding: 0;
   border: 0;
   background: none;
   color: var(--text-primary);
   font: inherit;
-  font-weight: var(--font-weight-semibold);
-  text-decoration: underline;
   cursor: pointer;
 }
 
-.text-button:disabled {
-  color: var(--text-disabled);
+.rec-done__undo-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 2rem;
+  padding: 0 0.625rem;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-semibold);
+}
+
+.rec-done__undo-pill svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.rec-done__undo:hover .rec-done__undo-pill {
+  background: var(--bg-canvas);
+}
+
+.rec-done__undo:disabled {
+  opacity: 0.5;
   cursor: default;
-}
-
-.text-button:focus-visible {
-  outline: 2px solid var(--fill-dark);
-  outline-offset: 1px;
-}
-
-.rec-done__undo {
-  margin-left: auto;
 }
 
 .session-page__close .prep-footer__hint {
@@ -3891,31 +4322,469 @@ input:checked + .area-chip__box {
   overflow-wrap: anywhere;
 }
 
-/* Rules page: cards of definitions (title + one or two sentences) */
+/* Rules page (Figma "Rules"): contents list on the left (pills on a phone) */
 .rules {
   display: grid;
   gap: var(--space-4);
 }
 
-.rules__lead {
+.rules__intro,
+.rules__sections,
+.rules-section {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.rules .page-header,
+.rules .card__title,
+.rules-section > *,
+.rules-card > * {
   margin: 0;
 }
 
-.rules .card__title {
-  margin-top: 0;
+.rules__lead {
+  max-width: 40rem;
+  margin: 0;
+  font-size: var(--font-size-base);
+  color: var(--text-secondary);
 }
 
-.rules__list {
-  display: grid;
-  gap: var(--space-3);
-  margin: var(--space-3) 0;
+.rules__decide {
+  padding: 1.125rem;
+  background: var(--accent-lime);
+  border-radius: var(--radius-card);
 }
 
-.rules__list dt {
+.rules__decide p {
+  margin: 0.375rem 0 0;
+  font-size: 0.875rem;
+}
+
+.rules-toc__title,
+.rules-toc__long {
+  display: none;
+}
+
+.rules-toc ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rules-toc a {
+  display: flex;
+  align-items: center;
+  min-height: var(--touch-target);
+  padding: 0 0.875rem;
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+  text-decoration: none;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-pill);
+}
+
+.rules__sections {
+  gap: var(--space-8);
+  margin-top: var(--space-3);
+}
+
+.rules-section {
+  scroll-margin-top: var(--space-4);
+}
+
+.rules-section__title {
+  font-size: 1.25rem;
+  line-height: 1.2;
+}
+
+.rules-section > .rules-section__lead {
+  max-width: 42.5rem;
+  margin-top: -0.625rem;
+  color: var(--text-secondary);
+}
+
+/* the plan check rules: one card with lines on a phone, a card each on desktop */
+.rules-grid {
+  padding: 0.375rem 1.125rem;
+  background: var(--bg-surface);
+  border-radius: var(--radius-card);
+}
+
+.rules-grid > div {
+  padding: var(--space-3) 0;
+}
+
+.rules-grid > div + div {
+  border-top: 1px solid var(--border-default);
+}
+
+.rules-grid dt {
   font-weight: var(--font-weight-semibold);
 }
 
-.rules__list dd {
-  margin: 0;
+.rules-grid dd {
+  text-wrap: balance;
+  margin: var(--space-1) 0 0;
+  font-size: var(--font-size-small);
+  line-height: 1.4;
   color: var(--text-secondary);
+}
+
+.rules-flow {
+  display: grid;
+  gap: 0.375rem;
+  padding: 0;
+  list-style: none;
+}
+
+.rules-flow li {
+  display: grid;
+  gap: 0.375rem;
+  justify-items: center;
+}
+
+.rules-flow img {
+  transform: rotate(90deg);
+}
+
+.rules-flow__step {
+  display: grid;
+  gap: var(--space-1);
+  width: 100%;
+  padding: var(--space-4) 1.125rem;
+  font-size: var(--font-size-small);
+  line-height: 1.4;
+  background: var(--bg-surface);
+  border-radius: 1.25rem;
+}
+
+.rules-flow__step strong {
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-semibold);
+}
+
+.rules-flow__number {
+  font-size: var(--font-size-tiny);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-secondary);
+}
+
+.rules-card {
+  display: grid;
+  gap: 0.875rem;
+  align-content: start;
+  padding: 1.125rem;
+}
+
+.rules-card__hint {
+  font-size: var(--font-size-small);
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.rules-triggers,
+.rules-tiers {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.rules-triggers > div,
+.rules-tiers > div {
+  padding: 0.875rem var(--space-4);
+  background: var(--bg-canvas);
+  border-radius: var(--space-4);
+}
+
+.rules-triggers dt {
+  font-weight: var(--font-weight-semibold);
+}
+
+.rules-triggers dd {
+  margin: var(--space-1) 0 0;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.rules-triggers img {
+  display: none;
+}
+
+.rules-tiers > div {
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+  justify-items: start;
+  font-size: 0.875rem;
+}
+
+.rules-tiers strong {
+  font-weight: var(--font-weight-semibold);
+}
+
+.rules-tiers p {
+  margin: 0;
+  font-size: var(--font-size-small);
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.rules-scale {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.875rem var(--space-1);
+}
+
+.rules-scale > span {
+  height: 0.875rem;
+  border-radius: 0.4375rem;
+}
+
+.rules-scale__under {
+  background: var(--tag-alternative);
+}
+
+.rules-scale__over {
+  background: var(--tag-replacement);
+}
+
+.rules-scale p {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: 1fr auto 1fr;
+  margin: 0;
+  font-size: var(--font-size-tiny);
+  color: var(--text-secondary);
+}
+
+.rules-scale strong {
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+}
+
+.rules-scale p > :last-child {
+  text-align: right;
+}
+
+.rules-columns {
+  display: grid;
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.rules-checks,
+.rules-search {
+  display: grid;
+  gap: var(--space-3);
+  padding: 0;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  list-style: none;
+}
+
+.rules-checks li {
+  display: flex;
+  gap: 0.625rem;
+  align-items: flex-start;
+}
+
+.rules-checks img {
+  flex: none;
+}
+
+.rules-search {
+  counter-reset: step;
+}
+
+.rules-search li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+  align-items: center;
+  font-weight: var(--font-weight-medium);
+  counter-increment: step;
+}
+
+.rules-search li::before {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  font-size: var(--font-size-tiny);
+  font-weight: var(--font-weight-semibold);
+  background: var(--bg-muted);
+  border-radius: var(--radius-pill);
+  content: counter(step);
+}
+
+.rules-search .rec-tag {
+  margin-left: auto;
+}
+
+@media (min-width: 48em) {
+  .rules__lead {
+    font-size: 1.0625rem;
+  }
+
+  .rules__decide {
+    padding: 1.375rem var(--space-6);
+  }
+
+  .rules-section__title {
+    font-size: 1.5rem;
+  }
+
+  .rules-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-3);
+    padding: 0;
+    background: none;
+    border-radius: 0;
+  }
+
+  .rules-grid > div,
+  .rules-grid > div + div {
+    padding: 1.125rem var(--space-5);
+    background: var(--bg-surface);
+    border: 0;
+    border-radius: 1.25rem;
+  }
+
+  .rules-grid dt {
+    font-size: 1rem;
+  }
+
+  .rules-grid dd {
+    text-wrap: balance;
+    margin-top: var(--space-2);
+    font-size: 0.875rem;
+  }
+
+  .rules-flow {
+    display: flex;
+    gap: 0.625rem;
+  }
+
+  .rules-flow li {
+    display: flex;
+    flex: 1 1 0;
+    gap: 0.625rem;
+    align-items: center;
+  }
+
+  /* the arrow and its gap come on top, so the three steps are equally wide */
+  .rules-flow li + li {
+    flex-basis: 1.875rem;
+  }
+
+  .rules-flow img {
+    flex: none;
+    transform: none;
+  }
+
+  .rules-flow__step {
+    align-content: start;
+    height: 100%;
+  }
+
+  .rules-card {
+    padding: var(--space-6);
+  }
+
+  .rules-triggers > div {
+    display: grid;
+    grid-template-columns: 16.25rem 1fr;
+    align-items: center;
+  }
+
+  .rules-triggers dd {
+    display: flex;
+    gap: var(--space-3);
+    margin: 0;
+  }
+
+  .rules-triggers img {
+    display: block;
+    flex: none;
+  }
+
+  .rules-tiers,
+  .rules-columns {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .rules-scale {
+    column-gap: var(--space-3);
+  }
+}
+
+/* the contents list stays in view next to the text */
+@media (min-width: 64em) {
+  .rules {
+    grid-template-columns: 13.75rem minmax(0, 1fr);
+    column-gap: 2.5rem;
+    padding-top: var(--space-4);
+  }
+
+  .rules__intro,
+  .rules__sections {
+    grid-column: 2;
+  }
+
+  .rules-toc {
+    position: sticky;
+    top: var(--space-6);
+    grid-row: 1 / span 2;
+    grid-column: 1;
+    align-self: start;
+  }
+
+  .rules-toc__title {
+    display: block;
+    margin: var(--space-2) 0 0.625rem;
+    font-size: var(--font-size-tiny);
+    font-weight: var(--font-weight-semibold);
+    color: var(--text-secondary);
+  }
+
+  .rules-toc__long {
+    display: inline;
+  }
+
+  .rules-toc__short {
+    display: none;
+  }
+
+  .rules-toc ul {
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  .rules-toc a {
+    min-height: 0;
+    padding: var(--space-2) var(--space-3);
+    font-size: 0.875rem;
+    font-weight: var(--font-weight-medium);
+    color: var(--text-secondary);
+    background: none;
+    border: 0;
+    border-radius: var(--space-3);
+  }
+
+  .rules-toc a:hover {
+    color: var(--text-primary);
+  }
+
+  .rules-toc a[aria-current] {
+    font-weight: var(--font-weight-semibold);
+    color: var(--text-primary);
+    background: var(--bg-surface);
+  }
 }

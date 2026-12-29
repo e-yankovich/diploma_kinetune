@@ -80,6 +80,7 @@ Once the coach has built plans, the library cannot be deleted (`--replace` is re
 
 Rules that protect existing plans:
 - An exercise that existing plans use with `side` left/right cannot become symmetric (DQ25): error, nothing written.
+- An exercise that existing plans use with an odd number of repetitions cannot become asymmetric (alternating sides need an even number, DQ45): error, nothing written.
 - Renaming an exercise in the sheet means a new exercise: the old name is deleted, or deactivated if it is used.
 - Changing an exercise changes the calculated values (duration, plan check) of the plans that use it; the library is the single source of exercise data (data dictionary §7).
 
@@ -103,7 +104,7 @@ Header in row 1, one exercise per row. Empty rows are skipped (a row with only N
 | Symmetric | `exercise.is_symmetric` | `yes` / `no` |
 | Difficulty | `exercise.difficulty` | 1, 2 or 3 (text `'1` is accepted) |
 | Rep duration (sec) | `exercise.rep_duration_sec` | Whole number > 0; fractions are rejected |
-| Compensation exercise 1–4 | Exercise names → `exercise_compensation` | Must exist in the sheet and be active; not the exercise itself |
+| Compensation exercise 1–5 | Exercise names → `exercise_compensation` | Must exist in the sheet and be active; not the exercise itself |
 | Active | `exercise.is_active` | `yes` or empty → true; `no` → false |
 | Main joint 1–2 | Joint names → `exercise_joint` (`is_primary = true`) | Names as in the reference data (lower case) |
 | Secondary joint 1–3 | Joint names → `exercise_joint` (`is_primary = false`) | |
@@ -199,4 +200,4 @@ Example (family "ankle mobility"): every pair is a variation; in addition Ankle 
 
 ## 5. Current library (import of 25 Nov 2026)
 
-99 exercises (all active), 20 families, 150 family memberships, 228 joint links, 223 muscle links, 69 compensations; 595 variation pairs (derived from the families, not stored); 255 automatic progressions and 0 manual progressions stored in `exercise_relation`; all 255 progression pairs are also variations. Warnings: the families "hip mobility" and "wrist mobility" have one exercise each; this is intended by the author (DQ35 stays a warning).
+99 exercises (all active), 20 families, 150 family memberships, 228 joint links, 223 muscle links, 70 compensations; 595 variation pairs (derived from the families, not stored); 255 automatic progressions and 0 manual progressions stored in `exercise_relation`; all 255 progression pairs are also variations. Warnings: the families "hip mobility" and "wrist mobility" have one exercise each; this is intended by the author (DQ35 stays a warning).

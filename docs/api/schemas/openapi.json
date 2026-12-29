@@ -3,7 +3,7 @@
   "info": {
     "title": "Kinetune API",
     "description": "Hybrid recommendation system for adapting group training plans. Prototype slice: coach login and account settings, the exercise library (read-only) and the coach's plans (plan builder and plan check) and sessions (create, check-in link, close the check-in, aggregated check-in counts), and the public anonymous check-in form. Guides and examples: docs/api/ in the repository.",
-    "version": "0.15.0"
+    "version": "0.16.0"
   },
   "paths": {
     "/health": {
@@ -3266,7 +3266,7 @@
           "Sessions"
         ],
         "summary": "Accept or decline a recommendation",
-        "description": "One decision per recommendation, warnings too (`accepted` = \"Got it\", `declined` = \"Skip\"), only while the session is `closed` (else 409 `session_not_editable`). A second decision answers 409 `already_decided`: undo the first one. The answer is the whole list, as after any change. The plan never changes: an accepted replacement or alternative changes only the concrete plan of this session.",
+        "description": "One decision per recommendation, warnings too (`accepted` = \"Remind in class\", `declined` = \"Skip\"), only while the session is `closed` (else 409 `session_not_editable`). A second decision answers 409 `already_decided`: undo the first one. The answer is the whole list, as after any change. The plan never changes: an accepted replacement or alternative changes only the concrete plan of this session.",
         "operationId": "decide_api_v1_sessions__session_id__recommendations__recommendation_id__decision_post",
         "security": [
           {
@@ -4793,7 +4793,7 @@
         "properties": {
           "decision": {
             "$ref": "#/components/schemas/Decision",
-            "description": "accepted (\"Got it\" for a warning) or declined (\"Skip\")"
+            "description": "accepted (\"Remind in class\" for a warning) or declined (\"Skip\")"
           }
         },
         "additionalProperties": false,
@@ -6119,7 +6119,7 @@
           },
           "side": {
             "$ref": "#/components/schemas/Side",
-            "description": "`left` or `right` (asymmetric exercises only) also adds the other side right after it with the same reps",
+            "description": "`both` of an asymmetric exercise = alternating sides; `left` or `right` (asymmetric exercises only) also adds the other side right after it with the same reps",
             "default": "both"
           },
           "reps_count": {
@@ -6127,7 +6127,7 @@
             "maximum": 200.0,
             "minimum": 1.0,
             "title": "Reps Count",
-            "description": "Per side for an asymmetric exercise, total for a symmetric one; the item duration follows from it"
+            "description": "Total repetitions of the item; even for an asymmetric exercise with side `both` (alternating sides). The item duration follows from it"
           }
         },
         "additionalProperties": false,
@@ -6161,7 +6161,7 @@
             "type": "integer",
             "exclusiveMinimum": 0.0,
             "title": "Reps Count",
-            "description": "Per side for an asymmetric exercise, total for a symmetric one"
+            "description": "Total repetitions of the item; side `both` of an asymmetric exercise means alternating sides, so the number is even"
           },
           "duration_sec": {
             "type": "integer",
@@ -6224,7 +6224,7 @@
                 "type": "integer",
                 "maximum": 200.0,
                 "minimum": 1.0,
-                "description": "Per side for an asymmetric exercise, total for a symmetric one; the item duration follows from it"
+                "description": "Total repetitions of the item; even for an asymmetric exercise with side `both` (alternating sides). The item duration follows from it"
               },
               {
                 "type": "null"
@@ -6581,12 +6581,18 @@
           "name": {
             "type": "string",
             "title": "Name"
+          },
+          "is_symmetric": {
+            "type": "boolean",
+            "title": "Is Symmetric",
+            "description": "false: with side both the sides alternate"
           }
         },
         "type": "object",
         "required": [
           "id",
-          "name"
+          "name",
+          "is_symmetric"
         ],
         "title": "RecommendedExercise"
       },

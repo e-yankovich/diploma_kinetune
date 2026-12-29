@@ -4,6 +4,7 @@
 // and a label; nothing else changes. The coach screens can use the same pattern
 // later (coach UI: English only in the MVP).
 import { STUDIO_TIME_ZONE } from '../utils/format';
+import { tidyAll } from './tidy';
 
 export const LANGUAGES = ['ru', 'en'] as const; // order of the language switch
 export type Language = (typeof LANGUAGES)[number];
@@ -80,12 +81,12 @@ const ru: CheckinText = {
   thanksText: 'Ответ отправлен. Тренер увидит только общие цифры по группе. Хорошего занятия!',
   unknownTitle: 'Ссылка не работает',
   unknownText: 'Проверьте ссылку или ещё раз отсканируйте QR-код в зале.',
-  errorTitle: 'Не удалось загрузить форму',
+  errorTitle: 'Не удалось загрузить\u00a0форму',
   errorText: 'Проверьте интернет и попробуйте ещё раз.',
   retry: 'Попробовать ещё раз',
 };
 
-export const CHECKIN_TEXT: Record<Language, CheckinText> = { en, ru };
+export const CHECKIN_TEXT: Record<Language, CheckinText> = { en: tidyAll(en), ru: tidyAll(ru) };
 
 /** Locale of dates and times in each language. */
 const LOCALE: Record<Language, string> = { en: 'en-GB', ru: 'ru-RU' };

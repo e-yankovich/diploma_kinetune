@@ -23,7 +23,7 @@ describe('ExerciseDetailPage', () => {
       await screen.findByRole('heading', { level: 1, name: 'Ankle Circles – Standing' }),
     ).toBeInTheDocument();
     const facts = screen.getByRole('list', { name: 'Main facts' });
-    for (const text of ['Dynamic', 'Easy', 'Balance', 'Asymmetric · per side', '2 s / rep']) {
+    for (const text of ['Dynamic', 'Easy', 'Balance', 'Asymmetric', '2 s / rep']) {
       expect(within(facts).getByText(text)).toBeInTheDocument();
     }
     expect(screen.getByText(/Rotation of foot/)).toBeInTheDocument();

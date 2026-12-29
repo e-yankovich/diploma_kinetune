@@ -69,9 +69,9 @@ INSERT INTO user_role (user_id, role_id, granted_by)
 
 -- ---------------------------------------------------------------------
 -- 2. Plans and their items (blueprints)
---    Item ids = plan id x 100 + n. side 'both' on an asymmetric exercise
---    doubles the duration (BR8); reps are per side for asymmetric
---    exercises and total for symmetric ones.
+--    Item ids = plan id x 100 + n. side 'both' of an asymmetric exercise
+--    = alternating sides: reps are the total of both sides, an even
+--    number (DQ45); items with side left or right count their own side.
 -- ---------------------------------------------------------------------
 INSERT INTO plan (id, coach_id, title, notes) OVERRIDING SYSTEM VALUE VALUES
   (1, 2, 'Hips and hamstrings',          'Main demo plan; used by sessions 1 and 2 (locked)'),
@@ -89,17 +89,17 @@ INSERT INTO plan_item (id, plan_id, exercise_id, phase, position, side, reps_cou
   -- and as two items left/right (Half Split Hamstring Stretch – Static)
   (101, 1, pg_temp.ex('Neck Circles – Dynamic'),                               'warm_up',   1, 'both',  20),
   (102, 1, pg_temp.ex('Spinal Flexion and Extension – Standing – Dynamic'),    'warm_up',   2, 'both',  20),
-  (103, 1, pg_temp.ex('Ankle Circles – Standing'),                             'warm_up',   3, 'both',  30),
-  (104, 1, pg_temp.ex('Hamstring Stretch – Standing – Dynamic (Single-Leg)'),  'warm_up',   4, 'both',  20),
-  (105, 1, pg_temp.ex('Hip Flexor Stretch – Half-Kneeling – Dynamic'),         'warm_up',   5, 'both',  20),
-  (106, 1, pg_temp.ex('Half Split Hamstring Stretch – Dynamic'),               'main',      1, 'both',  20),
+  (103, 1, pg_temp.ex('Ankle Circles – Standing'),                             'warm_up',   3, 'both',  60),
+  (104, 1, pg_temp.ex('Hamstring Stretch – Standing – Dynamic (Single-Leg)'),  'warm_up',   4, 'both',  40),
+  (105, 1, pg_temp.ex('Hip Flexor Stretch – Half-Kneeling – Dynamic'),         'warm_up',   5, 'both',  40),
+  (106, 1, pg_temp.ex('Half Split Hamstring Stretch – Dynamic'),               'main',      1, 'both',  40),
   (107, 1, pg_temp.ex('Half Split Hamstring Stretch – Static'),                'main',      2, 'left',   6),
   (108, 1, pg_temp.ex('Half Split Hamstring Stretch – Static'),                'main',      3, 'right',  6),
-  (109, 1, pg_temp.ex('Supine Hamstring Stretch – Dynamic (Single-Leg)'),      'main',      4, 'both',  20),
-  (110, 1, pg_temp.ex('Quadriceps Stretch – Half-Kneeling – Dynamic'),         'main',      5, 'both',  20),
-  (111, 1, pg_temp.ex('Quadriceps Stretch – Half-Kneeling – Static'),          'main',      6, 'both',   6),
-  (112, 1, pg_temp.ex('Pigeon Stretch – Dynamic'),                             'main',      7, 'both',  30),
-  (113, 1, pg_temp.ex('Pigeon Stretch – Static'),                              'main',      8, 'both',   6),
+  (109, 1, pg_temp.ex('Supine Hamstring Stretch – Dynamic (Single-Leg)'),      'main',      4, 'both',  40),
+  (110, 1, pg_temp.ex('Quadriceps Stretch – Half-Kneeling – Dynamic'),         'main',      5, 'both',  40),
+  (111, 1, pg_temp.ex('Quadriceps Stretch – Half-Kneeling – Static'),          'main',      6, 'both',   12),
+  (112, 1, pg_temp.ex('Pigeon Stretch – Dynamic'),                             'main',      7, 'both',  60),
+  (113, 1, pg_temp.ex('Pigeon Stretch – Static'),                              'main',      8, 'both',   12),
   (114, 1, pg_temp.ex('Frog Stretch – Dynamic'),                               'main',      9, 'both',  30),
   (115, 1, pg_temp.ex('Kneeling Hip Shifts – Side-to-Side – Dynamic'),         'main',     10, 'both',  40),
   (116, 1, pg_temp.ex('Happy Baby Pose – Static'),                             'cool_down', 1, 'both',   6),
@@ -108,45 +108,46 @@ INSERT INTO plan_item (id, plan_id, exercise_id, phase, position, side, reps_cou
   -- plan 2: compensation MISSING for Supine Spinal Twist – Static (its
   -- compensations Knees to Chest / Happy Baby are not in the plan: BR6)
   (201, 2, pg_temp.ex('Cat-Cow – Quadruped – Dynamic'),                        'warm_up',   1, 'both',  20),
-  (202, 2, pg_temp.ex('Thoracic Rotation – Standing – Dynamic'),               'warm_up',   2, 'both',  12),
-  (203, 2, pg_temp.ex('Spinal Lateral Flexion – Standing – Dynamic'),          'warm_up',   3, 'both',  12),
+  (202, 2, pg_temp.ex('Thoracic Rotation – Standing – Dynamic'),               'warm_up',   2, 'both',  24),
+  (203, 2, pg_temp.ex('Spinal Lateral Flexion – Standing – Dynamic'),          'warm_up',   3, 'both',  24),
   (204, 2, pg_temp.ex('Spinal Flexion and Extension – Standing – Dynamic'),    'warm_up',   4, 'both',  15),
   (205, 2, pg_temp.ex('Cobra Stretch – Dynamic'),                              'main',      1, 'both',  15),
   (206, 2, pg_temp.ex('Cobra Stretch – Static'),                               'main',      2, 'both',   6),
-  (207, 2, pg_temp.ex('Thread the Needle – Quadruped – Dynamic'),              'main',      3, 'both',  10),
-  (208, 2, pg_temp.ex('Thread the Needle – Quadruped – Static'),               'main',      4, 'both',   4),
+  (207, 2, pg_temp.ex('Thread the Needle – Quadruped – Dynamic'),              'main',      3, 'both',  20),
+  (208, 2, pg_temp.ex('Thread the Needle – Quadruped – Static'),               'main',      4, 'both',   8),
   (209, 2, pg_temp.ex('Bow Pose – Prone – Dynamic'),                           'main',      5, 'both',  10),
   (210, 2, pg_temp.ex('Bow Pose – Prone – Static'),                            'main',      6, 'both',   4),
   (211, 2, pg_temp.ex('Seated Spinal Flexion and Extension – Dynamic (Cross-Legged)'), 'main', 7, 'both', 15),
-  (212, 2, pg_temp.ex('Supine Spinal Twist – Dynamic'),                        'main',      8, 'both',  10),
+  (212, 2, pg_temp.ex('Supine Spinal Twist – Dynamic'),                        'main',      8, 'both',  20),
   (213, 2, pg_temp.ex('Child''s Pose – Static'),                               'cool_down', 1, 'both',   6),
-  (214, 2, pg_temp.ex('Supine Spinal Twist – Static'),                         'cool_down', 2, 'both',   4),
+  (214, 2, pg_temp.ex('Supine Spinal Twist – Static'),                         'cool_down', 2, 'both',   8),
   (215, 2, pg_temp.ex('Constructive Rest – Static'),                           'cool_down', 3, 'both',  12),
   -- plan 3: the only difficulty-3 exercise has no regression (BR11 warning case)
-  (301, 3, pg_temp.ex('Neck Lateral Flexion – Dynamic'),                       'warm_up',   1, 'both',  10),
+  (301, 3, pg_temp.ex('Neck Lateral Flexion – Dynamic'),                       'warm_up',   1, 'both',  20),
   (302, 3, pg_temp.ex('Wrist Circles – Seated – Dynamic'),                     'warm_up',   2, 'both',  12),
   (303, 3, pg_temp.ex('Shoulder Flexion – Quadruped – Alternating – Dynamic'), 'warm_up',   3, 'both',  12),
   (304, 3, pg_temp.ex('Ankle Flexion and Extension – Standing'),               'warm_up',   4, 'both',  15),
-  (305, 3, pg_temp.ex('Calf Stretch – Standing – Dynamic'),                    'main',      1, 'both',  20),
-  (306, 3, pg_temp.ex('Calf Stretch – Standing – Static'),                     'main',      2, 'both',   4),
+  (305, 3, pg_temp.ex('Calf Stretch – Standing – Dynamic'),                    'main',      1, 'both',  40),
+  (306, 3, pg_temp.ex('Calf Stretch – Standing – Static'),                     'main',      2, 'both',   8),
   (307, 3, pg_temp.ex('Forward Fold – Standing – Dynamic (Feet Together)'),    'main',      3, 'both',  15),
   (308, 3, pg_temp.ex('Forward Fold – Standing – Static (Feet Together)'),     'main',      4, 'both',   4),
-  (309, 3, pg_temp.ex('Quadriceps Stretch – Half-Kneeling – Dynamic'),         'main',      5, 'both',  10),
-  (310, 3, pg_temp.ex('Kneeling Middle Split Prep – Dynamic'),                 'main',      6, 'both',  10),
+  (309, 3, pg_temp.ex('Quadriceps Stretch – Half-Kneeling – Dynamic'),         'main',      5, 'both',  20),
+  (310, 3, pg_temp.ex('Kneeling Middle Split Prep – Dynamic'),                 'main',      6, 'both',  20),
   (311, 3, pg_temp.ex('Kneeling Middle Split Prep – Static'),                  'main',      7, 'left',   4),
   (312, 3, pg_temp.ex('Kneeling Middle Split Prep – Static'),                  'main',      8, 'right',  4),
-  (313, 3, pg_temp.ex('Spinal Lateral Flexion – Standing – Dynamic'),          'main',      9, 'both',  10),
+  (313, 3, pg_temp.ex('Spinal Lateral Flexion – Standing – Dynamic'),          'main',      9, 'both',  20),
   (314, 3, pg_temp.ex('Kneeling Hip Shifts – Side-to-Side – Dynamic'),         'main',     10, 'both',  30),
   (315, 3, pg_temp.ex('Child''s Pose – Static'),                               'cool_down', 1, 'both',   6),
   (316, 3, pg_temp.ex('Diaphragmatic Breathing – Supine – Static'),            'cool_down', 2, 'both',  10),
   -- plan 4: draft
-  (401, 4, pg_temp.ex('Thread the Needle – Quadruped – Dynamic'),              'warm_up',   1, 'both',  10),
+  (401, 4, pg_temp.ex('Thread the Needle – Quadruped – Dynamic'),              'warm_up',   1, 'both',  20),
   (402, 4, pg_temp.ex('Shoulder Flexion – Quadruped – Bilateral – Dynamic'),   'main',      1, 'both',  12),
   -- plan 5: completed
   (501, 5, pg_temp.ex('Kneeling Hip Shifts – Side-to-Side – Dynamic'),         'warm_up',   1, 'both',  30),
-  (502, 5, pg_temp.ex('Front Split Stretch – Dynamic'),                        'main',      1, 'both',  10),
+  (502, 5, pg_temp.ex('Front Split Stretch – Dynamic'),                        'main',      1, 'both',  20),
   (503, 5, pg_temp.ex('Front Split Stretch – Static'),                         'main',      2, 'left',   3),
   (504, 5, pg_temp.ex('Front Split Stretch – Static'),                         'main',      3, 'right',  3),
+  (506, 5, pg_temp.ex('Half Split Hamstring Stretch – Static'),                'main',      4, 'both',   4),
   (505, 5, pg_temp.ex('Child''s Pose – Static'),                               'cool_down', 1, 'both',   6),
   -- plan 6: reviewed, unused
   (601, 6, pg_temp.ex('Ankle Circles – Seated'),                               'warm_up',   1, 'both',  30),
@@ -159,7 +160,7 @@ INSERT INTO plan_item (id, plan_id, exercise_id, phase, position, side, reps_cou
   (801, 8, pg_temp.ex('Knees to Chest – Dynamic'),                             'warm_up',   1, 'both',  15),
   (802, 8, pg_temp.ex('Happy Baby Pose – Dynamic'),                            'main',      1, 'both',  15),
   (803, 8, pg_temp.ex('Happy Baby Pose – Static'),                             'main',      2, 'both',   4),
-  (804, 8, pg_temp.ex('Supine Spinal Twist – Dynamic'),                        'main',      3, 'both',  10),
+  (804, 8, pg_temp.ex('Supine Spinal Twist – Dynamic'),                        'main',      3, 'both',  20),
   (805, 8, pg_temp.ex('Supine Relaxation – Static'),                           'cool_down', 1, 'both',  20);
 
 -- Target durations: reviewed plans get the calculated duration (BR8 holds);
@@ -275,24 +276,24 @@ INSERT INTO recommendation (id, session_id, plan_item_id, rule_id, form, is_warn
                             candidate_reps_count, affected_count, explanation, explanation_source, created_at)
                             OVERRIDING SYSTEM VALUE VALUES
   -- S1: knee 4 of 8 = 50 % and >= 2 -> BR10 replacement; cascade step 2 (lower knee load), same-level variation
-  (1, 1, 111, 10, 'replacement', false, pg_temp.ex('Quadriceps Stretch – Standing – Static'), 6, 4,
+  (1, 1, 111, 10, 'replacement', false, pg_temp.ex('Quadriceps Stretch – Standing – Static'), 12, 4,
       'Four of eight participants (50%) reported discomfort in the knee. Replacing the half-kneeling quadriceps stretch with the standing version for the whole group keeps the same quads stretch with a lower load on the knee. (AI-generated)',
       'llm', pg_temp.t(-14, '16:50')),
-  (2, 1, 110, 10, 'replacement', false, pg_temp.ex('Quadriceps Stretch – Standing – Dynamic'), 20, 4,
+  (2, 1, 110, 10, 'replacement', false, pg_temp.ex('Quadriceps Stretch – Standing – Dynamic'), 40, 4,
       '4 of 8 participants (50%) reported discomfort in the knee. Replacing "Quadriceps Stretch – Half-Kneeling – Dynamic" with "Quadriceps Stretch – Standing – Dynamic" for the whole group is suggested: same level, another execution, a lower load on the knee.',
       'template', pg_temp.t(-14, '16:50')),
   -- S1: pelvis/hips 1 of 8 -> BR9 alternative; step 2 has no same-level variation, so a regression
-  (3, 1, 113,  9, 'alternative', false, pg_temp.ex('Supine Figure-Four Stretch – Static'), 6, 1,
+  (3, 1, 113,  9, 'alternative', false, pg_temp.ex('Supine Figure-Four Stretch – Static'), 12, 1,
       '1 of 8 participants (13%) reported discomfort in the pelvis and hips. "Supine Figure-Four Stretch – Static" is offered next to "Pigeon Stretch – Static" for those who need it: a gentler version of the same stretch.',
       'template', pg_temp.t(-14, '16:50')),
-  (4, 1, 112,  9, 'alternative', false, pg_temp.ex('Supine Figure-Four Stretch – Dynamic'), 30, 1,
+  (4, 1, 112,  9, 'alternative', false, pg_temp.ex('Supine Figure-Four Stretch – Dynamic'), 60, 1,
       '1 of 8 participants (13%) reported discomfort in the pelvis and hips. "Supine Figure-Four Stretch – Dynamic" is offered next to "Pigeon Stretch – Dynamic" for those who need it: a gentler version of the same stretch.',
       'template', pg_temp.t(-14, '16:50')),
   -- S2: knee 1 of 2 = 50 % but only one person -> BR9 alternative, not BR10
-  (5, 2, 111,  9, 'alternative', false, pg_temp.ex('Quadriceps Stretch – Standing – Static'), 6, 1,
+  (5, 2, 111,  9, 'alternative', false, pg_temp.ex('Quadriceps Stretch – Standing – Static'), 12, 1,
       '1 of 2 participants (50%) reported discomfort in the knee. "Quadriceps Stretch – Standing – Static" is offered next to "Quadriceps Stretch – Half-Kneeling – Static" for those who need it: same level, another execution, a lower load on the knee.',
       'template', now()),
-  (6, 2, 110,  9, 'alternative', false, pg_temp.ex('Quadriceps Stretch – Standing – Dynamic'), 20, 1,
+  (6, 2, 110,  9, 'alternative', false, pg_temp.ex('Quadriceps Stretch – Standing – Dynamic'), 40, 1,
       '1 of 2 participants (50%) reported discomfort in the knee. "Quadriceps Stretch – Standing – Dynamic" is offered next to "Quadriceps Stretch – Half-Kneeling – Dynamic" for those who need it: same level, another execution, a lower load on the knee.',
       'template', now()),
   -- S3: lower back 3 of 7 (base = check-ins, more than present) -> BR9; step 1 (no load on the lumbar spine)

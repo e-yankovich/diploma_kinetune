@@ -173,7 +173,7 @@ RULE_TEMPLATES = {
     3: '"{exercise}" is a high-difficulty exercise placed in the {phase}.',
     4: "No dynamic exercise for the same joint, muscle or body part comes before the static exercise "
     '"{exercise}".',
-    5: "Static exercises make up {share}% of the main part (limit 40%).",
+    5: "Static exercises make up {share}% of the main part (limit 65%).",
     6: '"{exercise}" needs a compensating exercise later in the class, but none follows. Options: {options}.',
     7: '"{exercise}" is planned only for the {side} side in the {phase}.',
     8: "The plan lasts {plan_minutes} min; the target is {target_minutes} min (allowed difference: 5 min).",
@@ -296,8 +296,7 @@ class FakePlanRepository:
 
     @staticmethod
     def _duration(exercise, side: str, reps: int) -> int:
-        both_sides = not exercise.is_symmetric and side == "both"
-        return reps * exercise.rep_duration_sec * (2 if both_sides else 1)
+        return reps * exercise.rep_duration_sec  # alternating: the total of both sides
 
     async def insert_item(self, plan_id, exercise_id, phase, position, side, reps_count) -> int:
         item_id = 1 + max((i.id for own in self.items.values() for i in own), default=0)
@@ -714,10 +713,12 @@ def card(id: int, item_id: int, *, rule_id: int = 10) -> RecommendationRow:
         seq=item_id,
         exercise_id=1,
         exercise_name="Forward bend",
+        exercise_is_symmetric=True,
         reps_count=10,
         pair_reps_count=None,
         candidate_id=None if rule_id == 11 else 2,
         candidate_name=None if rule_id == 11 else "Seated bend",
+        candidate_is_symmetric=None if rule_id == 11 else True,
         candidate_reps_count=None if rule_id == 11 else 10,
         pair_candidate_reps_count=None,
         affected_count=2,

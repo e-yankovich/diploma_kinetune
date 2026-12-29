@@ -51,7 +51,7 @@ describe('plan texts', () => {
     const [warmUp, left] = plan.items;
     expect(itemFactsText(warmUp)).toBe('10 reps × 2 s · Symmetric');
     expect(itemFactsText(left)).toBe('4 reps × 15 s · Left');
-    expect(itemFactsText({ ...left, side: 'both' })).toBe('4 reps × 15 s · Both sides');
+    expect(itemFactsText({ ...left, side: 'both' })).toBe('4 reps × 15 s · Alternating');
     expect(itemFactsText({ ...left, reps_count: 1 })).toBe('1 rep × 15 s · Left');
   });
 });

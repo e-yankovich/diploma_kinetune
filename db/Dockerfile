@@ -30,7 +30,9 @@ COPY alembic.ini \
      01_schema.sql 02_triggers.sql 03_reference_data.sql \
      04_roles_privileges.sql 05_password_policy.sql 06_reporting_views.sql \
      07_lifecycle_rules.sql 07_lifecycle_rules_down.sql \
-     08_recommendation_rules.sql 08_recommendation_rules_down.sql ./
+     08_recommendation_rules.sql 08_recommendation_rules_down.sql \
+     09_alternating_sides.sql 09_alternating_sides_down.sql \
+     10_static_share.sql 10_static_share_down.sql ./
 COPY migrations ./migrations
 # library import script; the workbook itself is mounted at run time (/data)
 COPY library/import_library.py ./library/

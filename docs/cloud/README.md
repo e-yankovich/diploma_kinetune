@@ -202,9 +202,23 @@ the server). On the server, as `kinetune`, in `~/kinetune-prod`:
 ```bash
 ./compose.sh stop backend frontend caddy
 ./compose.sh exec -T db sh -c \
-  'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists' < kinetune-<date>.dump
+  'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 \
+    -c "DROP SCHEMA IF EXISTS kinetune CASCADE" -c "DROP TABLE IF EXISTS public.alembic_version"'
+./compose.sh exec -T db sh -c \
+  'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --single-transaction' < kinetune-<date>.dump
 ./compose.sh start backend frontend caddy
 ```
+
+The first command deletes the current data, so make a backup of it first if it
+still works. `pg_restore --clean` is not enough when the database is newer than the
+dump: it drops only what the dump knows, and objects of a later migration would
+stay and block the next deployment. After the restore the database has the migration of
+the dump; the next deployment applies the newer ones.
+
+Tested on 29 Dec 2026 in a temporary local database with a production backup
+(migration 0007), also over a database with migration 0008: the schema equals a
+fresh migration, all row counts equal the dump, migration 0008 applies and
+keeps every duration, the data-quality checks have no errors, the backend starts.
 
 The login-role passwords live outside the dump (Parameter Store and the
 roles); a restore into a fresh stack uses the same parameters.

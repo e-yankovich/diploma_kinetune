@@ -1,9 +1,31 @@
 // Pure helpers of the plan builder (no React): phases, times, the local move
 // shown at once while the request runs, the target bar and the warning titles.
-import { PHASES, type Phase, type PlanDetail, type PlanItem } from '../types/api';
+import type { NewItem } from '../api/plans';
+import {
+  PHASES,
+  type ExerciseSummary,
+  type Phase,
+  type PlanDetail,
+  type PlanItem,
+} from '../types/api';
 
-/** Reps of an exercise added from the library (author, 15 Dec 2026: 10 for every exercise). */
+/** Reps of an exercise added from the library (author, 15 Dec 2026). */
 export const DEFAULT_REPS = 10;
+/** Reps of a static exercise, and per side of a left/right pair (author, 29 Dec 2026). */
+export const DEFAULT_REPS_HELD = 2;
+
+/**
+ * Side and reps of a new item. An asymmetric exercise that is held (static or
+ * stato-dynamic) is done on one side and then on the other: `left` makes the API
+ * add the right side after it. A dynamic one alternates: 10 reps on both sides together.
+ */
+export function newItemDefaults(
+  exercise: Pick<ExerciseSummary, 'mode' | 'is_symmetric'>,
+): Pick<NewItem, 'side' | 'reps_count'> {
+  if (exercise.mode !== 'dynamic' && !exercise.is_symmetric)
+    return { side: 'left', reps_count: DEFAULT_REPS_HELD };
+  return { reps_count: exercise.mode === 'static' ? DEFAULT_REPS_HELD : DEFAULT_REPS };
+}
 export const REPS_MIN = 1;
 export const REPS_MAX = 200;
 export const TITLE_MAX = 120;
@@ -34,6 +56,18 @@ export const RULE_TITLE: Record<number, string> = {
   7: 'Both sides covered',
   8: 'Duration close to the target',
 };
+
+/** Titles of the same rules when they are broken: a warning names the problem. */
+export const WARNING_TITLE: Record<number, string> = {
+  1: 'A phase is missing',
+  2: 'Not only dynamic exercises in the warm-up',
+  3: 'Hard exercise in warm-up or cool-down',
+  4: 'No warm-up before a static stretch',
+  5: 'Too many static exercises',
+  6: 'Compensation missing',
+  7: 'One side missing',
+  8: 'Duration far from the target',
+};
 export const PLAN_CHECK_RULES = [1, 2, 3, 4, 5, 6, 7, 8];
 
 /** Drop target id of a phase (an item can be dropped into an empty phase). */
@@ -45,6 +79,19 @@ export function itemsOf(plan: PlanDetail | null, phase: Phase): PlanItem[] {
   return (plan?.items ?? [])
     .filter((item) => item.phase === phase)
     .sort((a, b) => a.position - b.position);
+}
+
+/** Where the items of a warning stand, with the numbers of the plan: "Main part, exercises 2, 3". */
+export function itemPlaces(plan: PlanDetail | null, itemIds: number[]): string {
+  return PHASES.flatMap((phase) => {
+    const numbers = itemsOf(plan, phase).flatMap((item, index) =>
+      itemIds.includes(item.id) ? [index + 1] : [],
+    );
+    if (numbers.length === 0) return [];
+    return [
+      `${PHASE_LABEL[phase]}, ${numbers.length === 1 ? 'exercise' : 'exercises'} ${numbers.join(', ')}`,
+    ];
+  }).join(' · ');
 }
 
 export function phaseSeconds(plan: PlanDetail | null, phase: Phase): number {
@@ -101,11 +148,30 @@ export function targetState(durationSec: number, targetMin: number | null): Targ
   return { kind: diff > 0 ? 'over' : 'under', minutes: Math.round(Math.abs(diff) / 60) };
 }
 
+/**
+ * Places on the duration bar in percent. The bar goes from 0 to the target
+ * plus 10 minutes, or to the total when the plan is longer than that.
+ */
+export function durationScale(durationSec: number, targetMin: number | null) {
+  const target = (targetMin ?? 0) * 60;
+  const tolerance = TARGET_TOLERANCE_MIN * 60;
+  const end = Math.max(target + 2 * tolerance, durationSec);
+  const percent = (sec: number) => (Math.max(sec, 0) / end) * 100;
+  return {
+    total: percent(durationSec),
+    target: percent(target),
+    windowStart: percent(target - tolerance),
+    windowEnd: percent(target + tolerance),
+  };
+}
+
 /** Reps typed by the coach: a whole number 1–200, or an error text. */
-export function validateReps(text: string): string | null {
+/** `alternating`: the number covers both sides, so it is even. */
+export function validateReps(text: string, alternating = false): string | null {
   if (!/^\d+$/.test(text.trim())) return 'Enter a whole number.';
   const n = Number(text);
   if (n < REPS_MIN || n > REPS_MAX) return `Use ${REPS_MIN}–${REPS_MAX}.`;
+  if (alternating && n % 2 !== 0) return 'Even numbers only.';
   return null;
 }
 

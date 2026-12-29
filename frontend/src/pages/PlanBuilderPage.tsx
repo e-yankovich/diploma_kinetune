@@ -6,8 +6,8 @@
 // back to the list (everything is saved already); "Finish plan" runs the final
 // check and asks "Finish with N warnings?" when warnings remain.
 import {
-  closestCenter,
   DndContext,
+  DragOverlay,
   KeyboardSensor,
   PointerSensor,
   useSensor,
@@ -23,6 +23,8 @@ import { Dialog } from '../components/Dialog';
 import { LockedPlanView } from '../components/LockedPlanView';
 import { ExercisePicker } from '../components/ExercisePicker';
 import { PlanCheckPanel } from '../components/PlanCheckPanel';
+import checkIcon from '../assets/icons/check-small.svg';
+import pencilIcon from '../assets/icons/pencil.svg';
 import { PlanDurationCard } from '../components/PlanDurationCard';
 import { PlanPhase } from '../components/PlanPhase';
 import { SkeletonRows } from '../components/Skeleton';
@@ -30,17 +32,24 @@ import { StateMessage } from '../components/StateMessage';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { usePlanBuilder, type SaveState } from '../hooks/usePlanBuilder';
 import { useAppState } from '../state/appState';
-import { PHASES, type Phase, type PlanDetail, type PlanWarning } from '../types/api';
+import {
+  type ExerciseSummary,
+  PHASES,
+  type Phase,
+  type PlanDetail,
+  type PlanWarning,
+} from '../types/api';
 import { plural } from '../utils/format';
 import {
   DRAG_INSTRUCTIONS,
   dragAnnouncements,
   itemsOf,
   phaseDropId,
-  RULE_TITLE,
+  WARNING_TITLE,
   TITLE_MAX,
   UNTITLED,
 } from '../utils/planBuilder';
+import { planCollision } from '../utils/planDrop';
 
 const WIDE = '(min-width: 75em)';
 const HIGHLIGHT_MS = 5000;
@@ -86,7 +95,7 @@ function PlanTitle({ plan, onRename }: { plan: PlanDetail | null; onRename: (t: 
             setEditing(true);
           }}
         >
-          <span aria-hidden="true">✎</span>
+          <img src={pencilIcon} alt="" width={16} height={16} />
         </button>
       </div>
     );
@@ -143,11 +152,19 @@ function Builder({ planId }: { planId: number | null }) {
   const builder = usePlanBuilder(planId, (newId) => navigate(`/plans/${newId}`, { replace: true }));
   const { plan, warnings } = builder;
   // exercises already in the plan: the picker marks them, adding one again shows a message
-  const inPlan = useMemo(() => new Set(plan?.items.map((i) => i.exercise.id) ?? []), [plan]);
-  function addFromPicker(exerciseId: number, name: string) {
-    if (inPlan.has(exerciseId))
-      notify(`${name} is already in this plan. It was added again.`, 'info');
-    builder.add(exerciseId, pickerPhase);
+  const inPlan = useMemo(() => {
+    const phases = new Map<number, Phase[]>();
+    for (const phase of PHASES)
+      for (const item of itemsOf(plan, phase)) {
+        const known = phases.get(item.exercise.id) ?? [];
+        if (!known.includes(phase)) phases.set(item.exercise.id, [...known, phase]);
+      }
+    return phases;
+  }, [plan]);
+  function addFromPicker(exercise: ExerciseSummary) {
+    if (inPlan.has(exercise.id))
+      notify(`${exercise.name} is already in this plan. It was added again.`, 'info');
+    builder.add(exercise, pickerPhase);
   }
   const [pickerPhase, setPickerPhase] = useState<Phase>('main');
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -156,6 +173,7 @@ function Builder({ planId }: { planId: number | null }) {
   const [finishing, setFinishing] = useState(false);
   const [targetError, setTargetError] = useState<string | null>(null);
   const [highlighted, setHighlighted] = useState<Set<number>>(new Set());
+  const [dragged, setDragged] = useState<string | null>(null);
   const targetRef = useRef<HTMLDivElement>(null);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -204,6 +222,7 @@ function Builder({ planId }: { planId: number | null }) {
   }
 
   function onDragEnd({ active, over }: DragEndEvent) {
+    setDragged(null);
     if (!plan || !over) return;
     const moving = plan.items.find((item) => item.id === active.id);
     if (!moving) return;
@@ -245,6 +264,7 @@ function Builder({ planId }: { planId: number | null }) {
   const hasItems = (plan?.items.length ?? 0) > 0;
   const checkPanel = (withTitle: boolean) => (
     <PlanCheckPanel
+      plan={plan}
       warnings={warnings}
       hasItems={hasItems}
       onShow={showInPlan}
@@ -280,6 +300,9 @@ function Builder({ planId }: { planId: number | null }) {
           )}
           {plan && (
             <span className="muted builder__save" role="status">
+              {(builder.saveState === 'idle' || builder.saveState === 'saved') && (
+                <img src={checkIcon} alt="" width={14} height={14} />
+              )}
               {SAVE_TEXT[builder.saveState]}
             </span>
           )}
@@ -296,7 +319,11 @@ function Builder({ planId }: { planId: number | null }) {
 
         <DndContext
           sensors={sensors}
-          collisionDetection={closestCenter}
+          collisionDetection={planCollision}
+          onDragStart={({ active }) =>
+            setDragged(plan?.items.find((item) => item.id === active.id)?.exercise.name ?? null)
+          }
+          onDragCancel={() => setDragged(null)}
           onDragEnd={onDragEnd}
           accessibility={{
             announcements: dragAnnouncements(plan),
@@ -315,6 +342,10 @@ function Builder({ planId }: { planId: number | null }) {
               onRemove={(item) => builder.remove(item.id)}
             />
           ))}
+          {/* follows the pointer, also over another phase; the row itself stays as a pale copy */}
+          <DragOverlay dropAnimation={null}>
+            {dragged !== null && <div className="plan-drag-card">{dragged}</div>}
+          </DragOverlay>
         </DndContext>
 
         <div className="builder__footer">
@@ -366,13 +397,14 @@ function Builder({ planId }: { planId: number | null }) {
           title={`Finish with ${plural(finishWarnings.length, 'warning')}?`}
           onClose={() => setFinishWarnings(null)}
         >
-          <p className="muted">{plural(finishWarnings.length, 'warning')} remain:</p>
           <ul className="finish-warnings">
             {countByRule(finishWarnings).map(([rule, count]) => (
               <li key={rule}>
-                <span aria-hidden="true">⚠ </span>
-                {RULE_TITLE[rule]}
-                {count > 1 && <span className="muted"> · {count}</span>}
+                <span aria-hidden="true">⚠</span>
+                <span>
+                  {WARNING_TITLE[rule]}
+                  {count > 1 && <span className="muted"> · {count}</span>}
+                </span>
               </li>
             ))}
           </ul>

@@ -26,7 +26,7 @@ class Decision(StrEnum):
 class DecisionCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    decision: Decision = Field(description='accepted ("Got it" for a warning) or declined ("Skip")')
+    decision: Decision = Field(description='accepted ("Remind in class" for a warning) or declined ("Skip")')
 
 
 class ExplanationSource(StrEnum):
@@ -44,6 +44,7 @@ class FactorCount(BaseModel):
 class RecommendedExercise(BaseModel):
     id: int
     name: str
+    is_symmetric: bool = Field(description="false: with side both the sides alternate")
 
 
 class RecommendedPlace(BaseModel):

@@ -131,11 +131,11 @@ def test_side_both_to_left_adds_the_pair_and_a_change_makes_a_ready_plan_a_draft
         )
         assert plan.status == "draft"  # trigger: any item change -> draft
         item = next(i for i in plan.items if i.exercise.id == half_split)
-        assert item.duration_sec == 2 * 6 * item.exercise.rep_duration_sec  # both sides in one item
+        assert item.duration_sec == 6 * item.exercise.rep_duration_sec  # alternating: the total
         plan = await service.update_item(COACH_ID, 6, item.id, PlanItemUpdate(side="left"), None)
         await positions_are_valid(session)
         pair = [i for i in plan.items if i.exercise.id == half_split]
-        assert [(i.side, i.reps_count) for i in pair] == [("left", 6), ("right", 6)]
+        assert [(i.side, i.reps_count) for i in pair] == [("left", 3), ("right", 3)]
         assert pair[1].position == pair[0].position + 1
 
         plan = await service.update_plan(COACH_ID, 6, PlanUpdate(target_duration_min=None), None)
@@ -203,8 +203,8 @@ def test_check_of_the_test_plans():
         assert "none follows" in back_care[(6, (214,))]
         assert '"Knees to Chest – Static"' in back_care[(6, (214,))]
         splits = await warnings(5)
-        assert splits[(8, ())] == "The plan lasts 5 min; the target is 45 min (allowed difference: 5 min)."
-        assert (5, (503, 504)) in splits  # the left/right pair: one static exercise of two
+        assert splits[(8, ())] == "The plan lasts 6 min; the target is 45 min (allowed difference: 5 min)."
+        assert (5, (503, 504, 506)) in splits  # 2 of 3, the left/right pair is one static exercise
         shoulders = await warnings(4)
         assert shoulders[(1, ())].endswith("the cool-down is missing.")
         ankles = await warnings(6)

@@ -2,6 +2,17 @@
 
 All notable changes to the Kinetune API. Versions follow semantic versioning.
 
+## 0.16.0 — 2026-12-28
+
+Changed (migration 0008):
+- `side: both` of an asymmetric exercise means alternating sides. `reps_count` of the item (and `candidate_reps_count` of a recommendation) is the total of both sides, not per side, and `duration_sec` is no longer doubled. Existing plans were converted: 10 per side became 20 in total, the durations are the same.
+- `POST` and `PATCH /plans/{id}/items`: an odd `reps_count` for alternating sides answers 422 at `body.reps_count`.
+- `PATCH /plans/{id}/items/{item_id}` with only `side`: `both` to `left`/`right` gives each side half of the repetitions, `left`/`right` to `both` doubles them.
+- Plan check BR5 (`GET /plans/{id}/check`, `POST /plans/{id}/finish`) and the recommendations: static exercises may be up to 65 % of the main part instead of 40 % (migration 0009).
+
+Added:
+- `GET /sessions/{id}/recommendations`: `is_symmetric` of the original and of the candidate.
+
 ## 0.15.0 — 2026-12-28
 
 Added:

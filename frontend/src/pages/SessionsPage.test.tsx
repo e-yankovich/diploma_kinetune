@@ -1,7 +1,8 @@
 // Integration: sessions home + session form + plan picker + API client, with fetch stubbed.
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CHECKIN_POLL_MS } from '../hooks/useSessions';
 import { pageOf, planDetail, plans, sessionDetail, sessionSummary } from '../test/fixtures';
 import { jsonResponse, mockFetch, renderAt } from '../test/utils';
 import { studioInputs } from '../utils/sessionTime';
@@ -40,6 +41,8 @@ function api(extra: Parameters<typeof mockFetch>[0] = []) {
 }
 
 describe('SessionsPage', () => {
+  afterEach(() => vi.useRealTimers());
+
   it('shows the next session with its actions and the other sessions in the list', async () => {
     api();
     renderAt('/sessions', '/sessions', <SessionsPage />);
@@ -68,6 +71,29 @@ describe('SessionsPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Past' }));
     const past = await screen.findByRole('table', { name: 'Past sessions' });
     expect(within(past).getByText('Completed')).toBeInTheDocument();
+  });
+
+  it('keeps the number of check-ins live and follows a check-in closed elsewhere', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let live = { count: 6, status: 'open' };
+    let current = next;
+    api([
+      [/\/sessions\/2\/checkins\/count$/, () => jsonResponse(live)],
+      [/GET \/api\/v1\/sessions\?scope=upcoming&limit=1&/, () => jsonResponse(pageOf([current]))],
+    ]);
+    renderAt('/sessions', '/sessions', <SessionsPage />);
+    const card = within(await screen.findByRole('region', { name: 'Lunch break group' }));
+    expect(card.getByText(/5 check-ins so far/)).toBeInTheDocument();
+
+    await act(() => vi.advanceTimersByTimeAsync(CHECKIN_POLL_MS));
+    expect(await card.findByText(/6 check-ins so far/)).toBeInTheDocument();
+
+    live = { count: 7, status: 'closed' };
+    current = { ...next, status: 'closed', display_status: 'checkin_closed', checkin_count: 7 };
+    await act(() => vi.advanceTimersByTimeAsync(CHECKIN_POLL_MS));
+    expect(await screen.findByRole('link', { name: 'Open session' })).toBeInTheDocument();
+    expect(screen.getByText(/· 7 check-ins$/)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Close check-in' })).not.toBeInTheDocument();
   });
 
   it('lists the groups in their own tab, kept in the address', async () => {

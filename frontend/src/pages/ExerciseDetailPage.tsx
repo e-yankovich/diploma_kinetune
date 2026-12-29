@@ -187,7 +187,7 @@ export function ExerciseDetailPage() {
           <Chip tone="plain">{poseLabel(data.starting_pose)}</Chip>
         </li>
         <li>
-          <Chip tone="plain">{data.is_symmetric ? 'Symmetric' : 'Asymmetric · per side'}</Chip>
+          <Chip tone="plain">{data.is_symmetric ? 'Symmetric' : 'Asymmetric'}</Chip>
         </li>
         <li>
           <Chip tone="plain">{data.rep_duration_sec} s / rep</Chip>

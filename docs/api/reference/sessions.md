@@ -255,10 +255,10 @@ The recommendations of the session (US4.1–US4.3), in class order. They are cal
       "id": 12, "rule_id": 9, "form": "alternative", "is_warning": false,
       "place": {
         "plan_item_id": 207, "pair_plan_item_id": null, "phase": "main", "side": "both",
-        "exercise": {"id": 41, "name": "Bow Pose – Prone – Dynamic"},
+        "exercise": {"id": 41, "name": "Bow Pose – Prone – Dynamic", "is_symmetric": true},
         "reps_count": 10, "pair_reps_count": null
       },
-      "candidate": {"id": 57, "name": "Thoracic Extension – Prone on Forearms – Dynamic"},
+      "candidate": {"id": 57, "name": "Thoracic Extension – Prone on Forearms – Dynamic", "is_symmetric": true},
       "candidate_reps_count": 10, "pair_candidate_reps_count": null,
       "affected_count": 3,
       "factors": [{"factor": "discomfort", "body_area_id": 6, "body_area_name": "Lower back", "count": 3}],
@@ -275,7 +275,7 @@ The recommendations of the session (US4.1–US4.3), in class order. They are cal
 | `rule_id` | 9 = alternative (BR9, offered next to the original), 10 = replacement for the whole group (BR10), 11 = warning: no suitable candidate, general advice (BR11). The UI shows the meaning, not the code |
 | `form` | `replacement` if any factor reaches 50 % of `base_count` with at least 2 people, else `alternative`; a warning keeps the form of its factors |
 | `place` | One plan item, or a left/right pair of one exercise in one phase (`pair_plan_item_id`): one card and one decision for both sides |
-| `candidate_reps_count` | The original's repetitions, or changed one at a time so the class stays within its target ±5 minutes for any set of decisions (both sides of a pair together, at least 1) |
+| `candidate_reps_count` | The original's repetitions, or changed one at a time so the class stays within its target ±5 minutes for any set of decisions (both sides of a pair together, at least 1); an even number, changed two at a time, for a candidate that alternates sides |
 | `factors` | All check-in factors that fire for this exercise, strongest first; `affected_count` is the highest |
 | `most_of_main_part_affected` | More than half of the main-part places have a card: the coach sees a notice |
 | `decision` | `accepted`, `declined` or `null` (undecided) |
@@ -302,7 +302,7 @@ Content-Type: application/json
 | `decision` | Card | Meaning |
 |---|---|---|
 | `accepted` | replacement, alternative | The concrete plan of the session uses the candidate (replacement) or shows it next to the original (alternative); the plan itself never changes |
-| `accepted` | warning | "Got it": the coach applies the general advice |
+| `accepted` | warning | "Remind in class": the class view shows the general advice at the exercise |
 | `declined` | any | "Skip": the original stays |
 
 `DELETE` on the same path is **Undo**: the card is undecided again. Without a decision it changes nothing. A decision is never changed in place: Undo, then decide again.

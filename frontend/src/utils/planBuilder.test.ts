@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { planDetail } from '../test/fixtures';
 import {
+  durationScale,
   dragAnnouncements,
   dropPlaceText,
   formatClock,
   itemsOf,
+  newItemDefaults,
   moveLocally,
   targetState,
   validateReps,
@@ -52,6 +54,9 @@ describe('plan builder helpers', () => {
     expect(validateReps('201')).toBe('Use 1–200.');
     expect(validateReps('2.5')).toBe('Enter a whole number.');
     expect(validateReps('')).toBe('Enter a whole number.');
+    expect(validateReps('5')).toBeNull();
+    expect(validateReps('5', true)).toBe('Even numbers only.');
+    expect(validateReps('6', true)).toBeNull();
   });
 });
 
@@ -75,5 +80,36 @@ describe('drag-and-drop announcements', () => {
       "Moving Child's Pose – Static was cancelled.",
     );
     expect(dropPlaceText(plan, 999)).toBe('no place');
+  });
+});
+
+describe('durationScale', () => {
+  it('ends 10 minutes after the target and marks the window of ±5 minutes', () => {
+    expect(durationScale(5 * 60, 10)).toEqual({
+      total: 25,
+      target: 50,
+      windowStart: 25,
+      windowEnd: 75,
+    });
+  });
+
+  it('ends at the total when the plan is longer', () => {
+    const scale = durationScale(40 * 60, 10);
+    expect(scale.total).toBe(100);
+    expect(scale.target).toBe(25);
+  });
+});
+
+describe('newItemDefaults', () => {
+  it('adds held exercises with 2 reps, one-sided ones as a left/right pair, the others with 10', () => {
+    const pair = { side: 'left', reps_count: 2 };
+    expect(newItemDefaults({ mode: 'static', is_symmetric: false })).toEqual(pair);
+    expect(newItemDefaults({ mode: 'stato_dynamic', is_symmetric: false })).toEqual(pair);
+    // dynamic: alternating sides, 10 in total (the side stays the API default)
+    expect(newItemDefaults({ mode: 'dynamic', is_symmetric: false })).toEqual({ reps_count: 10 });
+    expect(newItemDefaults({ mode: 'static', is_symmetric: true })).toEqual({ reps_count: 2 });
+    expect(newItemDefaults({ mode: 'stato_dynamic', is_symmetric: true })).toEqual({
+      reps_count: 10,
+    });
   });
 });

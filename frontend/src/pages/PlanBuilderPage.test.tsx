@@ -4,7 +4,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { exercises, families, pageOf, planDetail } from '../test/fixtures';
+import { bodyAreas, exercises, families, pageOf, planDetail } from '../test/fixtures';
 import { jsonResponse, mockFetch, renderAt } from '../test/utils';
 import type { PlanDetail, PlanWarning } from '../types/api';
 import { PlanBuilderPage } from './PlanBuilderPage';
@@ -116,6 +116,7 @@ function builderApi(
       () => jsonResponse(planDetail({ id: 12, title: 'Copy' }), 201),
     ],
     [/^GET .*\/families$/, () => jsonResponse(families)],
+    [/^GET .*\/body-areas$/, () => jsonResponse(bodyAreas)],
     [/^GET .*\/exercises/, () => jsonResponse(pageOf(exercises))],
   ]);
   const writes = () =>
@@ -155,18 +156,19 @@ describe('PlanBuilderPage', () => {
         .map((s) => (s as HTMLSelectElement).value),
     ).toEqual(['left', 'right']);
     expect(screen.getAllByText('4 min').length).toBeGreaterThan(0);
-    expect(screen.getByText('✓ Within ±5 min')).toBeInTheDocument();
+    expect(screen.getByText('Within ±5 min')).toBeInTheDocument();
 
     // narrow screen: the warnings pill opens the plan check
     await userEvent.click(await screen.findByRole('button', { name: /2 warnings/ }));
     const sheet = screen.getByRole('dialog', { name: 'Plan check' });
     expect(
-      within(sheet).getByRole('heading', { name: /Compensation follows/ }),
+      within(sheet).getByRole('heading', { name: /Compensation missing/ }),
     ).toBeInTheDocument();
     expect(within(sheet).getByText(WARNINGS[1].message)).toBeInTheDocument();
     expect(within(sheet).getByText('Passed · 6 rules')).toBeInTheDocument();
     expect(within(sheet).queryByText(/BR\d/)).not.toBeInTheDocument();
 
+    expect(within(sheet).getByText(/, exercises? \d/)).toBeInTheDocument();
     await userEvent.click(within(sheet).getByRole('button', { name: 'Show in plan' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(document.getElementById('plan-item-702')).toHaveClass('plan-item--highlighted');
@@ -210,7 +212,7 @@ describe('PlanBuilderPage', () => {
     const api = builderApi();
     renderAt('/plans/7', ROUTE, <PlanBuilderPage />);
     const [left] = await screen.findAllByLabelText('Side of Half Split Hamstring Stretch – Static');
-    await userEvent.selectOptions(left, 'Both sides');
+    await userEvent.selectOptions(left, 'Alternating');
     await userEvent.click(screen.getByRole('button', { name: "Remove Child's Pose – Static" }));
     await userEvent.selectOptions(screen.getByLabelText('Target'), '45 min');
     await waitFor(() => expect(api.writes()).toHaveLength(3));
@@ -247,6 +249,8 @@ describe('PlanBuilderPage', () => {
       'aria-pressed',
       'true',
     );
+    // how many exercises are shown and how many match
+    expect(await within(picker).findByText(/^\d+ of \d+ exercises?$/)).toBeInTheDocument();
     await userEvent.click(within(picker).getByRole('button', { name: 'Cool-down' }));
     await userEvent.click(
       await within(picker).findByRole('button', {
@@ -284,13 +288,22 @@ describe('PlanBuilderPage', () => {
       'aria-pressed',
       'true',
     );
+    // the five filters of the library
+    await userEvent.selectOptions(within(library).getByLabelText('Starting pose'), 'seated');
+    await userEvent.selectOptions(await within(library).findByLabelText('Body part'), 'Knee');
+    await waitFor(() => {
+      const urls = api.fetchMock.mock.calls.map(([u]) => String(u));
+      const url = urls.filter((u) => u.includes('/exercises?')).pop();
+      expect(url).toContain('starting_pose=seated');
+      expect(url).toContain('body_area_id=9');
+    });
     const add = await within(library).findByRole('button', {
       name: 'Add Ankle Circles – Seated to the warm-up',
     });
     // already in the plan: marked, and adding it again says so
     const row = add.closest('li') as HTMLElement;
-    expect(within(row).getByText('In plan')).toBeInTheDocument();
-    expect(within(library).getAllByText('In plan')).toHaveLength(1);
+    expect(within(row).getByText(/In plan · Warm-up$/)).toBeInTheDocument();
+    expect(within(library).getAllByText(/In plan/)).toHaveLength(1);
     await userEvent.click(add);
     await waitFor(() =>
       expect(api.writes()[0]?.body).toEqual({ exercise_id: 2, phase: 'warm_up', reps_count: 10 }),
@@ -311,8 +324,8 @@ describe('PlanBuilderPage', () => {
     renderAt('/plans/7', ROUTE, <PlanBuilderPage />);
     await userEvent.click(await screen.findByRole('button', { name: 'Finish plan' }));
     const confirm = await screen.findByRole('dialog', { name: 'Finish with 2 warnings?' });
-    expect(within(confirm).getByText('Compensation follows')).toBeInTheDocument();
-    expect(within(confirm).getByText('Duration close to the target')).toBeInTheDocument();
+    expect(within(confirm).getByText('Compensation missing')).toBeInTheDocument();
+    expect(within(confirm).getByText('Duration far from the target')).toBeInTheDocument();
     await userEvent.click(within(confirm).getByRole('button', { name: 'Finish anyway' }));
     expect(await screen.findByText('other page')).toBeInTheDocument(); // back to the list
     expect(screen.getByRole('status')).toHaveTextContent('“Hips and hamstrings (copy)” is ready');

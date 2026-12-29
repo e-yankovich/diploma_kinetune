@@ -42,7 +42,7 @@ The builder has no "Save" button. Each action of the coach is one short request:
 
 Positions are 1, 2, 3 … in each phase, without gaps: inserting moves the following items down, moving or deleting closes the gap.
 
-**Paired sides.** An asymmetric exercise (`is_symmetric: false`) is added as one item with `side: both` by default (its duration counts both sides). Choosing `left` — when adding, or by changing `both` to `left` — also adds the same exercise on `right` right after it, with the same reps (and the other way round for `right`). The two items are then independent: each can be moved, changed or deleted alone. A symmetric exercise is always `both`.
+**Paired sides.** An asymmetric exercise (`is_symmetric: false`) is added as one item with `side: both` by default: **alternating sides** (right, left, right, left). `reps_count` is then the total of both sides, so it must be even (else 422 at `body.reps_count`). Choosing `left` — when adding, or by changing `both` to `left` — also adds the same exercise on `right` right after it, with the same reps (and the other way round for `right`). An item with side `left` or `right` counts its own side: changing `both` to `left` without `reps_count` gives each side half of the total, and changing `left` to `both` doubles the number. The two items are then independent: each can be moved, changed or deleted alone. A symmetric exercise is always `both`.
 
 ---
 
@@ -166,7 +166,7 @@ One plan of the current coach with all fields of the list, plus `notes`, `create
 |---|---|---|
 | `plan_id` | integer | > 0 |
 
-The items come in class order: warm-up, main part, cool-down, and by `position` within each phase. An asymmetric exercise on both sides is either one item with `side: "both"` or two items `left` and `right`.
+The items come in class order: warm-up, main part, cool-down, and by `position` within each phase. An asymmetric exercise is either one item with `side: "both"` (alternating) or two items `left` and `right`.
 
 ### Example request
 
@@ -267,7 +267,7 @@ Adds an exercise of the library to a phase.
 | `phase` | enum | yes | `warm_up`, `main`, `cool_down` |
 | `position` | integer | no | 1 … (items in the phase + 1); empty = at the end of the phase |
 | `side` | enum | no | `both` (default); `left` or `right` only for an asymmetric exercise, and then the other side is added right after it |
-| `reps_count` | integer | yes | 1–200; per side for an asymmetric exercise, total for a symmetric one |
+| `reps_count` | integer | yes | 1–200, the total of the item; even for an asymmetric exercise with side `both` (alternating sides) |
 
 ```bash
 curl -s -X POST http://localhost:8000/api/v1/plans/9/items \
@@ -331,12 +331,12 @@ curl -s http://localhost:8000/api/v1/plans/5/check
   "warnings": [
     {
       "rule_id": 5,
-      "message": "Static exercises make up 50% of the main part (limit 40%).",
-      "item_ids": [503, 504]
+      "message": "Static exercises make up 67% of the main part (limit 65%).",
+      "item_ids": [503, 504, 506]
     },
     {
       "rule_id": 8,
-      "message": "The plan lasts 5 min; the target is 45 min (allowed difference: 5 min).",
+      "message": "The plan lasts 6 min; the target is 45 min (allowed difference: 5 min).",
       "item_ids": []
     }
   ]
@@ -360,7 +360,7 @@ The rules are those of the `rule` table; the details the rule texts leave open w
 | BR2 | A static or stato-dynamic exercise is in the warm-up | One warning per exercise |
 | BR3 | A difficulty-3 exercise is in the warm-up or the cool-down | |
 | BR4 | No earlier dynamic exercise for the body part of a static exercise | The body parts of the static exercise's **main** joints and muscles; at least one earlier dynamic exercise (earlier phase, or earlier in the same phase) must involve one of them with any of its joints or muscles. Stato-dynamic does not count as dynamic. Exercises of the family "relaxation" are not checked (also when they belong to other families): a resting pose needs no warming up |
-| BR5 | Static exercises are more than 40 % of the main part | A left/right pair counts as one exercise; stato-dynamic is not static |
+| BR5 | Static exercises are more than 65 % of the main part | A left/right pair counts as one exercise; stato-dynamic is not static |
 | BR6 | No compensating exercise follows | Any one of the exercise's compensating exercises satisfies the rule, however far it comes (since migration 0007); for a left/right pair it must follow the second item. The message lists the options |
 | BR7 | An asymmetric exercise is only on the left (or only on the right) side in a phase | `both` satisfies the rule by itself; reps and the number of items are not compared |
 | BR8 | The calculated duration differs from the target by more than 5 minutes | Skipped while the target is empty |
