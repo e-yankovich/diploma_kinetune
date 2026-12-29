@@ -101,7 +101,7 @@ Header in row 1, one exercise per row. Empty rows are skipped (a row with only N
 | Family 1–3 | Family names → `exercise_family` (created if new) + `exercise_family_member` | Optional; the same family twice in a row is an error |
 | Mode | `exercise.mode` | `dynamic`, `static` or `stato_dynamic` |
 | Starting pose | `exercise.starting_pose` | Sheet labels with spaces become enum codes: `downward dog` → `downward_dog`, `front split` → `front_split`. Allowed: seated, standing, balance, quadruped, downward dog, supine, prone, kneeling, front split. |
-| Symmetric | `exercise.is_symmetric` | `yes` = both sides work at the same time; `no` = one side at a time, also when they take turns |
+| Symmetric | `exercise.is_symmetric` | `yes` = both sides work at the same time; `no` = one side (or direction) at a time, also when they take turns |
 | Difficulty | `exercise.difficulty` | 1, 2 or 3 (text `'1` is accepted) |
 | Rep duration (sec) | `exercise.rep_duration_sec` | Whole number > 0; fractions are rejected |
 | Compensation exercise 1–5 | Exercise names → `exercise_compensation` | Must exist in the sheet and be active; not the exercise itself |
