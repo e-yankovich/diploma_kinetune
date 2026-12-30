@@ -526,11 +526,12 @@ describe('SessionPage', () => {
         expect(
           screen.getByText('Every suggested exercise is done sitting or lying.'),
         ).toBeInTheDocument();
-        expect(screen.getByText('Different from Rules')).toBeInTheDocument();
+        // only the card with another exercise has the mark
+        expect(screen.getAllByText('Different from Rules')).toHaveLength(1);
+        expect(screen.queryByText('Same as Rules')).not.toBeInTheDocument();
         expect(
           screen.getByText('Rules suggest: Supine Hamstring Stretch – Static'),
         ).toBeInTheDocument();
-        expect(screen.getByText('Same as Rules')).toBeInTheDocument();
         expect(screen.getByRole('heading', { name: 'Notes from AI' })).toBeInTheDocument();
 
         // the Rules set is untouched

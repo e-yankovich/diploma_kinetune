@@ -4003,14 +4003,7 @@ input:checked + .area-chip__box {
   grid-template-columns: 2fr 3fr;
 }
 
-/* AI set: is it another exercise than Rules suggest */
-.rec-card__same {
-  margin-left: auto;
-  color: var(--text-secondary);
-  font-size: var(--font-size-tiny);
-  font-weight: var(--font-weight-medium);
-}
-
+/* AI set: another exercise than Rules suggest; the same one gets no mark */
 .rec-card__different {
   display: flex;
   flex-wrap: wrap;
@@ -4166,6 +4159,10 @@ input:checked + .area-chip__box {
   gap: var(--space-2);
   margin: 0;
   font-size: 1rem;
+}
+
+.ai-notes p {
+  margin: 0;
 }
 
 .ai-notes ul {

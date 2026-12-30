@@ -85,11 +85,15 @@ export function AiNotes({ notes }: { notes: string[] }) {
         <img src={sparkleIcon} alt="" width={16} height={16} />
         Notes from AI
       </h2>
-      <ul>
-        {notes.map((note) => (
-          <li key={note}>{note}</li>
-        ))}
-      </ul>
+      {notes.length === 1 ? (
+        <p>{notes[0]}</p>
+      ) : (
+        <ul>
+          {notes.map((note) => (
+            <li key={note}>{note}</li>
+          ))}
+        </ul>
+      )}
       <p className="ai-notes__hint">Only hints. They change nothing in the plan.</p>
     </section>
   );

@@ -115,7 +115,6 @@ export function RecommendationItem({
       <div className="rec-card__head">
         <span className="locked-item__number">{position}</span>
         <RecTag kind={kind} />
-        {card.same_as_rules && <span className="rec-card__same">Same as Rules</span>}
       </div>
       <p className="rec-card__trigger">
         {card.factors.map((f, i) => (

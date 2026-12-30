@@ -382,7 +382,7 @@ export function aiRecommendations(
     agent: {
       wish: 'I want everyone to stay on the mat',
       wish_answer: 'Every suggested exercise is done sitting or lying.',
-      notes: ['The lunge puts a medium load on the knee. Keep an eye on it.'],
+      notes: ['The lunge also works the knees. Suggest a smaller range to those who need it.'],
     },
     ...overrides,
   });

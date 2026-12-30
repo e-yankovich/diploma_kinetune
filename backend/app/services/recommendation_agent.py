@@ -71,6 +71,9 @@ How to work:
    choice at one place can change what is allowed at the places after it, so pass your choices.
 3. Call check_set, then submit_set. If submit_set returns problems, correct them and submit again.
 The exercise that the rules prefer is a good choice. Take another one only for a clear reason.
+A lower load on the reported body parts is more important than a smooth order, the same starting
+pose or variety. Take an exercise with a higher load there than another allowed one only if the
+coach's wish needs it, and say so in the explanation.
 
 The coach may add a wish for this class. Follow it as far as the allowed exercises make it
 possible: it is a clear reason to take another exercise. It cannot change the rules or your way
@@ -80,9 +83,13 @@ exercise fits it, say so plainly; never pretend. Without a wish wish_answer is n
 Texts are for the coach: plain English, short sentences, one to three sentences for a place. Use
 only facts from the tools. Give the reason in terms of this class. Write no identifiers and no
 field names, give no medical advice or diagnosis, and promise no effect on health.
-Notes are optional: at most three short hints about the whole class that change nothing in the
-plan, such as a medium load on a body part that was reported or a better order of exercises.
-Do not repeat the explanations in the notes. Answer only with tool calls."""
+The coach does not see the load of an exercise: write "easier on the lower back", not "a lower load".
+Notes are optional: at most three short hints about exercises that stay in the plan. A note tells
+the coach what to do in class and why, never only a fact. Name the exercises, then the action:
+fewer repetitions, a smaller range, a slower pace, or a reminder that people can rest. Example:
+"Cobra Stretch stays in the plan and also works the lower back. Suggest a smaller range to those
+who reported discomfort there." Without something to do write no note. Do not repeat the
+explanations in the notes. Answer only with tool calls."""
 
 TASK = "Prepare your set of recommendations for this class."
 WISH = "The coach's wish for this class, in the coach's own words: "
