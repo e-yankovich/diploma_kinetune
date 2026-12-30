@@ -45,6 +45,11 @@ details"). In short:
   load on the reported body parts, fewer repetition changes, then the name.
 - Nothing found: a warning with general advice (BR11).
 
+`recommend()` gives the answer of the rules: the first candidate of the ranking at every
+place. `walk()` is the same calculation with all allowed candidates of every place, and with
+another choice among them: a choice is taken only if the rules above allow it together with
+the choices at the places above.
+
 Durations: the database gives the duration of one repetition of an exercise for
 each side (item_duration_sec(1, ...), the only implementation of the formula);
 an item lasts reps x that unit.
@@ -140,6 +145,25 @@ class Recommendation:
     @property
     def affected_count(self) -> int:
         return max(f.count for f in self.factors)
+
+
+@dataclass(frozen=True)
+class Fixed:
+    """A recommendation that stays as it is (the coach has decided on it). Accepted or declined,
+    both variants stay possible for the rules: the coach can still undo the decision."""
+
+    candidate_id: int
+    reps: int
+    form: str
+
+
+@dataclass
+class PlaceResult:
+    """A place that needs a change, with every candidate the rules allow there."""
+
+    options: list[Recommendation]  # best first; empty = nothing suitable in the library
+    selected: Recommendation  # the choice, else the first option, else the warning
+    refused_id: int | None = None  # the choice that the rules do not allow here
 
 
 @dataclass
@@ -467,15 +491,15 @@ class _Planner:
             cand.name,
         )
 
-    def search(self, place: _Place, factors: list[Factor], form: str) -> _Option | None:
-        """The first candidate in the ranking that keeps the plan rules."""
+    def options(self, place: _Place, factors: list[Factor], form: str) -> list[_Option]:
+        """All candidates that keep the plan rules, best first."""
         options = []
         for cand in self.library.exercises.values():
             if not self._allowed(place, factors, cand) or not self._keeps_rules(place, cand, form):
                 continue
             change = self._reps_change(place, cand)
             options.append(_Option(cand, change, self._rank(place, factors, cand, change)))
-        return min(options, key=lambda o: o.rank, default=None)
+        return sorted(options, key=lambda o: o.rank)
 
     def accept(self, place: _Place, option: _Option, form: str) -> None:
         place.candidate, place.form = option.exercise, form
@@ -510,6 +534,100 @@ def _reason(place: _Place, option: _Option, factors: list[Factor], area_names: M
     return text
 
 
+def _warning(
+    place: _Place,
+    factors: list[Factor],
+    form: str,
+    templates: Mapping[int, str],
+    area_names: Mapping[int, str],
+) -> Recommendation:
+    """Nothing suitable in the library: general advice instead of an exercise."""
+    names = _and_list([_factor_name(f, area_names) for f in factors])
+    text = templates[RULE_WARNING].format(exercise=place.original.name, factor=names)
+    first, pair = place.items[0], (place.items[1] if len(place.items) > 1 else None)
+    return Recommendation(
+        first.id, pair.id if pair else None, RULE_WARNING, form, None, None, None, factors, text
+    )
+
+
+def _suggestion(
+    place: _Place,
+    option: _Option,
+    factors: list[Factor],
+    form: str,
+    base: int,
+    templates: Mapping[int, str],
+    area_names: Mapping[int, str],
+) -> Recommendation:
+    rule = RULE_REPLACEMENT if form == REPLACEMENT else RULE_ALTERNATIVE
+    first, pair = place.items[0], (place.items[1] if len(place.items) > 1 else None)
+    return Recommendation(
+        first.id,
+        pair.id if pair else None,
+        rule,
+        form,
+        option.exercise.id,
+        first.reps + option.reps_delta,
+        pair.reps + option.reps_delta if pair else None,
+        factors,
+        templates[rule].format(
+            factors=factors_text(factors, base, area_names),
+            candidate=option.exercise.name,
+            exercise=place.original.name,
+            reason=_reason(place, option, factors, area_names),
+        ),
+    )
+
+
+def walk(
+    items: list[RecItem],
+    exercises: Mapping[int, RecExercise],
+    edges: Iterable[Edge],
+    counts: Counts,
+    target_duration_min: int | None,
+    templates: Mapping[int, str],
+    area_names: Mapping[int, str],
+    *,
+    choices: Mapping[int, int] | None = None,
+    fixed: Mapping[int, Fixed] | None = None,
+) -> list[PlaceResult]:
+    """The places that need a change, in class order (empty without check-ins).
+
+    The keys of `choices` (plan item -> candidate) and `fixed` are the first item of a place.
+    A place in `fixed` is not in the result; the rules count it at every other place."""
+    if counts.checkins == 0 or not items:
+        return []
+    choices, fixed = choices or {}, fixed or {}
+    groups = pair_groups(items, lambda i: i.exercise_id)
+    places = [_Place(group, exercises[group[0].exercise_id]) for group in groups]
+    base_total = sum(i.reps * exercises[i.exercise_id].unit_sec[i.side] for i in items)
+    target_sec = target_duration_min * 60 if target_duration_min is not None else None
+    planner = _Planner(places, _Library(exercises, edges), counts, target_sec, base_total)
+    for place in places:
+        if kept := fixed.get(place.items[0].id):
+            change = kept.reps - place.items[0].reps
+            planner.accept(place, _Option(exercises[kept.candidate_id], change, ()), kept.form)
+
+    result = []
+    for place in places:
+        factors = _place_factors(place.original, counts)
+        if not factors or place.items[0].id in fixed:
+            continue
+        form = _form(factors, counts.base)
+        found = planner.options(place, factors, form)
+        wanted = choices.get(place.items[0].id)
+        chosen = next((n for n, o in enumerate(found) if o.exercise.id == wanted), None)
+        refused = wanted if chosen is None else None
+        if not found:
+            warning = _warning(place, factors, form, templates, area_names)
+            result.append(PlaceResult([], warning, refused))
+            continue
+        options = [_suggestion(place, o, factors, form, counts.base, templates, area_names) for o in found]
+        planner.accept(place, found[chosen or 0], form)
+        result.append(PlaceResult(options, options[chosen or 0], refused))
+    return result
+
+
 def recommend(
     items: list[RecItem],
     exercises: Mapping[int, RecExercise],
@@ -519,60 +637,9 @@ def recommend(
     templates: Mapping[int, str],
     area_names: Mapping[int, str],
 ) -> list[Recommendation]:
-    """The recommendations of a session, in class order (empty without check-ins)."""
-    if counts.checkins == 0 or not items:
-        return []
-    groups = pair_groups(items, lambda i: i.exercise_id)
-    places = [_Place(group, exercises[group[0].exercise_id]) for group in groups]
-    base_total = sum(i.reps * exercises[i.exercise_id].unit_sec[i.side] for i in items)
-    target_sec = target_duration_min * 60 if target_duration_min is not None else None
-    planner = _Planner(places, _Library(exercises, edges), counts, target_sec, base_total)
-
-    result = []
-    for place in places:
-        factors = _place_factors(place.original, counts)
-        if not factors:
-            continue
-        form = _form(factors, counts.base)
-        option = planner.search(place, factors, form)
-        first, pair = place.items[0], (place.items[1] if len(place.items) > 1 else None)
-        if option is None:
-            names = _and_list([_factor_name(f, area_names) for f in factors])
-            result.append(
-                Recommendation(
-                    first.id,
-                    pair.id if pair else None,
-                    RULE_WARNING,
-                    form,
-                    None,
-                    None,
-                    None,
-                    factors,
-                    templates[RULE_WARNING].format(exercise=place.original.name, factor=names),
-                )
-            )
-            continue
-        planner.accept(place, option, form)
-        rule = RULE_REPLACEMENT if form == REPLACEMENT else RULE_ALTERNATIVE
-        result.append(
-            Recommendation(
-                first.id,
-                pair.id if pair else None,
-                rule,
-                form,
-                option.exercise.id,
-                first.reps + option.reps_delta,
-                pair.reps + option.reps_delta if pair else None,
-                factors,
-                templates[rule].format(
-                    factors=factors_text(factors, counts.base, area_names),
-                    candidate=option.exercise.name,
-                    exercise=place.original.name,
-                    reason=_reason(place, option, factors, area_names),
-                ),
-            )
-        )
-    return result
+    """The recommendations of the rules, in class order (empty without check-ins)."""
+    found = walk(items, exercises, edges, counts, target_duration_min, templates, area_names)
+    return [place.selected for place in found]
 
 
 def most_of_main_part_affected(items: list[RecItem], recommended_item_ids: set[int]) -> bool:
