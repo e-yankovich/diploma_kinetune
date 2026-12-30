@@ -153,6 +153,10 @@ services:
       JWT_SECRET: ${JWT_SECRET:-}
       # Secure flag of the session cookie; empty = off (on in production)
       COOKIE_SECURE: ${COOKIE_SECURE:-}
+      # language model of the recommendation agent; an empty key = no AI, only the rules
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
+      OPENAI_EFFORT: ${OPENAI_EFFORT:-}
       # requests per minute per coach account; empty = 120. Raised only by test
       # stacks (end-to-end tests, the load sample of scripts/docker-build.sh)
       RATE_LIMIT_COACH_PER_MINUTE: ${RATE_LIMIT_COACH_PER_MINUTE:-}

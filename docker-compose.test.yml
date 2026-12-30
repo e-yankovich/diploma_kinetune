@@ -25,6 +25,8 @@ services:
       # the end-to-end tests run 12 flows in parallel as one coach account;
       # the default (120 a minute per coach) stays for every other stack
       RATE_LIMIT_COACH_PER_MINUTE: "2000"
+      # the tests never call an external service, also with a key in .env
+      OPENAI_API_KEY: ""
 
   frontend:
     ports: !reset []

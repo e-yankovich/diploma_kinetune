@@ -42,6 +42,9 @@ secrets:
     file: ./secrets/admin_password.txt
   jwt_secret:
     file: ./secrets/jwt_secret.txt
+  # may be an empty file: then there is no AI, only the rules
+  openai_api_key:
+    file: ./secrets/openai_api_key.txt
 
 services:
   python-base:
@@ -93,9 +96,12 @@ services:
       # requires the token key, Secure session cookie
       APP_ENV: production
       JWT_SECRET_FILE: /run/secrets/jwt_secret
+      OPENAI_API_KEY_FILE: /run/secrets/openai_api_key
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
+      OPENAI_EFFORT: ${OPENAI_EFFORT:-}
       # empty = on; set false in .env only for a plain-http test outside localhost
       COOKIE_SECURE: ${COOKIE_SECURE:-}
-    secrets: [api_password, jwt_secret]
+    secrets: [api_password, jwt_secret, openai_api_key]
     ports: !reset []
     <<: *hardened
     tmpfs:

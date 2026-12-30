@@ -4,11 +4,14 @@ import json
 import logging
 
 import pytest
+from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from app.core.config import Settings
 from app.core.errors import AppError, NotFoundError
 from app.core.logging import JsonFormatter, configure_logging
+from app.main import create_app
+from tests.conftest import make_settings
 
 
 class TestSettings:
@@ -103,6 +106,44 @@ class TestSettings:
         monkeypatch.setenv("JWT_SECRET_FILE", str(secret))
         with pytest.raises(ValidationError, match="not both"):
             Settings()
+
+    def test_without_an_openai_key_there_is_no_ai(self, monkeypatch, tmp_path):
+        self.set_connection(monkeypatch)
+        monkeypatch.setenv("DB_PASSWORD", "x")
+        for name in ("OPENAI_API_KEY", "OPENAI_MODEL", "OPENAI_EFFORT"):
+            monkeypatch.setenv(name, "")  # Compose passes unset variables as empty strings
+        settings = Settings()
+        assert settings.openai_api_key == ""
+        assert settings.openai_model == "gpt-6.1-terra" and settings.openai_effort == "low"
+        secret = tmp_path / "openai_api_key"
+        secret.write_text("", encoding="utf-8")
+        monkeypatch.setenv("OPENAI_API_KEY_FILE", str(secret))
+        assert Settings().openai_api_key == ""
+
+    def test_openai_key_from_a_secret_file(self, monkeypatch, tmp_path):
+        self.set_connection(monkeypatch)
+        monkeypatch.setenv("DB_PASSWORD", "x")
+        monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+        secret = tmp_path / "openai_api_key"
+        secret.write_text("test-key\n", encoding="utf-8")
+        monkeypatch.setenv("OPENAI_API_KEY_FILE", str(secret))
+        assert Settings().openai_api_key == "test-key"
+        monkeypatch.setenv("OPENAI_API_KEY", "other")
+        with pytest.raises(ValidationError, match="not both"):
+            Settings()
+
+
+class TestLanguageModel:
+    def start(self, monkeypatch, **values):
+        monkeypatch.setattr("app.main.get_settings", lambda: make_settings(**values))
+        app = create_app()
+        with TestClient(app):
+            return app.state.llm
+
+    def test_the_agent_gets_a_model_only_with_a_key(self, monkeypatch):
+        assert self.start(monkeypatch, openai_api_key="") is None
+        client = self.start(monkeypatch, openai_api_key="test-key", openai_model="some-model")
+        assert client.model == "some-model"
 
 
 class TestJsonFormatter:

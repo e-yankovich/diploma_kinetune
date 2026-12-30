@@ -66,3 +66,16 @@ for pair in $pairs; do
     chmod 644 "$file"
     echo "written  $file ($name)"
 done
+
+# the key of the language model comes from its provider and is optional: an
+# empty file = no AI, only the recommendations of the rules
+file="secrets/openai_api_key.txt"
+if [ -e "$file" ] && [ "$FORCE" -eq 0 ]; then
+    echo "kept     $file (exists; --force to overwrite)"
+else
+    value=""
+    if [ "$FROM_ENV" -eq 1 ]; then value="$(sed -n "s/^OPENAI_API_KEY=//p" .env | tail -1)"; fi
+    printf '%s' "$value" > "$file"
+    chmod 644 "$file"
+    if [ -n "$value" ]; then echo "written  $file"; else echo "written  $file (empty: no AI)"; fi
+fi
