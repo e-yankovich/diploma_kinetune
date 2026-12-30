@@ -18,7 +18,7 @@ def create_app() -> FastAPI:
     configure_logging(os.environ.get("LOG_LEVEL", "INFO"))
     app = FastAPI(
         title="Kinetune API",
-        version="0.17.0",
+        version="0.18.0",
         description=(
             "Hybrid recommendation system for adapting group training plans. "
             "Prototype slice: coach login and account settings, the exercise library (read-only) "
@@ -45,6 +45,9 @@ def create_app() -> FastAPI:
     )
     # per coach account and per login e-mail, in this process (app.core.rate_limit)
     app.state.rate_limits = RateLimits()
+    # the language model of the agent; None until a provider is chosen: only the Rules set
+    app.state.llm = None
+    app.state.agent_tasks = set()
     app.add_middleware(RequestLogMiddleware)
     app.add_middleware(MetricsMiddleware)
     register_error_handlers(app)

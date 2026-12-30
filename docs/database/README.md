@@ -1,6 +1,6 @@
 # Database
 
-Report on the database criteria (`db-requirements.md`, transactional database, OLTP). PostgreSQL 18, one schema `kinetune`, structure created only by Alembic migrations 0001–0010. This page maps every requirement to the document or file that covers it; the details are in the documents of this folder.
+Report on the database criteria (`db-requirements.md`, transactional database, OLTP). PostgreSQL 18, one schema `kinetune`, structure created only by Alembic migrations 0001–0011. This page maps every requirement to the document or file that covers it; the details are in the documents of this folder.
 
 How to start the database, import the library, load the test data and run the database tests: [README → Quick start](../../README.md#quick-start), [How a startup works](../../README.md#how-a-startup-works), [Running the tests](../../README.md#running-the-tests).
 
@@ -26,15 +26,15 @@ Exported from [`kinetune_schema.dbml`](kinetune_schema.dbml); after a schema cha
 
 | Object | Count | Where |
 |---|---|---|
-| Tables | 25 in 6 subject areas (reference, exercise library, access control, planning, sessions and participant input, recommendations) | `db/01_schema.sql`, [data dictionary §2, §4](data_dictionary.md) |
-| Enumerated types | 13 | [data dictionary §3](data_dictionary.md) |
-| Foreign keys / CHECK / UNIQUE | 34 / 45 / 13 | `db/01_schema.sql`, `db/08_recommendation_rules.sql` |
-| Explicit indexes (besides PK and UNIQUE constraints) | 12 (2 of them unique: one progression per exercise pair, one row per factor of a recommendation) | `db/01_schema.sql`, `db/08_recommendation_rules.sql`, per table in the [data dictionary](data_dictionary.md) |
-| Triggers / functions | 25 / 27 | `db/02_triggers.sql`, `db/06_reporting_views.sql`, `db/07_lifecycle_rules.sql`, `db/08_recommendation_rules.sql` (0007 replaces two trigger functions and the view `v_session_plan`), `db/09_alternating_sides.sql` (0008), [integrity §2.3](data_integrity_and_transactions.md) |
-| Views | 8: plan items, concrete plan of a session, variation pairs (0001); check-in summary, discomfort per body part, KPIs per session and per coach, masked accounts (0005) | `db/02_triggers.sql`, `db/06_reporting_views.sql`, [data dictionary §7](data_dictionary.md) |
+| Tables | 28 in 6 subject areas (reference, exercise library, access control, planning, sessions and participant input, recommendations) | `db/01_schema.sql`, [data dictionary §2, §4](data_dictionary.md) |
+| Enumerated types | 15 | [data dictionary §3](data_dictionary.md) |
+| Foreign keys / CHECK / UNIQUE | 38 / 55 / 14 | `db/01_schema.sql`, `db/08_recommendation_rules.sql`, `db/12_recommendation_sets.sql` |
+| Explicit indexes (besides PK and UNIQUE constraints) | 14 (3 of them unique: one progression per exercise pair, one row per factor of a recommendation, one running agent per session) | `db/01_schema.sql`, `db/08_recommendation_rules.sql`, per table in the [data dictionary](data_dictionary.md) |
+| Triggers / functions | 26 / 28 | `db/02_triggers.sql`, `db/06_reporting_views.sql`, `db/07_lifecycle_rules.sql`, `db/08_recommendation_rules.sql` (0007 replaces two trigger functions and the view `v_session_plan`), `db/09_alternating_sides.sql` (0008), `db/12_recommendation_sets.sql` (0011), [integrity §2.3](data_integrity_and_transactions.md) |
+| Views | 9: plan items, concrete plan of a session, variation pairs (0001); check-in summary, discomfort per body part, KPIs per session and per coach, masked accounts (0005); recommendations of the chosen set (0011) | `db/02_triggers.sql`, `db/06_reporting_views.sql`, [data dictionary §7](data_dictionary.md) |
 | Group roles | `app_read`, `app_write`, `app_admin` (+ 4 login roles) | `db/04_roles_privileges.sql`, `db/init/` |
 | Data-quality rules with a check query | 17 (rules guaranteed by constraints have no query) | `db/checks/data_quality_checks.sql` |
-| Comments on objects | 43 `COMMENT ON` + 13 in 0007 + 2 in 0008 | `db/01_schema.sql`, `db/08_recommendation_rules.sql`, `db/09_alternating_sides.sql` |
+| Comments on objects | 43 `COMMENT ON` + 13 in 0007 + 2 in 0008 + 10 in 0011 | `db/01_schema.sql`, `db/08_recommendation_rules.sql`, `db/09_alternating_sides.sql` |
 
 Relationship types: 1:N (e.g. `session` → `checkin`), M:N through junction tables (`exercise_muscle`, `exercise_joint`, `exercise_family_member`, `exercise_compensation`, `role_permission`, `user_role`), 1:1 (`recommendation` → `recommendation_decision`, PK = FK), 1:N with an optional second link (`recommendation` → two items of a left/right pair), and a self-referencing directed graph (`exercise_relation`: exercise → harder exercise).
 
@@ -54,7 +54,7 @@ Relationship types: 1:N (e.g. `session` → `checkin`), M:N through junction tab
 | Enough tables and different relationship types | Done | 25 tables; 1:N, M:N, 1:1, self-referencing graph (above) |
 | PK and FK, constraints, meaningful types for all tables | Done | every table in the [data dictionary §4](data_dictionary.md); `timestamptz` for times, `smallint`/`integer` with CHECK ranges, enums for fixed value sets, `varchar(254)` e-mail that is UNIQUE and stored in lower case (CHECK) |
 | **Deployment** | | |
-| Structure created by scripts or migrations, not by hand | Done | Alembic migrations 0001–0010 (`db/migrations/`), run by the one-shot `migrate` container on every start |
+| Structure created by scripts or migrations, not by hand | Done | Alembic migrations 0001–0011 (`db/migrations/`), run by the one-shot `migrate` container on every start |
 | Scripts and migrations in Git | Done | `db/` |
 | **Test data** | | |
 | Enough test records, edge cases | Done | `db/seed/test_data.sql`, [`test_data.md`](test_data.md) §2 (sessions in every status, rule edge cases) |
@@ -64,7 +64,7 @@ Relationship types: 1:N (e.g. `session` → `checkin`), M:N through junction tab
 | The application does not run as superuser | Done | backend = `kinetune_api` (`app_write`); migrations = `kinetune_migrator` (owner, not superuser); import = `kinetune_admin` |
 | Permissions checked when objects are added | Done | checklist in [`security_and_access.md`](security_and_access.md) §3.3; `db/tests/privileges_test.sql` (111 checks) fails if a new table has no explicit write grant or a new function is executable by `PUBLIC` |
 | Passwords only hashed with a modern method | Done | `app_user.password_hash` must be an argon2id PHC string (CHECK, migration 0004); role passwords stored as SCRAM-SHA-256 |
-| Integrity through constraints and transactions | Done | [`data_integrity_and_transactions.md`](data_integrity_and_transactions.md); `db/tests/ddl_smoke_test.sql` (137 checks: every constraint and trigger rejects bad data) |
+| Integrity through constraints and transactions | Done | [`data_integrity_and_transactions.md`](data_integrity_and_transactions.md); `db/tests/ddl_smoke_test.sql` (150 checks: every constraint and trigger rejects bad data) |
 | **Restrictions** | | |
 | No plain-text passwords | Done | argon2id CHECK; secrets outside Git |
 | No CSV/Excel as the only storage | Done | the workbook is only the input of the import; the data lives in PostgreSQL |
@@ -87,8 +87,8 @@ Relationship types: 1:N (e.g. `session` → `checkin`), M:N through junction tab
 
 | Test | What it proves | Result |
 |---|---|---|
-| `db/tests/ddl_smoke_test.sql` | a valid flow works; every constraint and trigger rejects bad data | 137 PASS |
-| `db/tests/privileges_test.sql` | each role can do exactly what it should; the reporting views return the expected KPIs and masked e-mail | 111 PASS |
+| `db/tests/ddl_smoke_test.sql` | a valid flow works; every constraint and trigger rejects bad data | 150 PASS |
+| `db/tests/privileges_test.sql` | each role can do exactly what it should; the reporting views return the expected KPIs and masked e-mail | 121 PASS |
 | `db/checks/data_quality_checks.sql` | data-quality rules on the library and the test data | 0 errors, 7 intended warnings ([test_data.md §2.6](test_data.md)) |
 
 All three run in containers with `scripts/test-in-docker.sh` (service `db-tests`), also from the README commands.

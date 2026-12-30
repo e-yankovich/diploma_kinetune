@@ -179,3 +179,48 @@ class DecisionsExistError(ConflictError):
             f"Session {session_id} has decisions that a new number of participants would delete; "
             "send confirm_recalculation: true to go on"
         )
+
+
+class NothingToRecommendError(ConflictError):
+    """The agent chooses for the places that the rules found; without them it has no work."""
+
+    code = "nothing_to_recommend"
+
+    def __init__(self, session_id: int) -> None:
+        super().__init__(f"Session {session_id} has no recommendations, so there is nothing to choose")
+
+
+class AgentRunningError(ConflictError):
+    code = "agent_running"
+
+    def __init__(self, session_id: int) -> None:
+        super().__init__(f"The agent is already working on session {session_id}")
+
+
+class AiDecisionsExistError(ConflictError):
+    """A new AI set replaces the present one with its decisions: the coach confirms it first."""
+
+    code = "decisions_exist"
+
+    def __init__(self, session_id: int) -> None:
+        super().__init__(
+            f"Session {session_id} has decisions on the AI set that a new set would delete; "
+            "send confirm_replace: true to go on"
+        )
+
+
+class AiSetMissingError(ConflictError):
+    code = "ai_set_missing"
+
+    def __init__(self, session_id: int) -> None:
+        super().__init__(f"Session {session_id} has no AI set of recommendations")
+
+
+class AiUnavailableError(AppError):
+    """No language model is configured; the Rules set works without it (NFR9)."""
+
+    status_code = 503
+    code = "ai_unavailable"
+
+    def __init__(self) -> None:
+        super().__init__("AI recommendations are not available")

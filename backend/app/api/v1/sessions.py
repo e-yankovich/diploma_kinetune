@@ -10,18 +10,20 @@ from typing import Annotated
 
 from fastapi import APIRouter, Path, Query, Response, status
 
-from app.api.auth import CurrentCoach
-from app.api.deps import RecommendationServiceDep, SessionServiceDep
+from app.api.auth import CurrentCoach, RateLimitsDep
+from app.api.deps import AgentLauncherDep, AgentServiceDep, RecommendationServiceDep, SessionServiceDep
 from app.api.pagination import PageParamsDep
+from app.core.errors import TooManyRequestsError
 from app.schemas.errors import COACH_ONLY, CONFLICT, NOT_FOUND, UNAVAILABLE, VALIDATION
 from app.schemas.pagination import Page
-from app.schemas.recommendation import DecisionCreate, SessionRecommendations
+from app.schemas.recommendation import AgentStart, AgentState, DecisionCreate, SessionRecommendations
 from app.schemas.session import (
     CheckinCount,
     CheckinSummary,
     ClassFinish,
     PreparationFinish,
     PreparationFinishResult,
+    RecommendationSet,
     SessionClassPlan,
     SessionClose,
     SessionCreate,
@@ -186,13 +188,62 @@ async def checkin_summary(
     "one per place of the plan (an item or a left/right pair), so the list is not paginated. Empty "
     "while the check-in is open and when there were no check-ins. `rule_id` 9 = alternative, 10 = "
     "replacement, 11 = warning without a candidate. Candidates come only from the library and keep "
-    "the plan rules for any set of decisions.",
+    "the plan rules for any set of decisions. `set=ai` gives the set of the agent: the same places, "
+    "the exercise and the text chosen by the agent, and how it differs from the Rules set; 404 when "
+    "the session has none.",
     responses=NOT_FOUND,
 )
 async def recommendations(
-    coach: CurrentCoach, service: RecommendationServiceDep, session_id: SessionId
+    coach: CurrentCoach,
+    service: RecommendationServiceDep,
+    session_id: SessionId,
+    which: Annotated[
+        RecommendationSet, Query(alias="set", description="Which set; they are never mixed")
+    ] = RecommendationSet.RULES,
 ) -> SessionRecommendations:
-    return await service.list_for_session(coach.id, session_id)
+    return await service.list_for_session(coach.id, session_id, which)
+
+
+@router.get(
+    "/sessions/{session_id}/agent",
+    response_model=AgentState,
+    summary="State of the recommendation agent",
+    description="Whether AI recommendations are available, whether the session has an AI set, and the "
+    "latest run with its steps. The coach's screen polls it every 2 s while a run is `running`.",
+    responses=NOT_FOUND,
+)
+async def agent_state(coach: CurrentCoach, service: AgentServiceDep, session_id: SessionId) -> AgentState:
+    return await service.state(coach.id, session_id)
+
+
+@router.post(
+    "/sessions/{session_id}/agent",
+    response_model=AgentState,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Ask the agent for its set of recommendations",
+    description="Starts a run in the background (at most 30 s) and answers at once; follow it with "
+    "`GET /sessions/{session_id}/agent`. The agent chooses only among the exercises the rules allow. "
+    "The Rules set stays as it is, whatever happens. A new set replaces the earlier AI set: if the "
+    "coach has decided on it, 409 `decisions_exist` unless `confirm_replace` is true. Other 409: "
+    "`session_not_editable`, `nothing_to_recommend`, `agent_running`. 429 after 10 runs in an hour. "
+    "503 `ai_unavailable`: no language model is configured.",
+    responses={**NOT_FOUND, **CONFLICT},
+)
+async def start_agent(
+    coach: CurrentCoach,
+    service: AgentServiceDep,
+    launch: AgentLauncherDep,
+    limits: RateLimitsDep,
+    session_id: SessionId,
+    data: AgentStart,
+) -> AgentState:
+    key = f"coach:{coach.id}"
+    if wait := limits.agent.retry_after(key):
+        raise TooManyRequestsError("Too many AI requests; try again later", wait)
+    run_id, state = await service.start(coach.id, session_id, data.wish, data.confirm_replace)
+    limits.agent.hit(key)  # only runs that start count
+    launch(run_id)
+    return state
 
 
 RecommendationId = Annotated[int, Path(gt=0)]
@@ -241,8 +292,10 @@ async def undo(
     "/sessions/{session_id}/finish-preparation",
     response_model=PreparationFinishResult,
     summary="Finish preparation (the class starts)",
-    description="closed -> reviewed. Every recommendation needs a decision (409 "
-    "`recommendations_undecided`). Then the concrete plan of the session is checked by BR1–BR8 once "
+    description="closed -> reviewed with one set of recommendations (`recommendation_set`: rules or "
+    "ai; 409 `ai_set_missing`). Every recommendation of this set needs a decision (409 "
+    "`recommendations_undecided`); the other set does not count. Then the "
+    "concrete plan of the session is checked by BR1–BR8 once "
     "more; `warnings` lists what the plan itself did not have. With new warnings the session stays "
     '`closed` until the request is sent with `confirm_warnings: true` ("Finish anyway"). From '
     "now on the decisions and the number of participants present are fixed.",
@@ -251,7 +304,9 @@ async def undo(
 async def finish_preparation(
     coach: CurrentCoach, service: SessionServiceDep, session_id: SessionId, data: PreparationFinish
 ) -> PreparationFinishResult:
-    return await service.finish_preparation(coach.id, session_id, data.confirm_warnings)
+    return await service.finish_preparation(
+        coach.id, session_id, data.confirm_warnings, data.recommendation_set
+    )
 
 
 @router.get(

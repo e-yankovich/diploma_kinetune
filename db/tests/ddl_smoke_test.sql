@@ -2,7 +2,7 @@
 -- Runs a valid end-to-end flow, then checks that each constraint/trigger
 -- rejects bad data. Everything is rolled back at the end.
 -- Needs 01_schema.sql, 02_triggers.sql, 04_roles_privileges.sql,
--- 07_lifecycle_rules.sql and 08_recommendation_rules.sql applied (tests/run_ddl_test.sh does this). The test inserts its own reference rows.
+-- 06_reporting_views.sql, 07_lifecycle_rules.sql to 12_recommendation_sets.sql applied (tests/run_ddl_test.sh does this). The test inserts its own reference rows.
 -- psql -v ON_ERROR_STOP=1 -f tests/ddl_smoke_test.sql
 
 BEGIN;
@@ -309,6 +309,44 @@ SELECT pg_temp.expect_fail('low energy has no body part',
 SELECT pg_temp.expect_fail('a factor is reported by at least one participant',
   $q$INSERT INTO recommendation_factor (recommendation_id, factor, affected_count) VALUES (1,'poor_sleep',0)$q$);
 
+-- ---------- migration 0011: the Rules set and the AI set ----------
+SELECT pg_temp.expect_fail('DQ46 the AI set cannot be used when there is none',
+  $q$UPDATE session SET recommendation_set = 'ai', status = 'reviewed' WHERE id = 1$q$);
+INSERT INTO agent_run (id, session_id, model, wish) OVERRIDING SYSTEM VALUE
+  VALUES (1, 1, 'test-model', 'Everyone stays on the mat');
+SELECT pg_temp.expect_fail('one running agent per session',
+  $q$INSERT INTO agent_run (session_id, model) VALUES (1, 'test-model')$q$);
+SELECT pg_temp.expect_fail('a finished run needs its end time',
+  $q$UPDATE agent_run SET status = 'done' WHERE id = 1$q$);
+SELECT pg_temp.expect_fail('an empty wish is stored as no wish',
+  $q$INSERT INTO agent_run (session_id, model, wish, status, finished_at) VALUES (1, 'test-model', ' ', 'error', now())$q$);
+SELECT pg_temp.expect_fail('an answer needs a wish',
+  $q$INSERT INTO agent_run (session_id, model, wish_answer, status, finished_at) VALUES (1, 'test-model', 'x', 'done', now())$q$);
+INSERT INTO agent_tool_call VALUES (1, 1, 'get_group_report', '{}', '{"low_energy": 1}', false, 2);
+INSERT INTO agent_note VALUES (1, 1, 'Go slowly');
+SELECT pg_temp.expect_fail('at most three notes',
+  $q$INSERT INTO agent_note VALUES (1, 4, 'One more')$q$);
+UPDATE agent_run SET status = 'done', wish_answer = 'Yes', finished_at = now() WHERE id = 1;
+SELECT pg_temp.expect_fail('the AI set has its own texts, not the template',
+  $q$INSERT INTO recommendation (session_id, plan_item_id, rule_id, form, candidate_exercise_id, candidate_reps_count, affected_count, explanation, explanation_source, agent_run_id) VALUES (1,2,10,'replacement',3,7,1,'x','template',1)$q$);
+SELECT pg_temp.expect_fail('an AI recommendation needs a run of its session',
+  $q$INSERT INTO recommendation (session_id, plan_item_id, rule_id, form, candidate_exercise_id, candidate_reps_count, affected_count, explanation, explanation_source, agent_run_id) VALUES (1,2,10,'replacement',3,7,1,'x','llm',999)$q$);
+INSERT INTO recommendation (id, session_id, plan_item_id, rule_id, form, candidate_exercise_id, candidate_reps_count,
+                            affected_count, explanation, explanation_source, agent_run_id) OVERRIDING SYSTEM VALUE
+  VALUES (50, 1, 2, 10, 'replacement', 3, 7, 1, 'Chosen by the agent', 'llm', 1);
+UPDATE session SET recommendation_set = 'ai' WHERE id = 1;
+SELECT pg_temp.expect_fail('DQ32 the chosen AI set is undecided',
+  $q$UPDATE session SET status = 'reviewed' WHERE id = 1$q$);
+INSERT INTO recommendation_decision (recommendation_id, decision) VALUES (50, 'accepted');
+SELECT pg_temp.expect_true('DQ33 each set can have its accepted replacement for one item',
+  (SELECT count(*) = 2 FROM recommendation_decision WHERE recommendation_id IN (1, 50) AND decision = 'accepted'));
+SELECT pg_temp.expect_true('v_session_plan follows the AI set when it is chosen (7 repetitions, no alternatives)',
+  (SELECT replacement_recommendation_id = 50 AND reps_count = 7 AND cardinality(coalesce(alternative_exercise_ids, '{}')) = 0
+     FROM v_session_plan WHERE session_id = 1 AND plan_item_id = 2));
+SELECT pg_temp.expect_true('v_session_kpi counts only the chosen set',
+  (SELECT decided_count = 1 AND accepted_count = 1 FROM v_session_kpi WHERE session_id = 1));
+UPDATE session SET recommendation_set = 'rules' WHERE id = 1;
+
 -- session 'reviewed' needs a decision on every recommendation (warning included)
 SELECT pg_temp.expect_fail('DQ04 closed -> done skips reviewed',
   $q$UPDATE session SET status = 'done' WHERE id = 1$q$);
@@ -318,6 +356,8 @@ INSERT INTO recommendation_decision (recommendation_id, decision) VALUES (2, 'ac
 UPDATE session SET status = 'reviewed' WHERE id = 1;
 SELECT pg_temp.expect_true('reviewed allowed when every recommendation is decided',
   (SELECT status = 'reviewed' FROM session WHERE id = 1));
+SELECT pg_temp.expect_fail('DQ46 the set is fixed from reviewed on',
+  $q$UPDATE session SET recommendation_set = 'ai' WHERE id = 1$q$);
 SELECT pg_temp.expect_fail('DQ41 decisions are final from reviewed on (no undo)',
   $q$DELETE FROM recommendation_decision WHERE recommendation_id = 1$q$);
 SELECT pg_temp.expect_fail('DQ41 recommendations cannot be deleted from reviewed on',

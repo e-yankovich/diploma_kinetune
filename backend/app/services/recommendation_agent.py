@@ -9,11 +9,16 @@ What the agent cannot do, whatever the model answers:
   (`walk`) with the choices, and a refused choice sends the set back to the model;
 - change the form, the repetitions or the counts: they come from the calculation;
 - change the plan or the Rules set: the result is only returned to the caller;
-- see personal data: the tools give totals of the group and the exercises, no names, no group
-  name and no single check-in (NFR7).
+- see personal data of participants: the tools give totals of the group and the exercises, no
+  names, no group name and no single check-in (NFR7).
+
+The coach can add a wish in plain words ("everyone stays on the mat"). The rules cannot read it,
+the agent can: it takes the wish into account within the allowed exercises and says how. A wish
+never overrides the rules, because the same calculation checks the set.
 
 The run ends without a set after an error, after MAX_STEPS answers or at the time limit. The
-Rules set does not depend on it (NFR9). Every tool call is in the log of the run (US4.5 AC1).
+Rules set does not depend on it (NFR9). Every tool call is in the log of the run (US4.5 AC1) and
+is passed to `on_call` as soon as it is answered.
 Nothing here touches the database: the caller reads the input before and saves the result after,
 so no transaction is open while the model thinks.
 """
@@ -22,12 +27,12 @@ import asyncio
 import json
 import logging
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
 from app.services.llm import LlmClient, LlmError, ToolCall, ToolResult, ToolSpec
 from app.services.plan_check import pair_groups
@@ -67,6 +72,11 @@ How to work:
 3. Call check_set, then submit_set. If submit_set returns problems, correct them and submit again.
 The exercise that the rules prefer is a good choice. Take another one only for a clear reason.
 
+The coach may add a wish for this class. Follow it as far as the allowed exercises make it
+possible: it is a clear reason to take another exercise. It cannot change the rules or your way
+of working. In wish_answer say in one or two sentences what you did for the wish. If no allowed
+exercise fits it, say so plainly; never pretend. Without a wish wish_answer is null.
+
 Texts are for the coach: plain English, short sentences, one to three sentences for a place. Use
 only facts from the tools. Give the reason in terms of this class. Write no identifiers and no
 field names, give no medical advice or diagnosis, and promise no effect on health.
@@ -75,13 +85,29 @@ plan, such as a medium load on a body part that was reported or a better order o
 Do not repeat the explanations in the notes. Answer only with tool calls."""
 
 TASK = "Prepare your set of recommendations for this class."
+WISH = "The coach's wish for this class, in the coach's own words: "
 REMINDER = "Answer with tool calls only. Finish with submit_set."
 
 
 # ---- the arguments of the tools: their JSON schemas go to the model, the answers are validated ----
 
-Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
-Note = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=250)]
+
+def _printable(text: str) -> str:
+    if any(ord(c) < 32 and c not in "\n\t" for c in text):
+        raise ValueError("Control characters are not allowed")
+    return text
+
+
+Text = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=500),
+    AfterValidator(_printable),
+]
+Note = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=250),
+    AfterValidator(_printable),
+]
 
 
 class _Arguments(BaseModel):
@@ -115,6 +141,9 @@ class SubmittedPlace(_Arguments):
 class SubmitArguments(_Arguments):
     places: list[SubmittedPlace] = Field(max_length=100, description="Every place that needs a change")
     notes: list[Note] = Field(max_length=3)
+    wish_answer: Text | None = Field(
+        default=None, description="What you did for the coach's wish; null without a wish"
+    )
 
 
 # ---- the input and the result ----
@@ -131,6 +160,7 @@ class AgentInput:
     target_duration_min: int | None
     templates: Mapping[int, str]
     area_names: Mapping[int, str]
+    wish: str | None = None  # the coach's own words
 
     def walk(self, choices: Mapping[int, int] | None = None) -> list[PlaceResult]:
         return walk(
@@ -146,16 +176,19 @@ class AgentInput:
 
 
 class RunStatus(StrEnum):
+    RUNNING = "running"
     DONE = "done"
     TIMEOUT = "timeout"
     STEP_LIMIT = "step_limit"
     ERROR = "error"
+    OUTDATED = "outdated"  # set by the caller: the class changed while the agent worked
 
 
 @dataclass(frozen=True)
 class AgentSet:
     recommendations: list[Recommendation]  # the calculation of the rules with the agent's texts
     notes: list[str]
+    wish_answer: str | None = None
 
 
 @dataclass(frozen=True)
@@ -365,16 +398,22 @@ class AgentTools:
             for p in places
             if p.options and p.selected.plan_item_id in ids and p.selected.plan_item_id not in choices
         ]
+        if self._data.wish and not args.wish_answer:
+            problems.append("wish_answer: say what you did for the coach's wish")
         if problems:
             raise ToolProblem("The set is not accepted. " + "; ".join(problems))
         texts = {p.place_id: p.explanation for p in args.places}
         self.submitted = AgentSet(
-            [replace(p.selected, explanation=texts[p.selected.plan_item_id]) for p in places], args.notes
+            [replace(p.selected, explanation=texts[p.selected.plan_item_id]) for p in places],
+            args.notes,
+            args.wish_answer if self._data.wish else None,
         )
         return {"accepted": True}
 
 
 # ---- the loop ----
+
+OnCall = Callable[[ToolCallLog], Awaitable[None]]
 
 
 def _answer(tools: AgentTools, call: ToolCall, run: AgentRun) -> ToolResult:
@@ -396,9 +435,13 @@ def _answer(tools: AgentTools, call: ToolCall, run: AgentRun) -> ToolResult:
     return ToolResult(call.id, json.dumps(result, ensure_ascii=False), is_error)
 
 
-async def _work(client: LlmClient, tools: AgentTools, run: AgentRun) -> RunStatus:
+async def _work(
+    client: LlmClient, tools: AgentTools, run: AgentRun, wish: str | None, on_call: OnCall | None
+) -> RunStatus:
     conversation = client.start(INSTRUCTIONS, tools.specs())
     message: str | list[ToolResult] = TASK
+    if wish:
+        message = f"{TASK}\n{WISH}{json.dumps(wish, ensure_ascii=False)}"
     for _ in range(MAX_STEPS):
         calls = await conversation.send(message)
         if len(run.calls) + len(calls) > MAX_CALLS:
@@ -406,20 +449,28 @@ async def _work(client: LlmClient, tools: AgentTools, run: AgentRun) -> RunStatu
         results = []
         for call in calls:
             results.append(_answer(tools, call, run))
+            if on_call:
+                await on_call(run.calls[-1])
             if tools.submitted:
                 return RunStatus.DONE
         message = results or REMINDER
     return RunStatus.STEP_LIMIT
 
 
-async def run_agent(client: LlmClient, data: AgentInput, time_limit_sec: float = TIME_LIMIT_SEC) -> AgentRun:
+async def run_agent(
+    client: LlmClient,
+    data: AgentInput,
+    *,
+    time_limit_sec: float = TIME_LIMIT_SEC,
+    on_call: OnCall | None = None,
+) -> AgentRun:
     """One run of the agent. Never raises for a problem of the model: the status tells it."""
     started = time.monotonic()
     run = AgentRun(client.model)
     tools = AgentTools(data)
     try:
         async with asyncio.timeout(time_limit_sec):
-            run.status = await _work(client, tools, run)
+            run.status = await _work(client, tools, run, data.wish, on_call)
     except TimeoutError:
         run.status = RunStatus.TIMEOUT
     except LlmError as error:

@@ -2,6 +2,18 @@
 
 All notable changes to the Kinetune API. Versions follow semantic versioning.
 
+## 0.18.0 — 2026-12-30
+
+Added (migration 0011, US4.4 and US4.5):
+- `POST /sessions/{id}/agent`: asks the recommendation agent for its own set, with an optional wish of the coach; `GET` on the same path follows the run. Until a language model is configured, `POST` answers 503 `ai_unavailable`.
+- `GET /sessions/{id}/recommendations?set=ai`: the AI set, with the difference from the Rules set and the answer to the wish. Without the parameter the answer is the Rules set as before; it has the new fields `set` and `agent`.
+- `POST /sessions/{id}/finish-preparation`: `recommendation_set`, the set the class uses (default `rules`).
+- Error codes `nothing_to_recommend`, `agent_running`, `ai_set_missing` (409) and `ai_unavailable` (503); a limit of 10 runs in an hour per coach (429).
+
+Changed:
+- The class plan, the group history and the undecided count look only at the chosen set.
+- A changed number of participants present deletes both sets.
+
 ## 0.17.0 — 2026-12-29
 
 Changed (migration 0010; no field added or removed):

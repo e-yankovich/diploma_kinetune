@@ -53,7 +53,7 @@ Rules that need data from another table, or from the row's previous state, canno
 |---|---|---|
 | `trg_checkin_session_open`, `trg_checkin_discomfort_session_open` (BEFORE INSERT) | Accept only while the session is `open`. Takes a `FOR SHARE` lock on the session row (see §3.4). | DQ03 |
 | `trg_feedback_session_closed` (`feedback`; BEFORE INSERT) | Accept only when the session is `closed` or `done` | — |
-| `trg_session_status` (`session`; BEFORE INSERT/UPDATE) | A new session starts as `open`; only forward transitions open → closed → reviewed → done. `reviewed` only when every recommendation of the session has a decision. Sets `checkin_closed_at` when the session is closed. (`participants_present` from `closed` on is a CHECK, DQ05.) | DQ04, DQ32 |
+| `trg_session_status` (`session`; BEFORE INSERT/UPDATE) | A new session starts as `open`; only forward transitions open → closed → reviewed → done. `reviewed` only when every recommendation of the chosen set has a decision (0011), and with the AI set only if there is one. Sets `checkin_closed_at` when the session is closed. (`participants_present` from `closed` on is a CHECK, DQ05.) | DQ04, DQ32 |
 | `trg_session_plan_reviewed` (`session`; BEFORE INSERT/UPDATE of `plan_id`) | A session is created only from a `reviewed` plan. Locks the plan row `FOR SHARE` (§3.4). | DQ30 |
 | `trg_session_owner` (`session`; BEFORE INSERT/UPDATE) | The session's coach owns the plan and holds the `coach` role | DQ08, DQ21 |
 | `trg_plan_owner` (`plan`; BEFORE INSERT/UPDATE) | The plan's owner holds the `coach` role | DQ21 |
@@ -66,10 +66,11 @@ Rules that need data from another table, or from the row's previous state, canno
 | `trg_app_user_password_changed` (`app_user`; BEFORE INSERT/UPDATE of `password_hash`, `password_changed_at`; 0006) | Sets `password_changed_at` on insert and on every password change; ignores a value written directly | DQ42 |
 | `trg_plan_item_side` (`plan_item`; BEFORE INSERT/UPDATE) | A symmetric exercise has `side = 'both'`; alternating sides have an even number of repetitions (0008) | DQ25, DQ45 |
 | `trg_recommendation_alternating_reps` (`recommendation`; BEFORE INSERT/UPDATE, 0008) | A candidate that alternates sides has an even number of repetitions | DQ45 |
+| `trg_session_recommendation_set` (`session`; BEFORE INSERT/UPDATE of `recommendation_set`, 0011) | The chosen set changes only while the session is `closed` | DQ46 |
 | `trg_plan_set_updated_at` (`plan`; BEFORE UPDATE), `trg_plan_touch_from_item` (`plan_item`; AFTER INSERT/UPDATE/DELETE) | Keep `plan.updated_at` current | — |
 | `trg_recommendation_consistency` (`recommendation`; BEFORE INSERT) | The plan item belongs to the session's plan; the candidate differs from the original exercise | DQ01, DQ02 |
 | `trg_decision_time` (`recommendation_decision`; BEFORE INSERT) | `decided_at` ≥ the recommendation's `created_at` | DQ07 |
-| `trg_decision_single_replacement` (`recommendation_decision`; BEFORE INSERT/UPDATE) | At most one accepted replacement per plan item and session. Locks the plan item row (§3.4). | DQ33 |
+| `trg_decision_single_replacement` (`recommendation_decision`; BEFORE INSERT/UPDATE) | At most one accepted replacement per plan item and session within a set (0011). Locks the plan item row (§3.4). | DQ33 |
 | `trg_last_admin_role` (`user_role`; BEFORE DELETE), `trg_last_admin_deactivate` (`app_user`; BEFORE UPDATE of `is_active`) | The last active admin cannot lose the role or be deactivated | DQ22 |
 | `trg_granted_by_admin` (`user_role`; BEFORE INSERT) | `granted_by` (if set) holds the `admin` role | DQ23 |
 
@@ -201,22 +202,30 @@ COMMIT;
 - **Base of the shares.** The coach enters the number of participants present when closing; it is the base for BR9/BR10 (if there are more check-ins than participants present, the number of check-ins is the base and the coach sees a warning).
 - **The LLM is not called here.** Every recommendation is first saved with its template explanation (`explanation_source = 'template'`), so the coach always gets a complete, rule-based result (NFR9).
 
-#### T3 — LLM enrichment (after T2, optional)
+#### T3 — The AI set (after T2, only when the coach asks)
 
-After T2 commits, the backend asks the LLM for better explanations, with a 5 s timeout. For each successful answer:
+The recommendation agent works for up to 30 s, so the run is three kinds of short transactions and none is open while the model thinks.
 
 ```sql
-BEGIN;
-  UPDATE recommendation
-     SET explanation = :llm_text, explanation_source = 'llm'
-   WHERE id = :rid
-     AND NOT EXISTS (SELECT 1 FROM recommendation_decision d WHERE d.recommendation_id = :rid);
+BEGIN;                                                     -- 1. start
+  SELECT ... FROM session WHERE id = :sid AND coach_id = :coach FOR UPDATE;   -- not closed -> 409
+  INSERT INTO agent_run (session_id, model, wish) VALUES (...);
+COMMIT;
+
+INSERT INTO agent_tool_call (...);                         -- 2. after every tool call
+
+BEGIN;                                                     -- 3. finish
+  SELECT ... FROM session WHERE id = :sid FOR UPDATE;      -- still closed, same number present?
+  UPDATE agent_run SET status = 'done', ... WHERE id = :run AND status = 'running';
+  DELETE FROM recommendation WHERE session_id = :sid AND agent_run_id IS NOT NULL;
+  INSERT INTO recommendation (..., agent_run_id) ...;  INSERT INTO agent_note ...;
 COMMIT;
 ```
 
-- The LLM call (up to 5 s) happens **outside** any transaction, so it never holds locks.
-- If the LLM fails or times out, nothing is written and the template explanation stays. Failure needs no rollback, because nothing was started.
-- The explanation is not changed after the coach has decided, so the decision always refers to the text the coach saw.
+- The Rules set is never touched. After an error, the time limit or too many steps only the status of the run is written (NFR9), and an earlier AI set stays.
+- If the coach changed the number present or finished the preparation meanwhile, the run becomes `outdated` and its set is not saved.
+- Two clicks at once: the session row is locked, and a unique partial index allows one `running` run per session.
+- A run whose process was lost (a restart) counts as failed after 90 s; the next start closes it.
 
 #### T4 — Coach accepts or declines a recommendation (US5.1)
 
@@ -318,10 +327,11 @@ The trigger also fires on cascaded deletes, so deleting the last admin's account
 ```sql
 BEGIN;
   SELECT ... FROM session WHERE id = :sid AND coach_id = :coach FOR UPDATE;  -- not closed -> 409
-  SELECT count(*) ... undecided recommendations;          -- > 0 -> 409 recommendations_undecided
+  SELECT count(*) ... undecided recommendations of the chosen set;   -- > 0 -> 409 recommendations_undecided
   -- the backend runs BR1–BR8 on v_session_plan and on v_plan_item; warnings the plan
   -- itself did not have are new -> without "Finish anyway" the answer lists them and
   -- nothing is written (the session stays 'closed')
+  UPDATE session SET recommendation_set = :set WHERE id = :sid;   -- before the check: it chooses the plan
   UPDATE session SET status = 'reviewed' WHERE id = :sid;
   -- trigger: P0001 (DQ32) if any recommendation has no decision -> 409
 COMMIT;
@@ -387,7 +397,7 @@ DQ06 ("recommendations only after the check-in is closed") is not a trigger, bec
 | The coach moves a session to another day while a participant checks in | A date change after the first check-in | The check-in trigger locks the session row `FOR SHARE`; the `UPDATE` needs a stronger lock, so the edit trigger sees the check-in (DQ38). The same holds for deleting the session (DQ40). |
 | Two replacements for the same item are accepted at the same moment | Two effective exercises for one item | The decision trigger locks the plan item row (`FOR NO KEY UPDATE`); the second accept waits, then sees the first and fails (DQ33) |
 | Two admins revoke each other's admin role | No admin left | `FOR UPDATE` on admin rows in `trg_last_admin_role` (T7) |
-| An LLM answer arrives after the coach has decided | The explanation changes under a decision | `NOT EXISTS` decision condition in T3 |
+| The agent finishes after the coach changed the number present or finished the preparation | An AI set for another class situation | T3 locks the session row and compares status and number; the run becomes `outdated` |
 | The KPI report is read while check-ins are being written | Inconsistent numbers | Each report query is a single statement, and PostgreSQL gives every statement a consistent snapshot (MVCC). Readers never block writers. |
 
 ### 3.5 Error handling

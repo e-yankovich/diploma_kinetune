@@ -67,6 +67,7 @@ DBMS: PostgreSQL 18 · OLTP · normalised to 3NF · all objects in schema `kinet
 | `feedback` | 0–8 per session |
 | `recommendation` | 0–5 per session |
 | `recommendation_factor` | 1–3 per recommendation |
+| `agent_run`, `agent_tool_call`, `agent_note` | 0–3 runs per session, up to 40 tool calls and 3 notes per run |
 
 ---
 
@@ -87,6 +88,8 @@ DBMS: PostgreSQL 18 · OLTP · normalised to 3NF · all objects in schema `kinet
 | `explanation_source` | `template`, `llm` | Where the explanation text came from. `template` is also the fallback when the LLM fails (NFR9). |
 | `checkin_factor` | `discomfort`, `low_energy`, `poor_sleep` | A check-in factor counted by BR9/BR10, stored per recommendation in `recommendation_factor` (0007). Discomfort is counted per body part. |
 | `decision_type` | `accepted`, `declined` | The coach's response to a recommendation. Warnings (BR11) are decided too: `accepted` = the coach applies the general advice, `declined` = not. |
+| `recommendation_set` | `rules`, `ai` | The set of recommendations a class uses (0011): chosen by the rules, or by the agent among the exercises the rules allow |
+| `agent_run_status` | `running`, `done`, `timeout`, `step_limit`, `error`, `outdated` | State of a run of the agent (0011). Only `done` gives a set; `outdated`: the class changed while the agent worked |
 
 ---
 
@@ -410,6 +413,7 @@ One class. A session is the **concrete plan** of that class: the blueprint (`pla
 | `checkin_token` | varchar(43) | no | UQ | | Random 32-byte value, base64url-encoded. It is the check-in link (`<site>/checkin/<token>`); the QR code is drawn from the link by the frontend, so neither is stored. Not guessable and not derived from the id. CHECK `checkin_token ~ '^[A-Za-z0-9_-]{43}$'`. |
 | `checkin_closed_at` | timestamptz | yes | | | Set when the coach closes the check-in. CHECK `(status = 'open') = (checkin_closed_at IS NULL)` (DQ04). |
 | `participants_present` | smallint | yes | | | Entered by the coach when closing the check-in (participants present at that moment); the base for the BR9/BR10 shares, K2 and K4. CHECK `>= 0`. Required from `closed` on: CHECK `status = 'open' OR participants_present IS NOT NULL` (DQ05). Entered when the check-in is closed and changed only while the session is `closed`; fixed from `reviewed` on (**T**, DQ39). A changed number makes the backend calculate the recommendations again (DQ41). |
+| `recommendation_set` | recommendation_set | no | | `rules` | The set of recommendations the class uses (0011), saved with "Finish preparation". Changes only while the session is `closed`; `ai` needs an AI set (**T**, DQ46). |
 | `created_at` | timestamptz | no | | `now()` | |
 
 Indexes: (`starts_at`) for the session list and per-period KPIs; (`plan_id`) for the plan lock check.
@@ -473,9 +477,13 @@ A suggestion for one **place** of the plan, generated when the check-in is close
 | `affected_count` | smallint | no | | | Participants who reported the strongest factor = the highest count in `recommendation_factor` (**Q**, DQ44). CHECK `>= 0`. |
 | `explanation` | text | no | | | Text shown to the coach. CHECK `btrim(explanation) <> ''`. |
 | `explanation_source` | explanation_source | no | | | `llm`, or `template` (including the fallback when the LLM fails or is slower than 5 s) |
+| `agent_run_id` | integer | yes | FK (`session_id`, `agent_run_id`) → `agent_run` | | NULL = the **Rules** set; filled = the **AI** set, written by this run of the same session (0011). CHECK: an AI recommendation has `explanation_source = 'llm'`. |
 | `created_at` | timestamptz | no | | `now()` | |
 
-Index: (`session_id`).
+Index: (`session_id`); (`agent_run_id`) for the AI recommendations.
+
+**Two sets** (0011). A session can have two sets for the same places: Rules, always complete, and AI, made on request. They are never mixed: the coach decides inside a set and chooses one when the preparation is finished. The view `v_used_recommendation` has only the recommendations of the chosen set; DQ32, DQ33, the class plan and K3 use it. The other set stays in the table for comparison.
+
 Data quality: recommendations are created only when the session is no longer `open` (**A**, DQ06).
 
 #### `recommendation_factor`
@@ -490,6 +498,40 @@ The check-in factors behind a recommendation (0007), one row per factor; a body 
 | `affected_count` | smallint | no | | | Participants who reported this factor when the recommendation was calculated. CHECK `> 0`. |
 
 Unique index: (`recommendation_id`, `factor`, `COALESCE(body_area_id, 0)`): each factor once per recommendation. Every recommendation has at least one factor row (**Q**, DQ44). The backend inserts the rows with the recommendation; they are deleted only with it (cascade, DQ41).
+
+#### `agent_run`
+One run of the recommendation agent for a session (0011, US4.5). It has no data of single participants: the agent gets only totals of the group (NFR7).
+
+| Column | Type | Null | Key | Default | Description and rules |
+|---|---|---|---|---|---|
+| `id` | integer | no | PK, UQ with `session_id` | identity | |
+| `session_id` | integer | no | FK → `session` | | One `running` run per session (unique partial index) |
+| `status` | agent_run_status | no | | `running` | CHECK: `running` exactly while `finished_at` is NULL |
+| `model` | text | no | | | Name of the language model |
+| `wish` | text | yes | | | What the coach asked to consider, 1–300 characters; sent to the language model. The form asks not to name people |
+| `wish_answer` | text | yes | | | How the agent took the wish into account; only with a wish (CHECK) |
+| `started_at`, `finished_at` | timestamptz | no / yes | | `now()` | |
+
+#### `agent_tool_call`
+The log of a run: every tool the agent called, with its arguments and our answer (US4.5 AC1). Written once, never changed.
+
+| Column | Type | Null | Key | Default | Description and rules |
+|---|---|---|---|---|---|
+| `agent_run_id` | integer | no | PK, FK → `agent_run` | | |
+| `seq` | smallint | no | PK | | Order of the calls, from 1 |
+| `tool` | text | no | | | Name of the tool |
+| `arguments`, `result` | jsonb | no | | | What the model sent and what it got. JSON, because every tool has another shape and the log is only read as a whole |
+| `is_error` | boolean | no | | | The call was refused (for example an exercise the rules do not allow) |
+| `duration_ms` | integer | no | | | CHECK `>= 0` |
+
+#### `agent_note`
+Up to three hints of the agent about the whole class. They change nothing in the plan.
+
+| Column | Type | Null | Key | Default | Description and rules |
+|---|---|---|---|---|---|
+| `agent_run_id` | integer | no | PK, FK → `agent_run` | | |
+| `position` | smallint | no | PK | | 1–3 |
+| `note` | text | no | | | Not empty |
 
 #### `recommendation_decision`
 The coach's accept/decline decision, at most one per recommendation (1:1). The accept rate is K3.
@@ -539,6 +581,8 @@ The rule: deleting a session removes everything collected for it (supports data 
 | `recommendation_decision.recommendation_id` | `recommendation` | CASCADE | 1:1 dependent; deleted with its recommendation when the recommendations are calculated again (DQ41) |
 | `recommendation_factor.recommendation_id` | `recommendation` | CASCADE | The factors go with their recommendation |
 | `recommendation_factor.body_area_id` | `body_area` | RESTRICT | Reference data in use |
+| `agent_run.session_id` | `session` | CASCADE | Session data |
+| `agent_tool_call.agent_run_id`, `agent_note.agent_run_id`, `recommendation.agent_run_id` | `agent_run` | CASCADE | The log, the notes and the AI set belong to the run |
 
 ---
 
@@ -593,6 +637,7 @@ Data quality is grouped by dimension. Single-table rules are listed in §4. The 
 | DQ43 | Consistency | A recommendation for a pair names the left and the right item of one exercise in one phase; a candidate for an item with one side (and for a pair) is asymmetric (0007) | T | error |
 | DQ44 | Completeness | Every recommendation has at least one factor; its `affected_count` equals the highest factor count; a discomfort factor names a body part of the check-in form (0007) | Q | error |
 | DQ45 | Consistency | Alternating sides (asymmetric exercise, `side = 'both'`): the number of repetitions of a plan item and of a recommended candidate is even (0008) | T | error |
+| DQ46 | Consistency | The set of recommendations of a session changes only while the session is `closed`; a class uses the AI set only if it has one (0011) | T | error |
 
 Check queries (Q) are kept in Git next to the migrations and run (a) in the automated tests, (b) after every library import, and (c) before the pilot.
 
@@ -613,6 +658,7 @@ Derived values are calculated when they are read, not stored (3NF). Each formula
 | `v_checkin_summary` | view (0005) | Per session: `participants_present`, `checkin_count`, `base_count` (participants present; the number of check-ins when it is higher or not entered yet), `checkins_exceed_present`, `low_energy_count`, `poor_sleep_count` | Aggregated check-in results for the coach (US3.4) and the input of the recommendation rules; never single check-ins |
 | `v_checkin_discomfort` | view (0005) | Per session and body part of the check-in form (`is_in_checkin`): `body_area_id`, `body_area_code`, `body_area_name`, `discomfort_count`; zero rows included | Discomfort counts per body part (each factor counted separately, BR9/BR10) |
 | `v_session_kpi` | view (0005) | Per **closed** session: counts and shares `k2_checkin_share`, `k3_accept_share`, `k4_feedback_share` (0–1, 3 decimals, NULL when the base is 0) | KPI reports per class (§8) |
+| `v_used_recommendation` | view (0011) | The rows of `recommendation` that belong to the set the class uses | `v_session_plan`, `v_session_kpi`, the class view and the group history |
 | `v_coach_kpi` | view (0005) | Per coach over all closed sessions: totals and the same shares computed from the sums, first and last session time | Pilot evaluation (K2–K4 over the pilot classes) |
 | `mask_email(email)` | function, IMMUTABLE (0005) | `c***@example.com`: first character of the local part, `***`, domain | Masking of personal data |
 | `v_app_user_masked` | view (0005), `security_barrier` | Accounts: `id`, `email_masked`, `display_name`, `is_active`, `created_at`, `last_login_at`, `roles` (array of role codes) | Reports on accounts without the real e-mail; `app_read` has no access to `app_user.email` |
@@ -658,7 +704,7 @@ Stored values that look derived but are facts with their own meaning: `recommend
 
 ## 10. Indexes
 
-Every primary key and UNIQUE constraint has its own index. On top of them there are 11 explicit indexes (`db/01_schema.sql`), each for a known query; foreign keys without a query that needs them have no index, because the tables are small and every index slows down writes.
+Every primary key and UNIQUE constraint has its own index. On top of them there are 14 explicit indexes (`db/01_schema.sql`, `db/08_recommendation_rules.sql`, `db/12_recommendation_sets.sql`), each for a known query; foreign keys without a query that needs them have no index, because the tables are small and every index slows down writes.
 
 | Index | Columns | Query it serves |
 |---|---|---|
@@ -672,6 +718,8 @@ Every primary key and UNIQUE constraint has its own index. On top of them there 
 | `ix_checkin_session` | `session_id` | Check-in summary per session (`v_checkin_summary`, `v_checkin_discomfort`); cascading delete |
 | `ix_feedback_session` | `session_id` | Feedback count per session (K4); cascading delete |
 | `ix_recommendation_session` | `session_id` | Recommendations of a session, K3; cascading delete |
+| `ix_recommendation_agent_run` (partial) | `agent_run_id` | The AI set of a run (0011) |
+| `uq_agent_run_running` (unique, partial) | `session_id` where `status = 'running'` | One running agent per session, also for two clicks at once (0011) |
 | `ix_user_role_role` | `role_id` | "Who holds role X" (last-admin check, coach-role checks) |
 
 The e-mail lookup at login uses the index of `uq_app_user_email`; the per-exercise lookups of the library use the primary keys of the junction tables, which start with `exercise_id`.

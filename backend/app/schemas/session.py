@@ -143,10 +143,19 @@ class SessionClose(_Request):
     participants_present: Present
 
 
+class RecommendationSet(StrEnum):
+    RULES = "rules"  # chosen and explained by the rules
+    AI = "ai"  # chosen by the agent among the exercises the rules allow, with its own texts
+
+
 class PreparationFinish(_Request):
     confirm_warnings: bool = Field(
         default=False,
         description='"Finish anyway": the coach has seen the new warnings of the session plan',
+    )
+    recommendation_set: RecommendationSet = Field(
+        default=RecommendationSet.RULES,
+        description="The set the class uses; only its recommendations need decisions",
     )
 
 

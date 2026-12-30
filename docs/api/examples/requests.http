@@ -186,6 +186,15 @@ Content-Type: application/json
 ### Undo it
 DELETE {{base}}/api/v1/sessions/3/recommendations/8/decision
 
+### Ask the recommendation agent (503 ai_unavailable until a language model is configured)
+POST {{base}}/api/v1/sessions/3/agent
+Content-Type: application/json
+
+{"wish": "Everyone stays on the mat"}
+
+### Follow its run
+GET {{base}}/api/v1/sessions/3/agent
+
 ### Finish preparation: 409 recommendations_undecided while a card has no decision
 POST {{base}}/api/v1/sessions/3/finish-preparation
 Content-Type: application/json

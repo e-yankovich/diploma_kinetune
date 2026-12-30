@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.library import Exercise
 from app.models.plan import Plan, PlanItem
-from app.models.recommendation import Recommendation, RecommendationDecision
+from app.models.recommendation import Recommendation, RecommendationDecision, v_used_recommendation
 from app.models.session import TrainingSession, v_checkin_discomfort, v_checkin_summary
 from app.schemas.pagination import PageParams
 from app.schemas.recommendation import Decision
@@ -275,6 +275,7 @@ class SqlAlchemyGroupRepository:
                 candidate.c.name.label("candidate_name"),
             )
             .join(RecommendationDecision, RecommendationDecision.recommendation_id == Recommendation.id)
+            .join(v_used_recommendation, v_used_recommendation.c.id == Recommendation.id)
             .join(PlanItem, PlanItem.id == Recommendation.plan_item_id)
             .join(original, original.c.id == PlanItem.exercise_id)
             .outerjoin(candidate, candidate.c.id == Recommendation.candidate_exercise_id)

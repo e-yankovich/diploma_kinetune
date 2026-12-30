@@ -1,10 +1,11 @@
 """API data models (Pydantic) of the recommendations of a session (US4.1–US4.3)."""
 
+from datetime import datetime
 from enum import StrEnum
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.schemas.session import SessionStatus
+from app.schemas.session import RecommendationSet, SessionStatus
 
 
 class RecommendationForm(StrEnum):
@@ -76,6 +77,18 @@ class RecommendationCard(BaseModel):
     explanation: str
     explanation_source: ExplanationSource
     decision: Decision | None = Field(description="null while the coach has not decided")
+    same_as_rules: bool | None = Field(
+        default=None, description="AI set only: the Rules set has the same exercise at this place"
+    )
+    rules_candidate: RecommendedExercise | None = Field(
+        default=None, description="AI set only: what the Rules set suggests here, if it is different"
+    )
+
+
+class AgentAnswer(BaseModel):
+    wish: str | None = Field(description="What the coach asked to consider")
+    wish_answer: str | None = Field(description="How the agent took the wish into account")
+    notes: list[str] = Field(description="Hints about the whole class; they change nothing in the plan")
 
 
 class SessionRecommendations(BaseModel):
@@ -83,6 +96,9 @@ class SessionRecommendations(BaseModel):
     the plan, so the list is bounded by the plan size (about 20 items)."""
 
     session_id: int
+    set: RecommendationSet = Field(
+        default=RecommendationSet.RULES, description="The set of this answer; sets are never mixed"
+    )
     status: SessionStatus
     base_count: int = Field(ge=0, description="Participants present, or the check-ins if more")
     checkin_count: int = Field(ge=0)
@@ -90,3 +106,61 @@ class SessionRecommendations(BaseModel):
         description="More than half of the main part has a recommendation: the coach sees a notice"
     )
     items: list[RecommendationCard]
+    agent: AgentAnswer | None = Field(default=None, description="AI set only")
+
+
+# ---- the agent (US4.5) ----
+
+
+class AgentRunStatus(StrEnum):
+    RUNNING = "running"
+    DONE = "done"
+    TIMEOUT = "timeout"
+    STEP_LIMIT = "step_limit"
+    ERROR = "error"
+    OUTDATED = "outdated"
+
+
+class AgentStart(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    wish: str | None = Field(
+        default=None,
+        max_length=300,
+        description="Optional: what the agent should consider today, in plain words. It is sent to the "
+        "language model, so it must not name people or describe their health",
+    )
+    confirm_replace: bool = Field(
+        default=False, description="The coach agrees to lose the decisions on the present AI set"
+    )
+
+    @field_validator("wish")
+    @classmethod
+    def _clean_wish(cls, value: str | None) -> str | None:
+        text = " ".join((value or "").split())
+        if any(ord(c) < 32 for c in text):
+            raise ValueError("Control characters are not allowed")
+        return text or None
+
+
+class AgentStep(BaseModel):
+    tool: str = Field(examples=["get_group_report"])
+    is_error: bool = Field(description="The call was refused; the agent corrects it")
+
+
+class AgentRunInfo(BaseModel):
+    id: int
+    status: AgentRunStatus = Field(
+        description="running; done: the AI set is ready; timeout, step_limit, error: no new set; "
+        "outdated: the class changed while the agent worked"
+    )
+    wish: str | None
+    started_at: datetime
+    finished_at: datetime | None
+    steps: list[AgentStep] = Field(description="The tool calls so far, in order")
+
+
+class AgentState(BaseModel):
+    is_available: bool = Field(description="false: no language model is configured, only the Rules set")
+    has_set: bool = Field(description="The session has an AI set (also from an earlier run)")
+    run: AgentRunInfo | None = Field(description="The latest run")

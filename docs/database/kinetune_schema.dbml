@@ -81,6 +81,20 @@ Enum decision_type {
   declined
 }
 
+Enum recommendation_set {
+  rules
+  ai
+}
+
+Enum agent_run_status {
+  running
+  done
+  timeout
+  step_limit
+  error
+  outdated
+}
+
 Enum checkin_factor {
   discomfort  // in one body part (body_area_id)
   low_energy
@@ -289,6 +303,7 @@ Table session {
   checkin_token varchar(43) [unique, not null, note: "random 32 bytes base64url; CHECK ~ '^[A-Za-z0-9_-]{43}$'"]
   checkin_closed_at timestamptz [note: "CHECK (status = 'open') = (checkin_closed_at IS NULL)"]
   participants_present smallint [note: "entered when the check-in is closed, changed only while closed; base for BR9/BR10, K2, K4; CHECK >= 0; NOT NULL unless status = 'open'"]
+  recommendation_set recommendation_set [not null, default: 'rules', note: 'the set the class uses; changes only while closed (DQ46)']
   created_at timestamptz [not null, default: `now()`]
   indexes {
     starts_at
@@ -347,6 +362,7 @@ Table recommendation {
   affected_count smallint [not null, note: 'count of the strongest factor = max of recommendation_factor (DQ44); CHECK >= 0']
   explanation text [not null, note: "CHECK btrim <> ''"]
   explanation_source explanation_source [not null]
+  agent_run_id integer [note: 'NULL = the Rules set, else the AI set of this run (0011)']
   created_at timestamptz [not null, default: `now()`]
   indexes {
     session_id
@@ -367,12 +383,51 @@ Table recommendation_factor {
   Note: 'Check-in factors behind a recommendation (0007); the base follows from the session'
 }
 
+Table agent_run {
+  id integer [pk, increment]
+  session_id integer [not null]
+  status agent_run_status [not null, default: 'running']
+  model text [not null]
+  wish text [note: 'what the coach asked to consider; 1-300 characters']
+  wish_answer text [note: 'only with a wish']
+  started_at timestamptz [not null, default: `now()`]
+  finished_at timestamptz [note: 'NULL exactly while running']
+  indexes {
+    (session_id, id) [unique]
+    session_id [unique, note: "partial: WHERE status = 'running'"]
+  }
+  Note: 'One run of the recommendation agent; only totals of the group, no data of participants'
+}
+
+Table agent_tool_call {
+  agent_run_id integer [not null]
+  seq smallint [not null]
+  tool text [not null]
+  arguments jsonb [not null]
+  result jsonb [not null]
+  is_error boolean [not null]
+  duration_ms integer [not null]
+  indexes {
+    (agent_run_id, seq) [pk]
+  }
+  Note: 'Log of the tool calls (US4.5 AC1); written once'
+}
+
+Table agent_note {
+  agent_run_id integer [not null]
+  position smallint [not null, note: 'CHECK 1-3']
+  note text [not null]
+  indexes {
+    (agent_run_id, position) [pk]
+  }
+}
+
 Table recommendation_decision {
   recommendation_id integer [pk]
   decision decision_type [not null]
   decided_at timestamptz [not null, default: `now()`]
   Note: '''Warnings are decided too. K3 = accepted / decided.
-Trigger: at most one accepted replacement per plan item and session (both items of a pair count).
+Trigger: at most one accepted replacement per plan item and session within a set (both items of a pair count).
 Never edited; deleted (Undo) only while the session is closed.'''
 }
 
@@ -382,6 +437,7 @@ Never edited; deleted (Undo) only while the session is closed.'''
 // duplicate_plan(plan_id, title = NULL) -> new draft plan id
 // v_exercise_variation: exercise_id, variation_id, family_id   (pairs sharing a family, both directions)
 // v_plan_item:    plan_id, plan_item_id, seq, phase, position, exercise_id, side, reps_count, duration_sec
+// v_used_recommendation: the recommendations of the set the class uses (0011)
 // v_session_plan: session_id, plan_id, plan_item_id, seq, phase, position,
 //                 exercise_id (effective, after accepted replacement), original_exercise_id, is_replaced,
 //                 replacement_recommendation_id, alternative_exercise_ids (accepted alternatives),
@@ -422,6 +478,10 @@ Ref: recommendation.plan_item_id > plan_item.id [delete: restrict]
 Ref: recommendation.pair_plan_item_id > plan_item.id [delete: restrict]
 Ref: recommendation_factor.recommendation_id > recommendation.id [delete: cascade]
 Ref: recommendation_factor.body_area_id > body_area.id [delete: restrict]
+Ref: agent_run.session_id > session.id [delete: cascade]
+Ref: agent_tool_call.agent_run_id > agent_run.id [delete: cascade]
+Ref: agent_note.agent_run_id > agent_run.id [delete: cascade]
+Ref: recommendation.(session_id, agent_run_id) > agent_run.(session_id, id) [delete: cascade]
 Ref: recommendation.rule_id > rule.id [delete: restrict]
 Ref: recommendation.candidate_exercise_id > exercise.id [delete: restrict]
 Ref: recommendation_decision.recommendation_id - recommendation.id [delete: cascade]
@@ -477,5 +537,8 @@ TableGroup recommendations [color: #C62828] {
   recommendation
   recommendation_factor
   recommendation_decision
+  agent_run
+  agent_tool_call
+  agent_note
   Note: 'Recommendations of the rule engine and the coach decisions'
 }

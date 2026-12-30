@@ -11,11 +11,12 @@ or the changed number of participants (T10).
 from dataclasses import dataclass
 from typing import Protocol
 
-from sqlalchemy import delete, exists, func, insert, literal_column, select
+from sqlalchemy import ColumnElement, delete, exists, func, insert, literal_column, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, selectinload
 
+from app.models.agent import AgentNote, AgentRun
 from app.models.library import BodyArea, Exercise, ExerciseJoint, ExerciseMuscle, ExerciseRelation, Rule
 from app.models.plan import Plan, v_plan_item
 from app.models.recommendation import (
@@ -25,6 +26,7 @@ from app.models.recommendation import (
     v_session_plan,
 )
 from app.repositories.plan_repository import PLAN_CHECK_RULES, load_check_items
+from app.schemas.session import RecommendationSet
 from app.services.plan_check import RELAXATION_FAMILY, CheckItem
 from app.services.recommendation_engine import (
     LOAD_LEVELS,
@@ -89,23 +91,45 @@ class RecommendationRow:
 class DecisionState:
     recommendation_id: int
     decision: str | None
+    set: RecommendationSet = RecommendationSet.RULES
+
+
+@dataclass(frozen=True)
+class AgentAnswerRow:
+    wish: str | None
+    wish_answer: str | None
+    notes: list[str]
 
 
 class RecommendationRepository(Protocol):
+    async def agent_answer(self, session_id: int) -> AgentAnswerRow | None: ...
     async def plan_items(self, plan_id: int) -> list[RecItem]: ...
     async def target_duration(self, plan_id: int) -> int | None: ...
     async def engine_input(self, plan_id: int) -> EngineInput: ...
-    async def insert(self, session_id: int, recommendations: list[EngineRecommendation]) -> None: ...
-    async def delete_for_session(self, session_id: int) -> None: ...
-    async def list_for_session(self, session_id: int) -> list[RecommendationRow]: ...
+    async def insert(
+        self,
+        session_id: int,
+        recommendations: list[EngineRecommendation],
+        agent_run_id: int | None = None,
+    ) -> None: ...
+    async def delete_for_session(self, session_id: int, only: RecommendationSet | None = None) -> None: ...
+    async def list_for_session(
+        self, session_id: int, which: RecommendationSet = RecommendationSet.RULES
+    ) -> list[RecommendationRow]: ...
     async def decision_state(self, session_id: int, recommendation_id: int) -> DecisionState | None: ...
     async def insert_decision(self, recommendation_id: int, decision: str) -> bool: ...
     async def delete_decision(self, recommendation_id: int) -> None: ...
-    async def has_decisions(self, session_id: int) -> bool: ...
-    async def undecided_count(self, session_id: int) -> int: ...
+    async def has_decisions(self, session_id: int, only: RecommendationSet | None = None) -> bool: ...
+    async def undecided_count(self, session_id: int, which: RecommendationSet) -> int: ...
     async def plan_check_items(self, plan_id: int) -> list[CheckItem]: ...
     async def session_check_items(self, session_id: int) -> list[CheckItem]: ...
     async def check_templates(self) -> dict[int, str]: ...
+
+
+def _in_set(which: RecommendationSet) -> ColumnElement[bool]:
+    """The recommendations of one set: those of the AI set belong to a run of the agent."""
+    run_id = Recommendation.agent_run_id
+    return run_id.is_not(None) if which == RecommendationSet.AI else run_id.is_(None)
 
 
 def _rec_exercise(ex: Exercise, units: dict[str, int]) -> RecExercise:
@@ -188,7 +212,13 @@ class SqlAlchemyRecommendationRepository:
         )
         return EngineInput(items, target, exercises, edges, {rule_id: text for rule_id, text in rules})
 
-    async def insert(self, session_id: int, recommendations: list[EngineRecommendation]) -> None:
+    async def insert(
+        self,
+        session_id: int,
+        recommendations: list[EngineRecommendation],
+        agent_run_id: int | None = None,
+    ) -> None:
+        """The Rules set, or with a run of the agent the AI set (its texts are the agent's own)."""
         for rec in recommendations:
             rec_id = await self._session.scalar(
                 insert(Recommendation)
@@ -204,7 +234,8 @@ class SqlAlchemyRecommendationRepository:
                     pair_candidate_reps_count=rec.pair_reps,
                     affected_count=rec.affected_count,
                     explanation=rec.explanation,
-                    explanation_source="template",
+                    explanation_source="template" if agent_run_id is None else "llm",
+                    agent_run_id=agent_run_id,
                 )
                 .returning(Recommendation.id)
             )
@@ -221,11 +252,15 @@ class SqlAlchemyRecommendationRepository:
                 ],
             )
 
-    async def delete_for_session(self, session_id: int) -> None:
-        """Factors and decisions cascade; the database allows it only while the session is closed."""
-        await self._session.execute(delete(Recommendation).where(Recommendation.session_id == session_id))
+    async def delete_for_session(self, session_id: int, only: RecommendationSet | None = None) -> None:
+        """Both sets or one. Factors and decisions cascade; the database allows it only while the
+        session is closed."""
+        stmt = delete(Recommendation).where(Recommendation.session_id == session_id)
+        await self._session.execute(stmt if only is None else stmt.where(_in_set(only)))
 
-    async def list_for_session(self, session_id: int) -> list[RecommendationRow]:
+    async def list_for_session(
+        self, session_id: int, which: RecommendationSet = RecommendationSet.RULES
+    ) -> list[RecommendationRow]:
         """In class order (the place's first item), with the names and the decision."""
         item, pair = v_plan_item.alias("item"), v_plan_item.alias("pair")
         original, candidate = aliased(Exercise), aliased(Exercise)
@@ -249,7 +284,7 @@ class SqlAlchemyRecommendationRepository:
             .join(original, original.id == item.c.exercise_id)
             .outerjoin(candidate, candidate.id == Recommendation.candidate_exercise_id)
             .outerjoin(RecommendationDecision, RecommendationDecision.recommendation_id == Recommendation.id)
-            .where(Recommendation.session_id == session_id)
+            .where(Recommendation.session_id == session_id, _in_set(which))
             .order_by(item.c.seq)
         )
         rows = result.all()
@@ -258,7 +293,7 @@ class SqlAlchemyRecommendationRepository:
             select(RecommendationFactor, BodyArea.name_en)
             .join(Recommendation, Recommendation.id == RecommendationFactor.recommendation_id)
             .outerjoin(BodyArea, BodyArea.id == RecommendationFactor.body_area_id)
-            .where(Recommendation.session_id == session_id)
+            .where(Recommendation.session_id == session_id, _in_set(which))
             .order_by(RecommendationFactor.affected_count.desc(), RecommendationFactor.id)
         )
         for f, area_name in found:
@@ -295,20 +330,41 @@ class SqlAlchemyRecommendationRepository:
             for r in rows
         ]
 
+    async def agent_answer(self, session_id: int) -> AgentAnswerRow | None:
+        """The wish and the notes of the run that wrote the AI set of the session (None: no AI set)."""
+        run = await self._session.scalar(
+            select(AgentRun).where(
+                AgentRun.id.in_(
+                    select(Recommendation.agent_run_id).where(
+                        Recommendation.session_id == session_id, _in_set(RecommendationSet.AI)
+                    )
+                )
+            )
+        )
+        if run is None:
+            return None
+        notes = await self._session.scalars(
+            select(AgentNote.note).where(AgentNote.agent_run_id == run.id).order_by(AgentNote.position)
+        )
+        return AgentAnswerRow(run.wish, run.wish_answer, list(notes))
+
     # ---- decisions (T4, Undo) ----
 
     async def decision_state(self, session_id: int, recommendation_id: int) -> DecisionState | None:
         """None for a recommendation of another session: its existence is not revealed."""
         row = (
             await self._session.execute(
-                select(Recommendation.id, RecommendationDecision.decision)
+                select(Recommendation.id, Recommendation.agent_run_id, RecommendationDecision.decision)
                 .outerjoin(
                     RecommendationDecision, RecommendationDecision.recommendation_id == Recommendation.id
                 )
                 .where(Recommendation.id == recommendation_id, Recommendation.session_id == session_id)
             )
         ).first()
-        return DecisionState(row.id, row.decision) if row else None
+        if row is None:
+            return None
+        which = RecommendationSet.RULES if row.agent_run_id is None else RecommendationSet.AI
+        return DecisionState(row.id, row.decision, which)
 
     async def insert_decision(self, recommendation_id: int, decision: str) -> bool:
         """False when a decision exists already (the primary key keeps one, also for two clicks)."""
@@ -328,18 +384,17 @@ class SqlAlchemyRecommendationRepository:
             )
         )
 
-    async def has_decisions(self, session_id: int) -> bool:
+    async def has_decisions(self, session_id: int, only: RecommendationSet | None = None) -> bool:
+        decided = (
+            exists()
+            .where(RecommendationDecision.recommendation_id == Recommendation.id)
+            .where(Recommendation.session_id == session_id)
+        )
         return bool(
-            await self._session.scalar(
-                select(
-                    exists()
-                    .where(RecommendationDecision.recommendation_id == Recommendation.id)
-                    .where(Recommendation.session_id == session_id)
-                )
-            )
+            await self._session.scalar(select(decided if only is None else decided.where(_in_set(only))))
         )
 
-    async def undecided_count(self, session_id: int) -> int:
+    async def undecided_count(self, session_id: int, which: RecommendationSet) -> int:
         return (
             await self._session.scalar(
                 select(func.count())
@@ -349,6 +404,7 @@ class SqlAlchemyRecommendationRepository:
                 )
                 .where(
                     Recommendation.session_id == session_id,
+                    _in_set(which),
                     RecommendationDecision.recommendation_id.is_(None),
                 )
             )

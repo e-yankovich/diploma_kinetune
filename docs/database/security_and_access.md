@@ -68,11 +68,13 @@ R = SELECT · I = INSERT · U = UPDATE (columns listed) · D = DELETE. A group a
 | `exercise_family`, `exercise_family_member`, `exercise_compensation` | R | — | I, U, D |
 | `plan` | R | I, D, U (`title`, `notes`, `target_duration_min`, `status`) | — |
 | `plan_item` | R | I, D, U (`exercise_id`, `phase`, `position`, `side`, `reps_count`) | — |
-| `session` | R | I, D (only an open session without check-ins, DQ40), U (`group_name`, `starts_at`, `status`, `participants_present`; `plan_id` since 0006, DQ38) | — |
+| `session` | R | I, D (only an open session without check-ins, DQ40), U (`group_name`, `starts_at`, `status`, `participants_present`; `plan_id` since 0006, DQ38; `recommendation_set` since 0011, DQ46) | — |
 | `checkin`, `checkin_discomfort`, `feedback` | R | I only (participant answers are never edited) | — |
-| `recommendation` | R | I, U (`explanation`, `explanation_source`: LLM enrichment, T3), D (recalculation, only while the session is `closed`; 0006, DQ41) | — |
+| `recommendation` | R | I, U (`explanation`, `explanation_source`), D (recalculation, only while the session is `closed`; 0006, DQ41) | — |
 | `recommendation_factor` (0007) | R | I only; deleted with its recommendation (cascade, DQ41); never edited | — |
 | `recommendation_decision` | R | I, D (Undo, only while the session is `closed`; 0006, DQ41); never edited | — |
+| `agent_run` (0011) | R | I, U (`status`, `wish_answer`, `finished_at`) | — |
+| `agent_tool_call`, `agent_note` (0011) | R | I only: the log of the agent is never edited; deleted with the session | — |
 | Sequences | — | USAGE | — |
 
 Nobody except the owner `kinetune_migrator` can run DDL, `TRUNCATE` or disable triggers.
@@ -84,12 +86,13 @@ Nobody except the owner `kinetune_migrator` can run DDL, `TRUNCATE` or disable t
 | `v_plan_item`, `v_session_plan`, `v_exercise_variation` (views) | SELECT | (inherited) | Owner's rights for tables; read-only |
 | `v_checkin_summary`, `v_checkin_discomfort`, `v_session_kpi`, `v_coach_kpi` (views, 0005) | SELECT | (inherited) | Owner's rights for tables; aggregated counts only; read-only |
 | `v_app_user_masked` (view, 0005) | SELECT | (inherited) | Owner's rights for tables: shows the masked e-mail although `app_read` cannot read `app_user.email`; `security_barrier`, so a function in the reader's WHERE clause never sees the real address |
+| `v_used_recommendation` (view, 0011) | SELECT | (inherited) | Owner's rights for tables; read-only |
 | `mask_email()` (0005) | EXECUTE | (inherited) | Caller; reads no table; fixed `search_path`. Needed by the readers of `v_app_user_masked` |
 | `item_duration_sec()` | EXECUTE | (inherited) | Caller; reads no table. Needed by readers of the views (a view's functions are checked against the reader) |
 | `plan_is_locked()` | EXECUTE | (inherited) | Caller; fixed `search_path` |
 | `duplicate_plan()` | — | EXECUTE | **Caller** (`kinetune_api`): it inserts with the backend's own grants; the API checks that the caller owns the plan |
 | `has_role()` | EXECUTE | (inherited) | Caller; fixed `search_path` |
-| Trigger functions (`fn_*`, 16 + 5 from 0006 + 1 from 0008; 0007 replaces 2, 0008 replaces 1) | — | — | **Owner** (`SECURITY DEFINER`, `search_path = kinetune, pg_temp`); fired by the triggers, never called directly |
+| Trigger functions (`fn_*`, 16 + 5 from 0006 + 1 from 0008 + 1 from 0011; 0007 replaces 2, 0008 replaces 1, 0011 replaces 2) | — | — | **Owner** (`SECURITY DEFINER`, `search_path = kinetune, pg_temp`); fired by the triggers, never called directly |
 
 `EXECUTE` is revoked from `PUBLIC` on every function. A new function must revoke it **explicitly in its own migration** (`REVOKE EXECUTE ON FUNCTION … FROM PUBLIC`): a function is executable by `PUBLIC` when it is created, and schema-level default privileges can add rights but cannot take this global default away. `privileges_test.sql` fails if any function is executable by `PUBLIC` (it caught exactly this when migration 0005 was written).
 
@@ -110,7 +113,7 @@ Every migration that adds an object goes through this list; `tests/privileges_te
 
 ## 4. Tests
 
-`db/tests/privileges_test.sql` runs as a superuser after the migrations, creates its own fixture rows (ids 9001+) and rolls everything back, so it works on an empty database and on one with test data. 111 checks (PASS lines); it checks:
+`db/tests/privileges_test.sql` runs as a superuser after the migrations, creates its own fixture rows (ids 9001+) and rolls everything back, so it works on an empty database and on one with test data. 121 checks (PASS lines); it checks:
 
 - catalog rules: no application role is a superuser; every table and view is readable by `app_read`; no function is executable by `PUBLIC`; every trigger function is `SECURITY DEFINER` with a fixed `search_path`; the backend cannot write reference, library or access-control tables; `app_admin` can maintain them;
 - `kinetune_api`: the use cases it needs work (login read, password change, check-in, plan edit, decisions and their undo, recalculation, the factors of a recommendation (0007), changing the plan of an open session, deleting an open session without check-ins, duplicate a plan, read the views), everything else is rejected (editing check-ins, editing decisions, deleting or editing factors, changing the candidate's repetitions, writing `password_changed_at`, the library, rule texts, permissions, DDL), and the business rules still apply to it (DQ03, DQ05, DQ22, DQ30–DQ32, DQ38–DQ41);

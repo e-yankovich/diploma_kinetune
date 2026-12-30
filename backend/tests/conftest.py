@@ -1,16 +1,21 @@
 """Shared fixtures: the app wired to the fake repository (no database needed)."""
 
 from datetime import UTC, datetime
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app.api.auth import SESSION_COOKIE
 from app.api.deps import (
+    LlmClientDep,
     get_account_repository,
+    get_agent_launcher,
+    get_agent_service,
     get_checkin_service,
     get_exercise_service,
     get_group_service,
+    get_llm_client,
     get_plan_service,
     get_recommendation_service,
     get_session_service,
@@ -19,13 +24,16 @@ from app.core.config import Settings, get_settings
 from app.core.security import issue_token
 from app.db.session import get_session
 from app.main import create_app
+from app.services.agent_service import AgentService
 from app.services.checkin_service import CheckinService
 from app.services.exercise_service import ExerciseService
 from app.services.group_service import GroupService
 from app.services.plan_service import PlanService
 from tests.fakes import (
     COACH,
+    NOW,
     FakeAccountRepository,
+    FakeAgentRepository,
     FakeCheckinRepository,
     FakeExerciseRepository,
     FakeGroupRepository,
@@ -105,6 +113,12 @@ def app(repository, plans, sessions, groups, recommendations, checkins, settings
     application.dependency_overrides[get_recommendation_service] = lambda: recommendation_service(
         sessions, recommendations
     )
+    agent_runs = FakeAgentRepository(sessions)
+
+    def agent_service(client: LlmClientDep) -> AgentService:
+        return AgentService(agent_runs, recommendations, sessions, client, clock=lambda: NOW)
+
+    application.dependency_overrides[get_agent_service] = agent_service
     application.dependency_overrides[get_group_service] = lambda: GroupService(
         groups, session_service(sessions, recommendations)
     )
@@ -113,6 +127,15 @@ def app(repository, plans, sessions, groups, recommendations, checkins, settings
     application.dependency_overrides[get_settings] = lambda: settings
     application.dependency_overrides[get_session] = lambda: FakeSession()
     return application
+
+
+@pytest.fixture
+def with_agent(app) -> list[int]:
+    """A configured language model; the list has the runs that were started (none really works)."""
+    launched: list[int] = []
+    app.dependency_overrides[get_llm_client] = lambda: SimpleNamespace(model="fake")
+    app.dependency_overrides[get_agent_launcher] = lambda: launched.append
+    return launched
 
 
 @pytest.fixture
