@@ -17,7 +17,7 @@ How to run it and its tests: [README → Quick start](../../README.md#quick-star
 | Global error handling | one JSON error body, correct status codes | `app/core/error_handlers.py`, [Errors](#global-error-handling) |
 | Structured logging | JSON to stdout, request id, central collector | `app/core/logging.py`, [Logging](#logging) |
 | Production deployment | Docker image, prod Compose file with secrets and hardening, automatic deployment by CD | [Deployment](#deployment) — **not yet reachable from the internet** |
-| Test coverage ≥ 70 % | 545 tests, **99 %** with the database, 90 % without; the run fails below 80 % | [`docs/testing.md`](../testing.md) |
+| Test coverage ≥ 70 % | 639 tests, **99 %** with the database, 91 % without; the run fails below 80 % | [`docs/testing.md`](../testing.md) |
 
 ## Stack
 
