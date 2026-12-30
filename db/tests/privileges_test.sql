@@ -201,6 +201,17 @@ SELECT pg_temp.expect_fail('DQ31 edit an item of a locked plan',    $q$UPDATE pl
 SELECT pg_temp.expect_fail('DQ31 rename a locked plan',             $q$UPDATE plan SET title = 'x' WHERE id = 9001$q$);
 SELECT pg_temp.expect_fail('DQ30 session from a non-reviewed plan', $q$INSERT INTO session (coach_id, plan_id, group_name, starts_at, checkin_token) VALUES (9001, 9002, 'G', now(), repeat('q', 43))$q$);
 SELECT pg_temp.expect_fail('DQ05 close without participants present', $q$UPDATE session SET status = 'closed' WHERE id = 9002$q$);
+-- the recommendation agent (migration 0011)
+SELECT pg_temp.expect_ok  ('start a run of the agent',              $q$INSERT INTO agent_run (id, session_id, model, wish) OVERRIDING SYSTEM VALUE VALUES (9001, 9001, 'test-model', 'On the mat')$q$);
+SELECT pg_temp.expect_ok  ('log a tool call of the agent',          $q$INSERT INTO agent_tool_call VALUES (9001, 1, 'get_class_plan', '{}', '{}', false, 1)$q$);
+SELECT pg_temp.expect_ok  ('save a note of the agent',              $q$INSERT INTO agent_note VALUES (9001, 1, 'Go slowly')$q$);
+SELECT pg_temp.expect_ok  ('finish a run of the agent',             $q$UPDATE agent_run SET status = 'done', wish_answer = 'Yes', finished_at = now() WHERE id = 9001$q$);
+SELECT pg_temp.expect_ok  ('read the used recommendations',         $q$SELECT * FROM v_used_recommendation$q$);
+SELECT pg_temp.expect_ok  ('choose the set of recommendations',     $q$UPDATE session SET recommendation_set = 'rules' WHERE id = 9001$q$);
+SELECT pg_temp.expect_fail('DQ46 choose the AI set of an open session', $q$UPDATE session SET recommendation_set = 'ai' WHERE id = 9002$q$);
+SELECT pg_temp.expect_fail('change the wish of a run',              $q$UPDATE agent_run SET wish = 'x' WHERE id = 9001$q$);
+SELECT pg_temp.expect_fail('change the log of the agent',           $q$UPDATE agent_tool_call SET tool = 'x'$q$);
+SELECT pg_temp.expect_fail('delete the log of the agent',           $q$DELETE FROM agent_run$q$);
 -- normal flow continues
 SELECT pg_temp.expect_ok  ('decide the last recommendation',        $q$INSERT INTO recommendation_decision (recommendation_id, decision) VALUES (9002, 'declined')$q$);
 SELECT pg_temp.expect_ok  ('mark a session reviewed (all decided)', $q$UPDATE session SET status = 'reviewed' WHERE id = 9001$q$);

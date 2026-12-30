@@ -1,8 +1,9 @@
 """ORM models of the recommendations BR9–BR11 and the coach's decisions (US4.1–US5.1).
 
 The tables are created and changed only by the migrations in db/ (0001, 0006,
-0007). A recommendation belongs to one session and one place of its plan: an
+0007, 0011). A recommendation belongs to one session and one place of its plan: an
 item, or a left/right pair of one exercise in one phase (`pair_plan_item_id`).
+`agent_run_id` tells the set: empty = Rules, filled = AI.
 Consistency rules (DQ01, DQ02, DQ33, DQ41, DQ43) are database triggers as well.
 """
 
@@ -42,6 +43,7 @@ class Recommendation(Base):
     affected_count: Mapped[int] = mapped_column(SmallInteger)
     explanation: Mapped[str] = mapped_column(Text)
     explanation_source: Mapped[str] = mapped_column(EXPLANATION_SOURCE)
+    agent_run_id: Mapped[int | None] = mapped_column(ForeignKey(f"{SCHEMA}.agent_run.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
@@ -67,7 +69,10 @@ class RecommendationDecision(Base):
     decided_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
-# View v_session_plan (migrations 0001, 0007): the concrete plan of a session = the plan
+# View v_used_recommendation (0011): the recommendations of the set the class uses.
+v_used_recommendation = Table("v_used_recommendation", Base.metadata, Column("id", Integer))
+
+# View v_session_plan (migrations 0001, 0007, 0011): the concrete plan of a session = the plan
 # with the accepted replacements (the candidate and its repetitions); accepted alternatives
 # are listed next to the original. Input of the session check before "Finish preparation".
 v_session_plan = Table(

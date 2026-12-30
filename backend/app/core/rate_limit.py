@@ -24,6 +24,8 @@ COACH_REQUESTS_PER_MINUTE = 120
 # failed logins (and wrong current passwords) per e-mail
 LOGIN_FAILURES = 5
 LOGIN_WINDOW_SEC = 15 * 60
+# runs of the recommendation agent: every run costs calls of the language model
+AGENT_RUNS_PER_HOUR = 10
 
 
 class RateLimiter:
@@ -92,3 +94,4 @@ class RateLimits:
 
     coach: RateLimiter = field(default_factory=lambda: RateLimiter(coach_limit_from_env(), 60))
     login: RateLimiter = field(default_factory=lambda: RateLimiter(LOGIN_FAILURES, LOGIN_WINDOW_SEC))
+    agent: RateLimiter = field(default_factory=lambda: RateLimiter(AGENT_RUNS_PER_HOUR, 60 * 60))

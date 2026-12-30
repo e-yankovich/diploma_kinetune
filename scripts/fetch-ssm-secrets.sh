@@ -28,3 +28,19 @@ for name in postgres_password migrator_password api_password reader_password adm
     mv "$file.new" "$file"
     echo "ok   secret $name"
 done
+
+# Optional: the key of the language model, created by hand (docs/cloud/README.md).
+# Without the parameter the file is empty and the platform works without AI.
+file="$DEPLOY_DIR/secrets/openai_api_key.txt"
+if value="$(aws ssm get-parameter --name "$SSM_PREFIX/openai_api_key" --with-decryption \
+        --query Parameter.Value --output text 2>"$file.err")"; then
+    echo "ok   secret openai_api_key"
+elif grep -q ParameterNotFound "$file.err"; then
+    value=""
+    echo "ok   no openai_api_key: the platform runs without AI"
+else
+    cat "$file.err" >&2; rm -f "$file.err"; exit 1
+fi
+rm -f "$file.err"
+(umask 022; printf '%s' "$value" > "$file.new")
+mv "$file.new" "$file"

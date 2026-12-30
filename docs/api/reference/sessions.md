@@ -15,6 +15,7 @@ Base path: `/api/v1` · Authentication: **coach** (the same as [plans](plans.md#
 - [GET /api/v1/sessions/{session_id}/checkins/summary](#get-apiv1sessionssession_idcheckinssummary) — aggregated answers
 - [GET /api/v1/sessions/{session_id}/recommendations](#get-apiv1sessionssession_idrecommendations) — recommendations BR9–BR11
 - [POST / DELETE /api/v1/sessions/{session_id}/recommendations/{recommendation_id}/decision](#post--delete-apiv1sessionssession_idrecommendationsrecommendation_iddecision) — decide, Undo
+- [GET / POST /api/v1/sessions/{session_id}/agent](#get--post-apiv1sessionssession_idagent) — the AI set: ask the agent, follow its run
 - [POST /api/v1/sessions/{session_id}/finish-preparation](#post-apiv1sessionssession_idfinish-preparation) — the class starts
 - [GET /api/v1/sessions/{session_id}/plan](#get-apiv1sessionssession_idplan) — the plan of the class (class view)
 - [POST /api/v1/sessions/{session_id}/finish](#post-apiv1sessionssession_idfinish) — finish the class
@@ -125,7 +126,7 @@ Content-Type: application/json
   "plan": {"id": 6, "title": "Ankles and calves", "status": "reviewed", "display_status": "ready",
            "duration_sec": 930, "item_count": 6},
   "checkin_token": "YzW6HfzlJQIXblAEC3gQ6PF-_UJj0kJaIoICgH6jyqY",
-  "checkin_closed_at": null, "participants_present": null,
+  "checkin_closed_at": null, "participants_present": null, "recommendation_set": "rules",
   "created_at": "2026-12-15T18:40:33.948766Z"
 }
 ```
@@ -138,7 +139,7 @@ Content-Type: application/json
 
 ## GET /api/v1/sessions/{session_id}
 
-One session ([SessionDetail](data-models.md#sessiondetail)): the summary fields plus `checkin_token`, `checkin_closed_at`, `participants_present` and `created_at`. A session of another coach answers `404`, like one that does not exist.
+One session ([SessionDetail](data-models.md#sessiondetail)): the summary fields plus `checkin_token`, `checkin_closed_at`, `participants_present`, `recommendation_set` (the set the class uses; `rules` until the preparation is finished) and `created_at`. A session of another coach answers `404`, like one that does not exist.
 
 ## PATCH /api/v1/sessions/{session_id}
 
@@ -244,11 +245,11 @@ Aggregated answers (US3.4): counts only, never a single check-in. Every body par
 
 ## GET /api/v1/sessions/{session_id}/recommendations
 
-The recommendations of the session (US4.1–US4.3), in class order. They are calculated when the check-in is closed and again when the number of participants present changes; reading them never calculates anything. While the check-in is open, and after a class without check-ins, `items` is empty.
+The recommendations of the session (US4.1–US4.3), in class order. Query parameter `set`: `rules` (default) or `ai`, the set chosen by the agent ([below](#get--post-apiv1sessionssession_idagent)). A session without an AI set answers 404 for `set=ai`. They are calculated when the check-in is closed and again when the number of participants present changes; reading them never calculates anything. While the check-in is open, and after a class without check-ins, `items` is empty.
 
 ```json
 {
-  "session_id": 3, "status": "closed", "base_count": 7, "checkin_count": 7,
+  "session_id": 3, "set": "rules", "status": "closed", "base_count": 7, "checkin_count": 7,
   "most_of_main_part_affected": false,
   "items": [
     {
@@ -279,6 +280,8 @@ The recommendations of the session (US4.1–US4.3), in class order. They are cal
 | `factors` | All check-in factors that fire for this exercise, strongest first; `affected_count` is the highest |
 | `most_of_main_part_affected` | More than half of the main-part places have a card: the coach sees a notice |
 | `decision` | `accepted`, `declined` or `null` (undecided) |
+| `same_as_rules`, `rules_candidate` | AI set only: whether the Rules set has the same exercise at this place, and if not, which one |
+| `agent` | AI set only: `wish`, `wish_answer` (what the agent did for the wish, or that nothing allowed fits it) and `notes` (hints that change nothing) |
 
 How a candidate is chosen (rules 9–11 of the database `rule` table, the source of truth): a direct neighbour in the library graphs (a family member, or a direct regression; never a harder version or a higher difficulty), active, sharing a main muscle, not already in the plan or proposed above, asymmetric for a one-side item or a pair. It is easier in everything that was reported: a lower load on the sore body part; with low energy or poor sleep no difficulty 3 and no balance pose. Of these the first in this order is taken: the goal (the first main muscle of the original, else the second, …), the difficulty (medium for a medium or hard original, easy only if there is no other), the same mode (for a static exercise only when an earlier exercise of the plan works this muscle dynamically, otherwise dynamic first), more shared main muscles, own family, symmetric for symmetric and one-sided for one-sided, the same starting pose (else the pose of the exercise planned right before it in the class), a lower load on the reported parts, fewer repetition changes, the name. The candidate keeps the plan rules BR2–BR6 whatever the coach decides on the other cards (alternatives are not counted for BR5) and never adds a factor the original does not trigger.
 
@@ -290,7 +293,7 @@ How a candidate is chosen (rules 9–11 of the database `rule` table, the source
 
 ## POST / DELETE /api/v1/sessions/{session_id}/recommendations/{recommendation_id}/decision
 
-The coach's decision on one card (US5.1), only while the session is `closed`. Both answer `200` with the whole list ([GET …/recommendations](#get-apiv1sessionssession_idrecommendations)), as after any change.
+The coach's decision on one card (US5.1), only while the session is `closed`. Both answer `200` with the whole list of the set that the card belongs to ([GET …/recommendations](#get-apiv1sessionssession_idrecommendations)), as after any change.
 
 ```http
 POST /api/v1/sessions/3/recommendations/8/decision
@@ -314,9 +317,54 @@ Content-Type: application/json
 | 409 `session_not_editable` | The session is not `closed`: the check-in is open, or the preparation is finished (decisions are final) |
 | 422 | `decision` missing or unknown, or an unknown field |
 
+## GET / POST /api/v1/sessions/{session_id}/agent
+
+The recommendation agent (US4.4, US4.5): a second set of recommendations for the same places. The rules decide where a change is needed, in which form, and which exercises are allowed; the agent chooses among the allowed ones and writes the texts. The server checks its set with the same rules before it is saved. The language model gets only totals of the group, the exercises and the coach's wish.
+
+`POST` starts a run in the background and answers `202` at once:
+
+```http
+POST /api/v1/sessions/3/agent
+Content-Type: application/json
+
+{"wish": "Everyone stays on the mat", "confirm_replace": false}
+```
+
+| Field | Meaning |
+|---|---|
+| `wish` | Optional, at most 300 characters: what the agent should consider today. It is sent to an external service, so it must not name people or describe their health. It never overrides the rules |
+| `confirm_replace` | A new set replaces the earlier AI set. `true`: the coach agrees to lose the decisions on it |
+
+`GET` shows the state; the screen polls it every 2 seconds while the run is `running`:
+
+```json
+{
+  "is_available": true,
+  "has_set": false,
+  "run": {
+    "id": 5, "status": "running", "wish": "Everyone stays on the mat",
+    "started_at": "2027-01-12T16:02:11Z", "finished_at": null,
+    "steps": [{"tool": "get_group_report", "is_error": false}, {"tool": "get_class_plan", "is_error": false}]
+  }
+}
+```
+
+`is_available` is false when no language model is configured. `status`: `running`; `done` (read the set with `GET …/recommendations?set=ai`); `timeout`, `step_limit`, `error` (no new set, the Rules set works as before); `outdated` (the number present changed or the preparation was finished meanwhile).
+
+| Error (POST) | When |
+|---|---|
+| 404 `not_found` | Unknown session or another coach's |
+| 409 `session_not_editable` | The session is not `closed` |
+| 409 `nothing_to_recommend` | The rules found no place that needs a change |
+| 409 `agent_running` | A run is already working on this session |
+| 409 `decisions_exist` | The present AI set has decisions; send `confirm_replace: true` |
+| 422 | `wish` too long or with control characters, or an unknown field |
+| 429 `too_many_requests` | More than 10 runs in an hour for one coach |
+| 503 `ai_unavailable` | No language model is configured |
+
 ## POST /api/v1/sessions/{session_id}/finish-preparation
 
-"Finish preparation" (the class starts): `closed` → `reviewed`. Every recommendation needs a decision, warnings too. Then the concrete plan of the session (the plan with the accepted replacements) is checked by BR1–BR8 once more, as a safety net. Body: `{"confirm_warnings": false}` (optional).
+"Finish preparation" (the class starts): `closed` → `reviewed`. `recommendation_set` (`rules` by default, or `ai`) is the set the class uses. Every recommendation of this set needs a decision, warnings too; the other set does not count. Then the concrete plan of the session (the plan with the accepted replacements) is checked by BR1–BR8 once more, as a safety net. Body: `{"recommendation_set": "rules", "confirm_warnings": false}` (both optional).
 
 ```json
 {
@@ -330,7 +378,8 @@ Content-Type: application/json
 | Error | When |
 |---|---|
 | 404 `not_found` | Unknown session or another coach's |
-| 409 `recommendations_undecided` | A card has no decision (`"2 recommendations have no decision yet"`) |
+| 409 `ai_set_missing` | `recommendation_set` is `ai`, but the session has no AI set |
+| 409 `recommendations_undecided` | A card of the chosen set has no decision (`"2 recommendations have no decision yet"`) |
 | 409 `session_not_editable` | The check-in is still open, or the preparation is already finished |
 
 ## GET /api/v1/sessions/{session_id}/plan

@@ -11,7 +11,9 @@
 // preparation. A new number present recalculates the recommendations; when the
 // coach has decided any, a confirmation comes first. "Finish preparation" opens
 // the class view (/sessions/:id/class), which is linked here in every status.
-import { useEffect, useState } from 'react';
+// AI is a second mode (US4.4, US4.5): the coach can ask for another whole set of
+// suggestions; the switch "Rules | AI" says which set is shown, decided and used.
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../api/client';
 import { getPlan } from '../api/plans';
@@ -28,6 +30,7 @@ import {
   updateSession,
   type SessionFields,
 } from '../api/sessions';
+import { AiCard } from '../components/AiCard';
 import { Button } from '../components/Button';
 import { CheckinSummaryCard } from '../components/CheckinSummaryCard';
 import { Dialog } from '../components/Dialog';
@@ -38,7 +41,9 @@ import { SessionFormDialog } from '../components/SessionFormDialog';
 import { SessionStatusChip } from '../components/SessionList';
 import { SkeletonRows } from '../components/Skeleton';
 import { StateMessage } from '../components/StateMessage';
+import { AiNotes, SuggestionSource, WishAnswer } from '../components/SuggestionSource';
 import { buttonClass } from '../components/buttonClass';
+import { useAgent } from '../hooks/useAgent';
 import { useAsync } from '../hooks/useAsync';
 import { useCheckinCount } from '../hooks/useSessions';
 import { useAppState } from '../state/appState';
@@ -46,15 +51,28 @@ import type {
   Decision,
   PlanWarning,
   RecommendationCard,
+  RecommendationSet,
   SessionDetail,
   SessionRecommendations,
 } from '../types/api';
 import { plural } from '../utils/format';
 import { groupPath } from '../utils/groupText';
+import { failedTitle } from '../utils/agentText';
 import { undecidedHint } from '../utils/recommendationText';
 import { notCompletedHint, planLine, startText } from '../utils/sessionText';
 
-type Sheet = 'close' | 'present' | 'recalculate' | 'warnings' | 'edit' | 'delete' | null;
+type Sheet =
+  | 'close'
+  | 'present'
+  | 'recalculate'
+  | 'askAgain'
+  | 'warnings'
+  | 'edit'
+  | 'delete'
+  | null;
+
+const decidedIn = (recs: SessionRecommendations | null) =>
+  recs?.items.filter((c) => c.decision !== null).length ?? 0;
 
 function errorText(cause: unknown, fallback: string): string {
   return cause instanceof ApiError ? cause.userMessage : fallback;
@@ -71,7 +89,13 @@ export function SessionPage() {
   const [sheet, setSheet] = useState<Sheet>(null);
   const [busy, setBusy] = useState(false);
   const [sheetError, setSheetError] = useState<string | null>(null);
-  const [recs, setRecs] = useState<SessionRecommendations | null>(null);
+  const [rulesRecs, setRulesRecs] = useState<SessionRecommendations | null>(null);
+  const [aiRecs, setAiRecs] = useState<SessionRecommendations | null>(null);
+  /** the set the coach has chosen; null: not yet (see `shown`) */
+  const [chosen, setChosen] = useState<RecommendationSet | null>(null);
+  const [askingAgain, setAskingAgain] = useState(false);
+  const [wish, setWish] = useState('');
+  const [askError, setAskError] = useState<string | null>(null);
   const [busyCard, setBusyCard] = useState<number | null>(null);
   const [newPresent, setNewPresent] = useState<number | null>(null);
   const [newWarnings, setNewWarnings] = useState<PlanWarning[]>([]);
@@ -112,8 +136,36 @@ export function SessionPage() {
     [sessionId, summaryReady, session?.participants_present],
   );
   useEffect(() => {
-    if (loadedRecs.data) setRecs(loadedRecs.data);
+    if (loadedRecs.data) setRulesRecs(loadedRecs.data);
   }, [loadedRecs.data]);
+
+  // the AI set: while preparing if there is one, later if the class uses it
+  const agent = useAgent(
+    sessionId,
+    session?.status === 'closed',
+    session?.participants_present ?? null,
+  );
+  const aiRunning = agent.state?.run?.status === 'running';
+  const aiWanted =
+    session?.status === 'closed'
+      ? (agent.state?.has_set ?? false)
+      : session?.recommendation_set === 'ai';
+  const loadedAi = useAsync(
+    () => (aiWanted ? getRecommendations(sessionId, 'ai') : Promise.resolve(null)),
+    [sessionId, aiWanted, aiRunning, session?.participants_present],
+  );
+  useEffect(() => {
+    setAiRecs(aiWanted ? loadedAi.data : null);
+  }, [aiWanted, loadedAi.data]);
+
+  // a run has ended while the page was open
+  const wasRunning = useRef(false);
+  useEffect(() => {
+    if (wasRunning.current && agent.state?.run?.status === 'done') {
+      notify('The AI set is ready', 'info');
+    }
+    wasRunning.current = aiRunning;
+  }, [aiRunning, agent.state, notify]);
 
   // closed in another tab or on another device: show the new state
   useEffect(() => {
@@ -143,8 +195,23 @@ export function SessionPage() {
 
   const open = session.status === 'open';
   const preparing = session.status === 'closed';
+  // while preparing: the coach's choice. Before it the AI set opens by itself, but never
+  // takes the place of a Rules set the coach is already deciding on
+  const suggested: RecommendationSet =
+    aiRecs && (decidedIn(aiRecs) > 0 || decidedIn(rulesRecs) === 0) ? 'ai' : 'rules';
+  let shown: RecommendationSet = session.recommendation_set;
+  if (preparing) shown = aiRecs ? (chosen ?? suggested) : 'rules';
+  const recs = shown === 'ai' ? aiRecs : rulesRecs;
   const cards = recs?.items ?? [];
-  const decidedCount = cards.filter((c) => c.decision !== null).length;
+  const decidedCount = decidedIn(rulesRecs) + decidedIn(aiRecs); // a new number resets both sets
+  const aiState = preparing && (rulesRecs?.items.length ?? 0) > 0 ? agent.state : null;
+  const lastFailed = Boolean(aiState?.run && failedTitle(aiState.run.status));
+  const showAiCard =
+    aiState !== null &&
+    (aiRunning || (aiState.is_available && (!aiState.has_set || askingAgain || lastFailed)));
+  let finishLabel = 'Finish preparation';
+  if (session.checkin_count === 0) finishLabel = 'Start class';
+  else if (aiRecs) finishLabel = shown === 'ai' ? 'Finish with AI set' : 'Finish with Rules set';
   const hint = preparing ? undecidedHint(cards) : null;
   const count = open ? live.count : session.checkin_count;
   const link = checkinLink(session.checkin_token);
@@ -168,17 +235,48 @@ export function SessionPage() {
     }
   }
 
+  function reloadSets() {
+    loadedRecs.reload();
+    loadedAi.reload();
+  }
+
+  async function askAi(text: string, confirmed: boolean) {
+    setWish(text);
+    if (!confirmed && decidedIn(aiRecs) > 0) {
+      openSheet('askAgain');
+      return;
+    }
+    setBusy(true);
+    setAskError(null);
+    try {
+      await agent.ask(text, confirmed);
+      setAskingAgain(false);
+      setSheet(null);
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.code === 'decisions_exist') {
+        setSheet('askAgain'); // decided meanwhile (another tab): ask first
+      } else {
+        setAskError(errorText(cause, 'AI could not be asked.'));
+        setSheet(null);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function onDecision(card: RecommendationCard, decision: Decision | null) {
     setBusyCard(card.id);
+    setChosen(shown); // the coach works on this set: it stays open
     try {
-      setRecs(
+      const saved =
         decision === null
           ? await undoDecision(sessionId, card.id)
-          : await decide(sessionId, card.id, decision),
-      );
+          : await decide(sessionId, card.id, decision);
+      if (saved.set === 'ai') setAiRecs(saved);
+      else setRulesRecs(saved);
     } catch (cause) {
       notify(errorText(cause, 'The decision could not be saved.'));
-      loadedRecs.reload(); // e.g. decided in another tab: show the current state
+      reloadSets(); // e.g. decided in another tab: show the current state
     } finally {
       setBusyCard(null);
     }
@@ -194,6 +292,8 @@ export function SessionPage() {
           ...(confirmed ? { confirm_recalculation: true } : {}),
         }),
       );
+      setChosen(null);
+      setAskingAgain(false);
       notify(confirmed ? 'Recommendations recalculated' : 'Number of people saved', 'info');
       setSheet(null);
     } catch (cause) {
@@ -213,7 +313,7 @@ export function SessionPage() {
     setBusy(true);
     setSheetError(null);
     try {
-      const result = await finishPreparation(sessionId, confirmWarnings);
+      const result = await finishPreparation(sessionId, shown, confirmWarnings);
       setSession(result.session);
       if (result.session.status === 'closed') {
         setNewWarnings(result.warnings);
@@ -227,7 +327,7 @@ export function SessionPage() {
       const text = errorText(cause, 'The preparation could not be finished.');
       if (sheet === 'warnings') setSheetError(text);
       else notify(text);
-      loadedRecs.reload();
+      reloadSets();
     } finally {
       setBusy(false);
     }
@@ -285,7 +385,11 @@ export function SessionPage() {
         <p className="notice">{notCompletedHint(session)}</p>
       )}
 
-      <div className="session-page__columns">
+      <div
+        className={
+          open ? 'session-page__columns' : 'session-page__columns session-page__columns--prepare'
+        }
+      >
         {open && (
           <section className="card count-card" aria-label="Check-ins">
             <span className="count-card__number" aria-live="polite">
@@ -335,6 +439,36 @@ export function SessionPage() {
               onRetry={summary.reload}
             />
           )}
+          {showAiCard && aiState && (
+            <AiCard
+              key={`${aiState.run?.id ?? 0}-${askingAgain}`}
+              run={aiState.run}
+              hasSet={aiState.has_set}
+              busy={busy}
+              error={askError}
+              onAsk={(text) => void askAi(text, false)}
+              onCancel={
+                askingAgain && !aiRunning
+                  ? () => {
+                      setAskingAgain(false);
+                      setAskError(null);
+                    }
+                  : undefined
+              }
+            />
+          )}
+        </div>
+        <div className="session-page__plan">
+          {preparing && aiRecs && (
+            <SuggestionSource
+              shown={shown}
+              ai={aiRecs}
+              onChange={setChosen}
+              onAskAgain={
+                aiState?.is_available && !showAiCard ? () => setAskingAgain(true) : undefined
+              }
+            />
+          )}
           {recs?.most_of_main_part_affected && (
             <p className="notice">
               Many exercises of the main part are affected. Consider another plan for this class.
@@ -359,7 +493,17 @@ export function SessionPage() {
               onUndo={(card) => void onDecision(card, null)}
             />
           )}
-          {!open && (plan.loading || loadedRecs.loading) && !recs && <SkeletonRows />}
+          {!open && (plan.loading || loadedRecs.loading || loadedAi.loading) && !recs && (
+            <SkeletonRows />
+          )}
+        </div>
+        <div className="session-page__foot">
+          {!preparing && shown === 'ai' && aiRecs?.agent?.wish && (
+            <div className="card source-card">
+              <WishAnswer ai={aiRecs} />
+            </div>
+          )}
+          {shown === 'ai' && aiRecs?.agent && <AiNotes notes={aiRecs.agent.notes} />}
 
           {preparing && recs && (
             <div className="session-page__close">
@@ -375,7 +519,7 @@ export function SessionPage() {
                 aria-describedby={hint ? 'finish-hint' : undefined}
                 onClick={() => void finish(false)}
               >
-                {session.checkin_count === 0 ? 'Start class' : 'Finish preparation'}
+                {finishLabel}
               </Button>
             </div>
           )}
@@ -492,6 +636,28 @@ export function SessionPage() {
             </Button>
             <Button variant="secondary" size="large" block onClick={() => setSheet(null)}>
               Keep {session.participants_present}
+            </Button>
+          </div>
+        </Dialog>
+      )}
+      {sheet === 'askAgain' && (
+        <Dialog title="Ask AI for a new set?" onClose={() => setSheet(null)}>
+          <p>
+            The new set replaces the present AI set. Your {plural(decidedIn(aiRecs), 'decision')} on
+            it will be reset. The Rules set stays as it is.
+          </p>
+          <div className="dialog__actions">
+            <Button
+              variant="dark"
+              size="large"
+              block
+              disabled={busy}
+              onClick={() => void askAi(wish, true)}
+            >
+              Ask AI again
+            </Button>
+            <Button variant="secondary" size="large" block onClick={() => setSheet(null)}>
+              Keep this set
             </Button>
           </div>
         </Dialog>

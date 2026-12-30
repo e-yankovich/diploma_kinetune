@@ -19,3 +19,5 @@ tzdata==2026.6
 # as signed JWT (MIT); proven libraries, no own crypto
 argon2-cffi==25.1.0
 PyJWT==2.15.1
+# language model of the recommendation agent (US4.4), official library, Apache-2.0
+openai==3.76.1

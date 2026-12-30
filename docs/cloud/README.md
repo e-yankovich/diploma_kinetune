@@ -230,6 +230,21 @@ created. To change one: `ALTER ROLE … PASSWORD …` in the database first, the
 `aws ssm put-parameter --name /kinetune/prod/<name> --type SecureString --overwrite --value …`
 in CloudShell, then deploy. Changing `jwt_secret` logs every coach out.
 
+### Key of the language model ("Ask AI")
+
+Optional: without it the platform works with the rules only. In CloudShell
+(`read -s` keeps the key out of the screen and the shell history):
+
+```bash
+read -rs OPENAI_KEY
+aws ssm put-parameter --name /kinetune/prod/openai_api_key --type SecureString --overwrite --value "$OPENAI_KEY"
+unset OPENAI_KEY
+```
+
+Then deploy: `scripts/fetch-ssm-secrets.sh` writes it to the server. To switch
+AI off, delete the parameter and deploy again. The spending limit is the
+prepaid balance at OpenAI with automatic recharge switched off.
+
 ## Requirements check (cloud-requirements)
 
 | Item | Where |

@@ -150,7 +150,7 @@ Unknown fields are refused with `422` in all of them. Details and examples: [pla
 
 ## SessionDetail
 
-All fields of SessionSummary, plus `checkin_token` (43 characters; the participant link is `/c/{checkin_token}`), `checkin_closed_at` (date-time \| null), `participants_present` (integer \| null) and `created_at`.
+All fields of SessionSummary, plus `checkin_token` (43 characters; the participant link is `/c/{checkin_token}`), `checkin_closed_at` (date-time \| null), `participants_present` (integer \| null), `recommendation_set` (`rules`, `ai`: the set the class uses, `rules` until the preparation is finished) and `created_at`.
 
 ## Session requests
 
@@ -167,7 +167,8 @@ All fields of SessionSummary, plus `checkin_token` (43 characters; the participa
 
 ## SessionRecommendations, RecommendationCard
 
-- **SessionRecommendations** (`GET /sessions/{id}/recommendations`): `session_id`, `status`, `base_count`, `checkin_count`, `most_of_main_part_affected`, `items` (RecommendationCard, class order, not paginated).
+- **SessionRecommendations** (`GET /sessions/{id}/recommendations`): `session_id`, `set` (`rules`, `ai`), `status`, `base_count`, `checkin_count`, `most_of_main_part_affected`, `items` (RecommendationCard, class order, not paginated), `agent` (AgentAnswer: `wish`, `wish_answer`, `notes`; AI set only).
+- **AgentState** (`GET`, `POST /sessions/{id}/agent`): `is_available`, `has_set`, `run` (AgentRunInfo: `id`, `status`, `wish`, `started_at`, `finished_at`, `steps` with `tool` and `is_error`).
 - **RecommendationCard**: `id`, `rule_id` (9, 10, 11), `form` ([RecommendationForm](#recommendationform)), `is_warning`, `place` (RecommendedPlace), `candidate` (RecommendedExercise or null for a warning), `candidate_reps_count`, `pair_candidate_reps_count`, `affected_count`, `factors` (FactorCount, strongest first), `explanation`, `explanation_source` (`template`, `llm`), `decision` ([Decision](#decision) or null).
 - **RecommendedPlace**: `plan_item_id`, `pair_plan_item_id` (the other side of a left/right pair or null), `phase`, `side`, `exercise` (RecommendedExercise), `reps_count`, `pair_reps_count`.
 - **RecommendedExercise**: `id`, `name`, `is_symmetric` (`false`: with `side: both` the sides alternate).

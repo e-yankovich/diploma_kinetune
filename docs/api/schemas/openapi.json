@@ -3,7 +3,7 @@
   "info": {
     "title": "Kinetune API",
     "description": "Hybrid recommendation system for adapting group training plans. Prototype slice: coach login and account settings, the exercise library (read-only) and the coach's plans (plan builder and plan check) and sessions (create, check-in link, close the check-in, aggregated check-in counts), and the public anonymous check-in form. Guides and examples: docs/api/ in the repository.",
-    "version": "0.17.0"
+    "version": "0.18.0"
   },
   "paths": {
     "/health": {
@@ -3167,7 +3167,7 @@
           "Sessions"
         ],
         "summary": "Recommendations of the session",
-        "description": "Calculated when the check-in is closed, and again when the number of participants present changes (the old ones and their decisions are then deleted). In class order, at most one per place of the plan (an item or a left/right pair), so the list is not paginated. Empty while the check-in is open and when there were no check-ins. `rule_id` 9 = alternative, 10 = replacement, 11 = warning without a candidate. Candidates come only from the library and keep the plan rules for any set of decisions.",
+        "description": "Calculated when the check-in is closed, and again when the number of participants present changes (the old ones and their decisions are then deleted). In class order, at most one per place of the plan (an item or a left/right pair), so the list is not paginated. Empty while the check-in is open and when there were no check-ins. `rule_id` 9 = alternative, 10 = replacement, 11 = warning without a candidate. Candidates come only from the library and keep the plan rules for any set of decisions. `set=ai` gives the set of the agent: the same places, the exercise and the text chosen by the agent, and how it differs from the Rules set; 404 when the session has none.",
         "operationId": "recommendations_api_v1_sessions__session_id__recommendations_get",
         "security": [
           {
@@ -3184,6 +3184,17 @@
               "exclusiveMinimum": 0,
               "title": "Session Id"
             }
+          },
+          {
+            "name": "set",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/RecommendationSet",
+              "description": "Which set; they are never mixed",
+              "default": "rules"
+            },
+            "description": "Which set; they are never mixed"
           }
         ],
         "responses": {
@@ -3249,6 +3260,222 @@
           },
           "404": {
             "description": "The resource does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sessions/{session_id}/agent": {
+      "get": {
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "State of the recommendation agent",
+        "description": "Whether AI recommendations are available, whether the session has an AI set, and the latest run with its steps. The coach's screen polls it every 2 s while a run is `running`.",
+        "operationId": "agent_state_api_v1_sessions__session_id__agent_get",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "POST, PATCH or DELETE sent by a page of another site (origin_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached; see the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid parameter or request body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "Ask the agent for its set of recommendations",
+        "description": "Starts a run in the background (at most 30 s) and answers at once; follow it with `GET /sessions/{session_id}/agent`. The agent chooses only among the exercises the rules allow. The Rules set stays as it is, whatever happens. A new set replaces the earlier AI set: if the coach has decided on it, 409 `decisions_exist` unless `confirm_replace` is true. Other 409: `session_not_editable`, `nothing_to_recommend`, `agent_running`. 429 after 10 runs in an hour. 503 `ai_unavailable`: no language model is configured.",
+        "operationId": "start_agent_api_v1_sessions__session_id__agent_post",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Session Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentStart"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid coach authentication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "POST, PATCH or DELETE sent by a page of another site (origin_not_allowed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached; see the Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid parameter or request body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The current state does not allow it (e.g. plan_locked)",
             "content": {
               "application/json": {
                 "schema": {
@@ -3512,7 +3739,7 @@
           "Sessions"
         ],
         "summary": "Finish preparation (the class starts)",
-        "description": "closed -> reviewed. Every recommendation needs a decision (409 `recommendations_undecided`). Then the concrete plan of the session is checked by BR1–BR8 once more; `warnings` lists what the plan itself did not have. With new warnings the session stays `closed` until the request is sent with `confirm_warnings: true` (\"Finish anyway\"). From now on the decisions and the number of participants present are fixed.",
+        "description": "closed -> reviewed with one set of recommendations (`recommendation_set`: rules or ai; 409 `ai_set_missing`). Every recommendation of this set needs a decision (409 `recommendations_undecided`); the other set does not count. Then the concrete plan of the session is checked by BR1–BR8 once more; `warnings` lists what the plan itself did not have. With new warnings the session stays `closed` until the request is sent with `confirm_warnings: true` (\"Finish anyway\"). From now on the decisions and the number of participants present are fixed.",
         "operationId": "finish_preparation_api_v1_sessions__session_id__finish_preparation_post",
         "security": [
           {
@@ -4367,6 +4594,199 @@
         ],
         "title": "AccountUpdate",
         "description": "Settings: the e-mail is read-only, so it is not a field (an unknown field is 422)."
+      },
+      "AgentAnswer": {
+        "properties": {
+          "wish": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wish",
+            "description": "What the coach asked to consider"
+          },
+          "wish_answer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wish Answer",
+            "description": "How the agent took the wish into account"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes",
+            "description": "Hints about the whole class; they change nothing in the plan"
+          }
+        },
+        "type": "object",
+        "required": [
+          "wish",
+          "wish_answer",
+          "notes"
+        ],
+        "title": "AgentAnswer"
+      },
+      "AgentRunInfo": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AgentRunStatus",
+            "description": "running; done: the AI set is ready; timeout, step_limit, error: no new set; outdated: the class changed while the agent worked"
+          },
+          "wish": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wish"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/AgentStep"
+            },
+            "type": "array",
+            "title": "Steps",
+            "description": "The tool calls so far, in order"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "wish",
+          "started_at",
+          "finished_at",
+          "steps"
+        ],
+        "title": "AgentRunInfo"
+      },
+      "AgentRunStatus": {
+        "type": "string",
+        "enum": [
+          "running",
+          "done",
+          "timeout",
+          "step_limit",
+          "error",
+          "outdated"
+        ],
+        "title": "AgentRunStatus"
+      },
+      "AgentStart": {
+        "properties": {
+          "wish": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wish",
+            "description": "Optional: what the agent should consider today, in plain words. It is sent to the language model, so it must not name people or describe their health"
+          },
+          "confirm_replace": {
+            "type": "boolean",
+            "title": "Confirm Replace",
+            "description": "The coach agrees to lose the decisions on the present AI set",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AgentStart"
+      },
+      "AgentState": {
+        "properties": {
+          "is_available": {
+            "type": "boolean",
+            "title": "Is Available",
+            "description": "false: no language model is configured, only the Rules set"
+          },
+          "has_set": {
+            "type": "boolean",
+            "title": "Has Set",
+            "description": "The session has an AI set (also from an earlier run)"
+          },
+          "run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AgentRunInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The latest run"
+          }
+        },
+        "type": "object",
+        "required": [
+          "is_available",
+          "has_set",
+          "run"
+        ],
+        "title": "AgentState"
+      },
+      "AgentStep": {
+        "properties": {
+          "tool": {
+            "type": "string",
+            "title": "Tool",
+            "examples": [
+              "get_group_report"
+            ]
+          },
+          "is_error": {
+            "type": "boolean",
+            "title": "Is Error",
+            "description": "The call was refused; the agent corrects it"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tool",
+          "is_error"
+        ],
+        "title": "AgentStep"
       },
       "BodyAreaOut": {
         "properties": {
@@ -6429,6 +6849,11 @@
             "title": "Confirm Warnings",
             "description": "\"Finish anyway\": the coach has seen the new warnings of the session plan",
             "default": false
+          },
+          "recommendation_set": {
+            "$ref": "#/components/schemas/RecommendationSet",
+            "description": "The set the class uses; only its recommendations need decisions",
+            "default": "rules"
           }
         },
         "additionalProperties": false,
@@ -6544,6 +6969,29 @@
               }
             ],
             "description": "null while the coach has not decided"
+          },
+          "same_as_rules": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Same As Rules",
+            "description": "AI set only: the Rules set has the same exercise at this place"
+          },
+          "rules_candidate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecommendedExercise"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "AI set only: what the Rules set suggests here, if it is different"
           }
         },
         "type": "object",
@@ -6571,6 +7019,14 @@
           "replacement"
         ],
         "title": "RecommendationForm"
+      },
+      "RecommendationSet": {
+        "type": "string",
+        "enum": [
+          "rules",
+          "ai"
+        ],
+        "title": "RecommendationSet"
       },
       "RecommendedExercise": {
         "properties": {
@@ -6803,6 +7259,10 @@
             "title": "Participants Present",
             "description": "Entered when the check-in is closed"
           },
+          "recommendation_set": {
+            "$ref": "#/components/schemas/RecommendationSet",
+            "description": "The set of recommendations the class uses, chosen when the preparation is finished; rules until then"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -6822,6 +7282,7 @@
           "checkin_token",
           "checkin_closed_at",
           "participants_present",
+          "recommendation_set",
           "created_at"
         ],
         "title": "SessionDetail"
@@ -6884,6 +7345,11 @@
             "type": "integer",
             "title": "Session Id"
           },
+          "set": {
+            "$ref": "#/components/schemas/RecommendationSet",
+            "description": "The set of this answer; sets are never mixed",
+            "default": "rules"
+          },
           "status": {
             "$ref": "#/components/schemas/SessionStatus"
           },
@@ -6909,6 +7375,17 @@
             },
             "type": "array",
             "title": "Items"
+          },
+          "agent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AgentAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "AI set only"
           }
         },
         "type": "object",

@@ -2,6 +2,7 @@
 
 import pytest
 
+from app.core.rate_limit import AGENT_RUNS_PER_HOUR
 from app.repositories.session_repository import ClassExerciseRow, ClassItemRow, ClassVersionRow
 from tests.fakes import card
 
@@ -21,6 +22,8 @@ PROTECTED = [
     ("POST", "/api/v1/sessions/1/finish-preparation"),
     ("GET", "/api/v1/sessions/1/plan"),
     ("POST", "/api/v1/sessions/1/finish"),
+    ("GET", "/api/v1/sessions/1/agent"),
+    ("POST", "/api/v1/sessions/1/agent"),
 ]
 NEW = {"plan_id": 3, "group_name": "Evening flow", "starts_at": "2026-12-22T19:00:00+02:00"}
 
@@ -167,6 +170,8 @@ class TestRecommendations:
         assert body["items"] == [] and body["most_of_main_part_affected"] is False
         assert set(body) == {
             "session_id",
+            "set",
+            "agent",
             "status",
             "base_count",
             "checkin_count",
@@ -279,3 +284,58 @@ class TestFinishClass:
     @pytest.mark.parametrize("body", [{"participants_present": 0}, {"participants_present": 201}, {"x": 1}])
     def test_invalid_body_is_422(self, client, body):
         assert client.post("/api/v1/sessions/2/finish", json=body).status_code == 422
+
+
+class TestAgent:
+    """The endpoints of the agent; the run itself is in test_agent_service.py."""
+
+    URL = "/api/v1/sessions/1/agent"
+
+    @pytest.fixture(autouse=True)
+    def closed_with_a_card(self, client, recommendations):
+        client.post("/api/v1/sessions/1/close", json={"participants_present": 4})
+        recommendations.rows[1] = [card(7, 1)]
+
+    def test_without_a_language_model(self, client):
+        assert client.get(self.URL).json() == {"is_available": False, "has_set": False, "run": None}
+        answer = client.post(self.URL, json={})
+        assert answer.status_code == 503 and answer.json()["error"]["code"] == "ai_unavailable"
+
+    def test_start_and_watch(self, client, with_agent):
+        answer = client.post(self.URL, json={"wish": "  Stay on   the mat "})
+        assert answer.status_code == 202 and with_agent == [1]
+        assert answer.json()["run"]["status"] == "running"
+        run = client.get(self.URL).json()["run"]
+        assert (run["id"], run["wish"], run["steps"]) == (1, "Stay on the mat", [])
+        again = client.post(self.URL, json={})
+        assert again.status_code == 409 and again.json()["error"]["code"] == "agent_running"
+
+    @pytest.mark.parametrize("body", [{"wish": "x" * 301}, {"wish": "a\u0000b"}, {"wish": 5}, {"model": "x"}])
+    def test_invalid_body_is_422(self, client, with_agent, body):
+        assert client.post(self.URL, json=body).status_code == 422
+        assert with_agent == []
+
+    def test_an_empty_wish_is_no_wish(self, client, with_agent):
+        assert client.post(self.URL, json={"wish": "   "}).json()["run"]["wish"] is None
+
+    def test_limit_per_coach(self, client, app, with_agent):
+        for _ in range(AGENT_RUNS_PER_HOUR):
+            app.state.rate_limits.agent.hit("coach:2")
+        answer = client.post(self.URL, json={})
+        assert answer.status_code == 429 and int(answer.headers["Retry-After"]) > 0
+
+    def test_the_ai_list_and_finishing_with_it(self, client, recommendations):
+        url = "/api/v1/sessions/1/recommendations"
+        assert client.get(url, params={"set": "ai"}).status_code == 404
+        assert client.get(url, params={"set": "both"}).status_code == 422
+        finish = "/api/v1/sessions/1/finish-preparation"
+        missing = client.post(finish, json={"recommendation_set": "ai"})
+        assert missing.status_code == 409 and missing.json()["error"]["code"] == "ai_set_missing"
+
+        recommendations.ai_rows[1] = [card(20, 1)]
+        body = client.get(url, params={"set": "ai"}).json()
+        assert body["set"] == "ai" and body["items"][0]["same_as_rules"] is True
+        client.post(f"{url}/20/decision", json={"decision": "accepted"})
+        finished = client.post(finish, json={"recommendation_set": "ai"})
+        assert finished.status_code == 200
+        assert finished.json()["session"]["recommendation_set"] == "ai"

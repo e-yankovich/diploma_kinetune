@@ -25,6 +25,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 from app.core.errors import (
+    AiSetMissingError,
     CheckinClosedError,
     DecisionsExistError,
     InvalidValueError,
@@ -53,6 +54,7 @@ from app.schemas.session import (
     ClassVersion,
     DiscomfortCount,
     PreparationFinishResult,
+    RecommendationSet,
     SessionClassPlan,
     SessionCreate,
     SessionDetail,
@@ -149,6 +151,7 @@ class SessionService:
             checkin_token=row.checkin_token,
             checkin_closed_at=row.checkin_closed_at,
             participants_present=row.participants_present,
+            recommendation_set=row.recommendation_set,
             created_at=row.created_at,
         )
 
@@ -301,9 +304,14 @@ class SessionService:
         return await self.get_session(coach_id, session_id)
 
     async def finish_preparation(
-        self, coach_id: int, session_id: int, confirm_warnings: bool
+        self,
+        coach_id: int,
+        session_id: int,
+        confirm_warnings: bool,
+        which: RecommendationSet = RecommendationSet.RULES,
     ) -> PreparationFinishResult:
-        """closed -> reviewed ("Finish preparation" = the class starts). Every recommendation needs a
+        """closed -> reviewed ("Finish preparation" = the class starts) with one set of
+        recommendations, Rules or AI. Every recommendation of this set needs a
         decision (DQ32), then the concrete plan is checked by BR1–BR8 once more (a safety net). New
         warnings keep the session closed until the coach confirms them ("Finish anyway"). From now
         on the decisions and the number present are fixed."""
@@ -313,13 +321,20 @@ class SessionService:
             raise SessionNotEditableError(f"Close the check-in of session {session_id} first")
         if status != SessionStatus.CLOSED:
             raise SessionNotEditableError(f"The preparation of session {session_id} is already finished")
-        undecided = await self._recommendations.undecided_count(session_id)
+        if which == RecommendationSet.AI and not await self._recommendations.has_ai_set(session_id):
+            raise AiSetMissingError(session_id)
+        undecided = await self._recommendations.undecided_count(session_id, which)
         if undecided:
             raise RecommendationsUndecidedError(undecided)
+        # first the set: the concrete plan checked below is made of its accepted recommendations.
+        # Saved only if the preparation is finished here
+        await self._repo.update_session(session_id, {"recommendation_set": which.value})
         warnings = await self._recommendations.new_session_warnings(session_id, session.plan_id)
         if not warnings or confirm_warnings:
             await self._repo.update_session(session_id, {"status": SessionStatus.REVIEWED.value})
             await self._repo.commit()
+        else:
+            await self._repo.rollback()
         return PreparationFinishResult(
             session=await self.get_session(coach_id, session_id), warnings=warnings
         )

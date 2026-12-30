@@ -1,11 +1,13 @@
 // Sessions service: one function per API endpoint (docs/api/reference/sessions.md).
 import type {
+  AgentState,
   CheckinCount,
   CheckinSummary,
   Decision,
   Page,
   PlanSummary,
   PreparationFinishResult,
+  RecommendationSet,
   SessionClassPlan,
   SessionDetail,
   SessionRecommendations,
@@ -75,12 +77,31 @@ export function getCheckinSummary(id: number): Promise<CheckinSummary> {
   return apiGet<CheckinSummary>(`/sessions/${id}/checkins/summary`);
 }
 
-/** The recommendations of the session in class order (empty while the check-in is open). */
-export function getRecommendations(id: number): Promise<SessionRecommendations> {
-  return apiGet<SessionRecommendations>(`/sessions/${id}/recommendations`);
+/** One set of recommendations in class order (empty while the check-in is open). */
+export function getRecommendations(
+  id: number,
+  set: RecommendationSet = 'rules',
+): Promise<SessionRecommendations> {
+  return apiGet<SessionRecommendations>(
+    `/sessions/${id}/recommendations`,
+    set === 'ai' ? { set } : {},
+  );
 }
 
-/** Accept or decline one card; the answer is the whole list. */
+/** Is AI available, does the session have an AI set, how far is the latest run. */
+export function getAgentState(id: number): Promise<AgentState> {
+  return apiGet<AgentState>(`/sessions/${id}/agent`);
+}
+
+/** "Ask AI": starts a run in the background and answers at once. */
+export function askAgent(id: number, wish: string, confirmReplace = false): Promise<AgentState> {
+  return apiPost<AgentState>(`/sessions/${id}/agent`, {
+    wish: wish.trim() || null,
+    confirm_replace: confirmReplace,
+  });
+}
+
+/** Accept or decline one card; the answer is the whole list of its set. */
 export function decide(
   sessionId: number,
   recommendationId: number,
@@ -102,12 +123,14 @@ export function undoDecision(
   );
 }
 
-/** closed -> reviewed; new warnings of the session plan wait for confirmWarnings. */
+/** closed -> reviewed with one set of recommendations; new warnings of the session plan wait for confirmWarnings. */
 export function finishPreparation(
   id: number,
+  set: RecommendationSet,
   confirmWarnings = false,
 ): Promise<PreparationFinishResult> {
   return apiPost<PreparationFinishResult>(`/sessions/${id}/finish-preparation`, {
+    recommendation_set: set,
     confirm_warnings: confirmWarnings,
   });
 }

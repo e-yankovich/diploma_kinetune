@@ -1,11 +1,14 @@
 """FastAPI application factory."""
 
 import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
 from app.api import health
 from app.api.v1 import auth, checkin, exercises, groups, plans, sessions
+from app.core.config import get_settings
 from app.core.error_handlers import register_error_handlers
 from app.core.logging import RequestLogMiddleware, configure_logging
 from app.core.metrics import APP_INFO, METRICS_PATH, MetricsMiddleware, metrics_endpoint
@@ -14,11 +17,28 @@ from app.core.rate_limit import RateLimits
 API_PREFIX = "/api/v1"
 
 
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Connects the language model of the agent when a key is configured."""
+    settings = get_settings()
+    if not settings.openai_api_key:
+        yield
+        return
+    # imported here: without a key the library takes no memory
+    from app.services.llm_openai import OpenAiClient
+
+    client = OpenAiClient(settings.openai_api_key, settings.openai_model, settings.openai_effort)
+    app.state.llm = client
+    yield
+    await client.close()
+
+
 def create_app() -> FastAPI:
     configure_logging(os.environ.get("LOG_LEVEL", "INFO"))
     app = FastAPI(
+        lifespan=lifespan,
         title="Kinetune API",
-        version="0.17.0",
+        version="0.18.0",
         description=(
             "Hybrid recommendation system for adapting group training plans. "
             "Prototype slice: coach login and account settings, the exercise library (read-only) "
@@ -45,6 +65,9 @@ def create_app() -> FastAPI:
     )
     # per coach account and per login e-mail, in this process (app.core.rate_limit)
     app.state.rate_limits = RateLimits()
+    # the language model of the agent; None without a key (lifespan): only the Rules set
+    app.state.llm = None
+    app.state.agent_tasks = set()
     app.add_middleware(RequestLogMiddleware)
     app.add_middleware(MetricsMiddleware)
     register_error_handlers(app)

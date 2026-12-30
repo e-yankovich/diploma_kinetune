@@ -4,14 +4,18 @@ Each test builds a small library around one rule decided on 17 or 29 Dec 2026
 (docs/business-rules.md, "Recommendation details").
 """
 
+import pytest
+
 from app.services.recommendation_engine import (
     Counts,
     Edge,
+    Fixed,
     RecExercise,
     RecItem,
     factors_text,
     most_of_main_part_affected,
     recommend,
+    walk,
 )
 
 KNEE, HIPS, BACK = 9, 5, 6
@@ -443,6 +447,57 @@ class TestRepetitions:
         found = run(items, [a, b, a2, b2], counts(knee=1), target=9)
         # the first longer: 750 s fits; both longer: 900 s -> the second gets 4 reps (810 s)
         assert [r.reps for r in found] == [5, 4]
+
+
+class TestWalk:
+    """All allowed candidates of a place, and another choice among them."""
+
+    lunge = ex(1, "Lunge", loads={KNEE: "high"})
+    squat = ex(2, "Squat", loads={KNEE: "high"})
+    best = ex(3, "A stretch")
+    second = ex(4, "B stretch")
+    sore = ex(5, "C stretch", loads={KNEE: "high"})
+    other = ex(6, "D stretch", families=(9,), muscles=(9,))
+
+    def walk(self, items, c, **options):
+        exercises = (self.lunge, self.squat, self.best, self.second, self.sore, self.other)
+        library = {e.id: e for e in exercises}
+        return walk(items, library, [], c, None, TEMPLATES, AREAS, **options)
+
+    def test_every_allowed_candidate_best_first(self):
+        (place,) = self.walk([item(1, 1)], counts(knee=5))
+        assert [o.candidate_id for o in place.options] == [3, 4]
+        assert place.selected is place.options[0]
+        assert place.refused_id is None
+
+    def test_another_allowed_choice_is_taken_with_its_own_explanation(self):
+        (place,) = self.walk([item(1, 1)], counts(knee=5), choices={1: 4})
+        assert (place.selected.candidate_id, place.refused_id) == (4, None)
+        assert "B stretch" in place.selected.explanation
+
+    @pytest.mark.parametrize("wanted", [5, 6, 2, 777], ids=["sore", "other goal", "in plan", "unknown"])
+    def test_a_choice_outside_the_allowed_ones_is_refused(self, wanted):
+        (place,) = self.walk([item(1, 1), item(2, 2)], counts(knee=5), choices={1: wanted})[:1]
+        assert (place.selected.candidate_id, place.refused_id) == (3, wanted)
+
+    def test_a_choice_changes_what_is_allowed_below(self):
+        items = [item(1, 1), item(2, 2)]
+        first, below = self.walk(items, counts(knee=5), choices={1: 4})
+        assert [o.candidate_id for o in below.options] == [3]
+        first, below = self.walk(items, counts(knee=5), choices={1: 4, 2: 4})
+        assert (below.selected.candidate_id, below.refused_id) == (3, 4)
+
+    def test_a_decided_place_stays_and_counts_for_the_places_above(self):
+        items = [item(1, 1), item(2, 2)]
+        fixed = {2: Fixed(candidate_id=3, reps=10, form="replacement")}
+        (place,) = self.walk(items, counts(knee=5), fixed=fixed)
+        assert place.selected.plan_item_id == 1
+        assert [o.candidate_id for o in place.options] == [4]
+
+    def test_a_choice_where_nothing_fits_stays_a_warning(self):
+        items = [item(1, 1), item(2, 2), item(3, 3), item(4, 4)]
+        (place, _) = self.walk(items, counts(knee=5), choices={1: 3})
+        assert (place.options, place.selected.rule_id, place.refused_id) == ([], 11, 3)
 
 
 def test_factors_text_and_the_main_part_notice():

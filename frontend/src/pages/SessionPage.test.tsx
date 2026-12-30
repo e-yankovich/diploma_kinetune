@@ -3,7 +3,11 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CHECKIN_POLL_MS } from '../hooks/useSessions';
+import { AGENT_POLL_MS } from '../hooks/useAgent';
 import {
+  agentRun,
+  agentState,
+  aiRecommendations,
   checkinSummary,
   planDetail,
   sessionDetail,
@@ -16,7 +20,12 @@ import { SessionQrPage } from './SessionQrPage';
 const open = sessionDetail({ display_status: 'checkin_open', checkin_count: 7 });
 const ROUTE = '/sessions/:id';
 // after closing the page loads the class plan and the recommendations
+const noAi: [RegExp, () => Response] = [
+  /GET .*\/sessions\/4\/agent$/,
+  () => jsonResponse(agentState({ is_available: false })),
+];
 const noRecommendations: [RegExp, () => Response][] = [
+  noAi,
   [/GET \/api\/v1\/plans\/1$/, () => jsonResponse(planDetail({ id: 1 }))],
   [/\/sessions\/4\/recommendations$/, () => jsonResponse(sessionRecommendations({ items: [] }))],
 ];
@@ -227,6 +236,7 @@ describe('SessionPage', () => {
         ],
         [/\/sessions\/4\/checkins\/summary$/, () => jsonResponse(summary())],
         [/GET \/api\/v1\/plans\/1$/, () => jsonResponse(planDetail({ id: 1 }))],
+        noAi,
         [/\/sessions\/4\/recommendations$/, () => jsonResponse(recs)],
         [/\/sessions\/4$/, () => jsonResponse(closed())],
       ]);
@@ -299,7 +309,10 @@ describe('SessionPage', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Finish preparation' }));
       expect(await screen.findByText('Preparation finished')).toBeInTheDocument();
       const done = fetchMock.mock.calls.find(([url]) => String(url).endsWith('finish-preparation'));
-      expect(JSON.parse(String(done?.[1]?.body))).toEqual({ confirm_warnings: false });
+      expect(JSON.parse(String(done?.[1]?.body))).toEqual({
+        recommendation_set: 'rules',
+        confirm_warnings: false,
+      });
       // the class starts: the class view opens
       expect(screen.getByText('other page')).toBeInTheDocument();
     });
@@ -312,6 +325,7 @@ describe('SessionPage', () => {
         [/PATCH \/api\/v1\/sessions\/4$/, () => jsonResponse(closed({ participants_present: 9 }))],
         [/\/sessions\/4\/checkins\/summary$/, () => jsonResponse(summary())],
         [/GET \/api\/v1\/plans\/1$/, () => jsonResponse(planDetail({ id: 1 }))],
+        noAi,
         [/\/sessions\/4\/recommendations$/, () => jsonResponse(recs)],
         [/\/sessions\/4$/, () => jsonResponse(closed())],
       ]);
@@ -371,6 +385,7 @@ describe('SessionPage', () => {
         ],
         [/\/sessions\/4\/checkins\/summary$/, () => jsonResponse(summary())],
         [/GET \/api\/v1\/plans\/1$/, () => jsonResponse(planDetail({ id: 1 }))],
+        noAi,
         [/\/sessions\/4\/recommendations$/, () => jsonResponse(recs)],
         [/\/sessions\/4$/, () => jsonResponse(closed())],
       ]);
@@ -386,7 +401,240 @@ describe('SessionPage', () => {
       expect(sheet.getByText('Warm up the hips before this stretch.')).toBeInTheDocument();
       await userEvent.click(sheet.getByRole('button', { name: 'Finish anyway' }));
       expect(await screen.findByText('Preparation finished')).toBeInTheDocument();
-      expect(bodies).toEqual([{ confirm_warnings: false }, { confirm_warnings: true }]);
+      expect(bodies).toEqual([
+        { recommendation_set: 'rules', confirm_warnings: false },
+        { recommendation_set: 'rules', confirm_warnings: true },
+      ]);
+    });
+
+    describe('Rules and AI', () => {
+      /** Session 4 with 2 cards; `server` changes what the next requests answer. */
+      function setup(server: {
+        agent: ReturnType<typeof agentState>;
+        rules?: ReturnType<typeof sessionRecommendations>;
+        ai?: ReturnType<typeof aiRecommendations>;
+        session?: ReturnType<typeof closed>;
+        ask?: (body: { wish: string | null; confirm_replace: boolean }) => Response;
+      }) {
+        const decideAll = (decision: 'accepted') => {
+          server.ai = aiRecommendations({
+            items: aiRecommendations().items.map((c) => ({ ...c, decision })),
+          });
+        };
+        const fetchMock = mockFetch([
+          [/GET .*\/sessions\/4\/agent$/, () => jsonResponse(server.agent)],
+          [
+            /POST .*\/sessions\/4\/agent$/,
+            (init) =>
+              server.ask?.(JSON.parse(String(init?.body))) ?? jsonResponse(server.agent, 202),
+          ],
+          [
+            /POST .*\/recommendations\/13\d\/decision$/,
+            () => {
+              decideAll('accepted');
+              return jsonResponse(server.ai);
+            },
+          ],
+          [
+            /POST .*\/sessions\/4\/finish-preparation$/,
+            () =>
+              jsonResponse({
+                session: closed({
+                  status: 'reviewed',
+                  display_status: 'ready',
+                  recommendation_set: 'ai',
+                }),
+                warnings: [],
+              }),
+          ],
+          [/\/sessions\/4\/checkins\/summary$/, () => jsonResponse(summary())],
+          [/GET \/api\/v1\/plans\/1$/, () => jsonResponse(planDetail({ id: 1 }))],
+          [
+            /\/sessions\/4\/recommendations\?set=ai$/,
+            () => jsonResponse(server.ai ?? aiRecommendations()),
+          ],
+          [
+            /\/sessions\/4\/recommendations$/,
+            () => jsonResponse(server.rules ?? sessionRecommendations()),
+          ],
+          [/\/sessions\/4$/, () => jsonResponse(server.session ?? closed())],
+        ]);
+        renderAt('/sessions/4', ROUTE, <SessionPage />);
+        return fetchMock;
+      }
+
+      const ready = () => agentState({ has_set: true, run: agentRun({ status: 'done' }) });
+
+      it('shows no AI card when AI is not available', async () => {
+        setup({ agent: agentState({ is_available: false }) });
+        await screen.findByText('0 of 2 decided');
+        expect(screen.queryByRole('button', { name: 'Ask AI' })).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Finish preparation' })).toBeInTheDocument();
+      });
+
+      it('asks with a wish, shows the steps, opens the AI set and finishes with it', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+        const bodies: unknown[] = [];
+        const server: Parameters<typeof setup>[0] = {
+          agent: agentState(),
+          ask: (body) => {
+            bodies.push(body);
+            server.agent = agentState({ run: agentRun({ wish: body.wish }) });
+            return jsonResponse(server.agent, 202);
+          },
+        };
+        const fetchMock = setup(server);
+        await user.type(
+          await screen.findByLabelText(/Anything AI should consider/),
+          'I want everyone to stay on the mat',
+        );
+        expect(screen.getByText(/Don’t write names or health details/)).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Ask AI' }));
+
+        expect(
+          await screen.findByRole('heading', { name: 'AI is preparing its set' }),
+        ).toBeInTheDocument();
+        expect(bodies).toEqual([
+          { wish: 'I want everyone to stay on the mat', confirm_replace: false },
+        ]);
+        expect(screen.getByText('Reading what the group reported')).toBeInTheDocument();
+        // the Rules set stays usable
+        expect(screen.getByRole('button', { name: 'Accept' })).toBeEnabled();
+
+        const step = (tool: string) => ({ tool, is_error: false });
+        server.agent = agentState({
+          run: agentRun({ steps: [step('get_group_report'), step('get_allowed_exercises')] }),
+        });
+        await act(() => vi.advanceTimersByTimeAsync(AGENT_POLL_MS));
+        expect(await screen.findByText('Found the allowed exercises')).toBeInTheDocument();
+        expect(screen.getByText('Checking the set against the plan rules')).toBeInTheDocument();
+
+        server.agent = ready();
+        await act(() => vi.advanceTimersByTimeAsync(AGENT_POLL_MS));
+        expect(await screen.findByText('The AI set is ready')).toBeInTheDocument();
+        expect(await screen.findByRole('button', { name: 'AI' })).toHaveAttribute(
+          'aria-pressed',
+          'true',
+        );
+        expect(
+          screen.getByText(
+            'AI chooses only from exercises the rules allow. 1 of 2 suggestions differs from Rules.',
+          ),
+        ).toBeInTheDocument();
+        expect(screen.getByText(/You asked: “I want everyone/)).toBeInTheDocument();
+        expect(
+          screen.getByText('Every suggested exercise is done sitting or lying.'),
+        ).toBeInTheDocument();
+        // only the card with another exercise has the mark
+        expect(screen.getAllByText('Different from Rules')).toHaveLength(1);
+        expect(screen.queryByText('Same as Rules')).not.toBeInTheDocument();
+        expect(
+          screen.getByText('Rules suggest: Supine Hamstring Stretch – Static'),
+        ).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'Notes from AI' })).toBeInTheDocument();
+
+        // the Rules set is untouched
+        await user.click(screen.getByRole('button', { name: 'Rules' }));
+        expect(screen.getByText('Supine Hamstring Stretch – Static')).toBeInTheDocument();
+        expect(screen.queryByText('Notes from AI')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Finish with Rules set' })).toBeDisabled();
+
+        await user.click(screen.getByRole('button', { name: 'AI' }));
+        await user.click(screen.getByRole('button', { name: 'Accept' }));
+        await screen.findByText('2 of 2 decided');
+        await user.click(screen.getByRole('button', { name: 'Finish with AI set' }));
+        expect(await screen.findByText('Preparation finished')).toBeInTheDocument();
+        const done = fetchMock.mock.calls.find(([url]) =>
+          String(url).endsWith('finish-preparation'),
+        );
+        expect(JSON.parse(String(done?.[1]?.body))).toEqual({
+          recommendation_set: 'ai',
+          confirm_warnings: false,
+        });
+      });
+
+      it('does not take the place of a Rules set with decisions', async () => {
+        setup({
+          agent: ready(),
+          rules: sessionRecommendations({
+            items: sessionRecommendations().items.map((c) => ({ ...c, decision: 'accepted' })),
+          }),
+        });
+        expect(await screen.findByRole('button', { name: 'Rules' })).toHaveAttribute(
+          'aria-pressed',
+          'true',
+        );
+        expect(screen.getByRole('button', { name: 'Finish with Rules set' })).toBeEnabled();
+      });
+
+      it('says when AI did not answer; the same wish can be sent again', async () => {
+        const bodies: unknown[] = [];
+        setup({
+          agent: agentState({ run: agentRun({ status: 'timeout', wish: 'Front split today' }) }),
+          ask: (body) => {
+            bodies.push(body);
+            return jsonResponse(
+              { error: { code: 'too_many_requests', message: 'Too many requests. Try later.' } },
+              429,
+            );
+          },
+        });
+        expect(
+          await screen.findByRole('heading', { name: 'AI did not answer in time' }),
+        ).toBeInTheDocument();
+        expect(screen.getByText('Nothing is lost: the Rules set is complete.')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Finish preparation' })).toBeInTheDocument();
+        await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+        expect(bodies).toEqual([{ wish: 'Front split today', confirm_replace: false }]);
+        expect(await screen.findByRole('alert')).toHaveTextContent('Too many requests');
+      });
+
+      it('asks before a new AI set resets the decisions on the present one', async () => {
+        const bodies: unknown[] = [];
+        const server: Parameters<typeof setup>[0] = {
+          agent: ready(),
+          ai: aiRecommendations({
+            items: aiRecommendations().items.map((c) => ({ ...c, decision: 'accepted' })),
+          }),
+          ask: (body) => {
+            bodies.push(body);
+            server.agent = agentState({ has_set: true, run: agentRun({ id: 10 }) });
+            return jsonResponse(server.agent, 202);
+          },
+        };
+        setup(server);
+        await userEvent.click(await screen.findByRole('button', { name: 'Ask AI again' }));
+        const field = screen.getByLabelText(/Anything AI should consider/);
+        expect(field).toHaveFocus();
+        await userEvent.type(field, 'Shorter');
+        await userEvent.click(screen.getByRole('button', { name: 'Ask AI' }));
+        expect(bodies).toEqual([]);
+        const dialog = within(screen.getByRole('dialog', { name: 'Ask AI for a new set?' }));
+        expect(dialog.getByText(/Your 2 decisions on it will be reset/)).toBeInTheDocument();
+        await userEvent.click(dialog.getByRole('button', { name: 'Ask AI again' }));
+        expect(bodies).toEqual([{ wish: 'Shorter', confirm_replace: true }]);
+        expect(
+          await screen.findByRole('heading', { name: 'AI is preparing its set' }),
+        ).toBeInTheDocument();
+      });
+
+      it('shows the set the class used after the preparation', async () => {
+        const fetchMock = setup({
+          agent: agentState(),
+          session: closed({
+            status: 'reviewed',
+            display_status: 'ready',
+            recommendation_set: 'ai',
+          }),
+          ai: aiRecommendations({
+            items: aiRecommendations().items.map((c) => ({ ...c, decision: 'accepted' })),
+          }),
+        });
+        expect(await screen.findByText('Seated Hamstring Stretch – Static')).toBeInTheDocument();
+        expect(screen.queryByText('Suggestions from')).not.toBeInTheDocument();
+        expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/agent'))).toBe(false);
+      });
     });
   });
 

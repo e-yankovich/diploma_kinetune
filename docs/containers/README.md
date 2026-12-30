@@ -313,10 +313,10 @@ Every component accepts both forms, as the official PostgreSQL image does: `NAME
 | `db` (login roles, first start) | `MIGRATOR_/API_/READER_/ADMIN_PASSWORD_FILE` | `db/init/10_login_roles.sh` |
 | `db` (start-up check) | all of the above | `db/guard/check_passwords.sh`: refuses an empty password or a `change_me…` value |
 | `migrate` | `POSTGRES_PASSWORD_FILE` | `db/migrations/env.py` |
-| `backend` | `DB_PASSWORD_FILE`, `JWT_SECRET_FILE` (key that signs the coach access tokens) | `backend/app/core/config.py` (unit tests in `tests/unit/test_core.py`) |
+| `backend` | `DB_PASSWORD_FILE`, `JWT_SECRET_FILE` (key that signs the coach access tokens), `OPENAI_API_KEY_FILE` (key of the language model, may be an empty file) | `backend/app/core/config.py` (unit tests in `tests/unit/test_core.py`) |
 | `import-library` | `PGPASSWORD_FILE` | `db/library/import_library.py` |
 
-Least privilege: a container sees only its own secrets — `backend` only `api_password` and `jwt_secret`, `migrate` only `migrator_password`, `import-library` only `admin_password`; only `db` gets the five passwords (it creates the login roles). `jwt_secret.txt` (48 characters) is created by `scripts/generate-secrets.sh`, random unless `.env` sets `JWT_SECRET`; the Deploy workflow creates it once on the runner and keeps it between deployments (a new key logs every coach out). On the AWS server all six values come from AWS Parameter Store instead (`scripts/fetch-ssm-secrets.sh`, created once by `deploy/aws/create-secrets.sh` in CloudShell); the files and their use by the containers stay the same ([cloud](../cloud/README.md)).
+Least privilege: a container sees only its own secrets — `backend` only `api_password`, `jwt_secret` and `openai_api_key`, `migrate` only `migrator_password`, `import-library` only `admin_password`; only `db` gets the five passwords (it creates the login roles). `jwt_secret.txt` (48 characters) is created by `scripts/generate-secrets.sh`, random unless `.env` sets `JWT_SECRET`; the Deploy workflow creates it once on the runner and keeps it between deployments (a new key logs every coach out). On the AWS server all six values come from AWS Parameter Store instead (`scripts/fetch-ssm-secrets.sh`, created once by `deploy/aws/create-secrets.sh` in CloudShell); the files and their use by the containers stay the same ([cloud](../cloud/README.md)).
 
 Checked (4 Dec 2026, prod stack with an env file that contains **no** password):
 
@@ -487,6 +487,8 @@ All values are read from `.env` (template: `.env.example`). `.env` is git-ignore
 | `LOG_LEVEL` | backend | `DEBUG`, `INFO` (default), `WARNING`, `ERROR` (dev: always `DEBUG`, prod: always `INFO`) |
 | `JWT_SECRET` | backend (local, dev, test) | Key that signs the coach access tokens, at least 32 characters; empty = a random key per start (coaches logged out on restart). Prod: the Docker secret `jwt_secret` (`JWT_SECRET_FILE`) |
 | `RATE_LIMIT_COACH_PER_MINUTE` | backend (test stacks only) | Requests per coach account a minute (default 120); `docker-compose.test.yml` sets 2000, because the end-to-end tests run 12 flows in parallel as one coach; `scripts/docker-build.sh --cold-start` lifts it for its load sample (1000 requests as one coach); empty in the base and prod stacks |
+| `OPENAI_API_KEY` | backend (local, dev) | Key of the OpenAI API for "Ask AI"; empty = no AI, only the rules. Test stacks always run without it. Prod: the Docker secret `openai_api_key` (`OPENAI_API_KEY_FILE`), an empty file = no AI |
+| `OPENAI_MODEL`, `OPENAI_EFFORT` | backend | Model and reasoning effort; empty = `gpt-6.1-terra`, `low` |
 | `COOKIE_SECURE` | backend | `Secure` flag of the session cookie; empty = off locally, on in prod |
 | `POSTGRES_PASSWORD_FILE`, `MIGRATOR_PASSWORD_FILE`, `API_PASSWORD_FILE`, `READER_PASSWORD_FILE`, `ADMIN_PASSWORD_FILE` | db (prod) | Paths of the Docker secrets instead of the password variables (set in `docker-compose.prod.yml`) |
 | `DB_PASSWORD_FILE`, `PGPASSWORD_FILE` | backend, migrate (`POSTGRES_PASSWORD_FILE`), import-library (prod) | Path of the service's own secret |

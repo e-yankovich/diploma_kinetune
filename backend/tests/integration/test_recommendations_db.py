@@ -10,8 +10,10 @@ the library graphs and the saved rows satisfy the database rules); the
 expected answers of concrete scenarios are the validation scenarios (NFR12).
 """
 
+import json
 import os
 import time
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -20,10 +22,13 @@ from sqlalchemy.exc import DBAPIError
 
 from app.core.error_handlers import sqlstate
 from app.core.errors import AlreadyDecidedError, DecisionsExistError, SessionNotEditableError
+from app.repositories.agent_repository import SqlAlchemyAgentRepository
 from app.repositories.recommendation_repository import SqlAlchemyRecommendationRepository
 from app.repositories.session_repository import SqlAlchemySessionRepository
 from app.schemas.recommendation import Decision
-from app.schemas.session import SessionCreate, SessionUpdate
+from app.schemas.session import RecommendationSet, SessionCreate, SessionUpdate
+from app.services.agent_service import AgentService, work
+from app.services.llm import ToolCall
 from app.services.recommendation_service import RecommendationService
 from app.services.session_service import SessionService
 from tests.integration.test_plan_builder_db import rolled_back
@@ -303,5 +308,98 @@ def test_finish_class_without_checkins_and_the_automatic_completion():
         assert (await later.get_session(COACH_ID, 2)).status == "done"
         assert (await later.get_session(COACH_ID, 3)).status == "closed"
         assert (await later.get_session(COACH_ID, 4)).status == "open"
+
+    rolled_back(test)
+
+
+class LastAllowed:
+    """A fake language model that takes the last allowed exercise at every place, so its set
+    differs from the Rules set as much as possible. Its first call has characters that
+    PostgreSQL cannot store as they are."""
+
+    model = "fake"
+
+    def start(self, instructions, tools):
+        self.step = 0
+        return self
+
+    async def send(self, message):
+        self.step += 1
+        if self.step == 1:
+            return [ToolCall("a", "no\u0000tool", {"x": "\u0000"}), ToolCall("b", "get_class_plan", {})]
+        if self.step == 2:
+            self.places = [i["place_id"] for i in json.loads(message[1].content)["places"] if "change" in i]
+            self.chosen = []
+        else:
+            allowed = json.loads(message[0].content)["exercises"]
+            self.chosen.append(allowed[-1]["exercise_id"] if allowed else None)
+        done = [{"place_id": p, "exercise_id": e} for p, e in zip(self.places, self.chosen, strict=False)]
+        if len(self.chosen) < len(self.places):
+            place_id = self.places[len(self.chosen)]
+            return [ToolCall("c", "get_allowed_exercises", {"place_id": place_id, "choices": done})]
+        places = [p | {"explanation": "Calmer today."} for p in done]
+        answer = {"places": places, "notes": ["Go slowly."], "wish_answer": "All on the mat."}
+        return [ToolCall("d", "submit_set", answer)]
+
+
+def test_the_ai_set_is_saved_decided_and_used_by_the_class():
+    """The whole way of the AI set: the run with its log, the set from the library graphs, its own
+    decisions, and the class plan made of it; the Rules set stays and changes nothing."""
+
+    async def test(session):
+        service, _ = service_for(session)
+        recs = recommendations_for(session)
+        sessions = SqlAlchemySessionRepository(session)
+        client = LastAllowed()
+
+        @asynccontextmanager
+        async def agent():
+            yield AgentService(
+                SqlAlchemyAgentRepository(session),
+                SqlAlchemyRecommendationRepository(session),
+                sessions,
+                client,
+            )
+
+        answers = [("normal", False, ("knee",))] * 4 + [("normal", False, ())] * 2
+        session_id = await session_with_checkins(session, 1, answers)
+        await service.close_checkin(COACH_ID, session_id, 8)
+        rules = await recs.list_for_session(COACH_ID, session_id)
+
+        async with agent() as agents:
+            run_id, state = await agents.start(COACH_ID, session_id, "Stay on the mat", False)
+        assert (state.run.status, state.has_set) == ("running", False)
+        await work(run_id, client, agent)
+        async with agent() as agents:
+            state = await agents.state(COACH_ID, session_id)
+        assert (state.run.status, state.has_set) == ("done", True)
+        steps = [(s.tool, s.is_error) for s in state.run.steps]
+        assert steps[:2] == [("notool", True), ("get_class_plan", False)]
+        assert steps[-1] == ("submit_set", False)
+
+        await assert_from_the_graphs(session, session_id)  # both sets
+        ai = await recs.list_for_session(COACH_ID, session_id, RecommendationSet.AI)
+        assert [c.place for c in ai.items] == [c.place for c in rules.items]
+        assert any(c.same_as_rules is False for c in ai.items)
+        assert {c.explanation_source for c in ai.items} == {"llm"}
+        assert (ai.agent.wish_answer, ai.agent.notes) == ("All on the mat.", ["Go slowly."])
+
+        # decided by the coach: all of the AI set; of the Rules set only one card
+        await recs.decide(COACH_ID, session_id, rules.items[0].id, Decision.ACCEPTED)
+        for card in ai.items:
+            await recs.decide(COACH_ID, session_id, card.id, Decision.ACCEPTED)
+        result = await service.finish_preparation(COACH_ID, session_id, False, RecommendationSet.AI)
+        assert (result.session.status, result.warnings) == ("reviewed", [])
+
+        plan = await service.class_plan(COACH_ID, session_id)
+        used = {i.exercise.id for i in plan.items}
+        for card in ai.items:
+            if card.form == "replacement" and card.candidate:
+                assert card.candidate.id in used
+
+        # a second run is not possible any more
+        async with agent() as agents:
+            with pytest.raises(SessionNotEditableError):
+                await agents.start(COACH_ID, session_id, None, False)
 
     rolled_back(test)

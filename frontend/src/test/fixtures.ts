@@ -1,5 +1,7 @@
 // API data taken from the real library (docs/api/reference/exercises.md).
 import type {
+  AgentRun,
+  AgentState,
   CoachAccount,
   BodyArea,
   CheckinSummary,
@@ -240,6 +242,7 @@ export function sessionDetail(overrides: Partial<SessionDetail> = {}): SessionDe
     checkin_token: 'test_session_04_xxxxxxxxxxxxxxxxxxxxxxxxxxx',
     checkin_closed_at: null,
     participants_present: null,
+    recommendation_set: 'rules',
     created_at: '2026-12-10T09:00:00Z',
     ...overrides,
   };
@@ -303,6 +306,8 @@ export function recommendationCards(): RecommendationCard[] {
         '4 of 8 participants (50%) reported discomfort in the knee. Replacing "Half Split Hamstring Stretch – Static" with "Supine Hamstring Stretch – Static" for the whole group is suggested: a gentler version of the same stretch, a lower load on the knee.',
       explanation_source: 'template',
       decision: null,
+      same_as_rules: null,
+      rules_candidate: null,
     },
     {
       id: 32,
@@ -327,6 +332,8 @@ export function recommendationCards(): RecommendationCard[] {
         'No suitable substitute for "Child\'s Pose – Static" was found in the library (discomfort in the knee). Consider fewer repetitions, a smaller amplitude or a slower pace.',
       explanation_source: 'template',
       decision: null,
+      same_as_rules: null,
+      rules_candidate: null,
     },
   ];
 }
@@ -336,11 +343,63 @@ export function sessionRecommendations(
 ): SessionRecommendations {
   return {
     session_id: 4,
+    set: 'rules',
     status: 'closed',
     base_count: 8,
     checkin_count: 7,
     most_of_main_part_affected: false,
     items: recommendationCards(),
+    agent: null,
+    ...overrides,
+  };
+}
+
+/** The AI set of session 4: another exercise for card 31, the same advice for card 32. */
+export function aiRecommendations(
+  overrides: Partial<SessionRecommendations> = {},
+): SessionRecommendations {
+  const [replacement, advice] = recommendationCards();
+  return sessionRecommendations({
+    set: 'ai',
+    items: [
+      {
+        ...replacement,
+        id: 131,
+        candidate: { id: 42, name: 'Seated Hamstring Stretch – Static', is_symmetric: false },
+        explanation: 'The same muscles while sitting: nobody has to kneel.',
+        explanation_source: 'llm',
+        same_as_rules: false,
+        rules_candidate: replacement.candidate,
+      },
+      {
+        ...advice,
+        id: 132,
+        explanation: 'Offer a cushion under the knees and fewer repetitions.',
+        explanation_source: 'llm',
+        same_as_rules: true,
+      },
+    ],
+    agent: {
+      wish: 'I want everyone to stay on the mat',
+      wish_answer: 'Every suggested exercise is done sitting or lying.',
+      notes: ['The lunge also works the knees. Suggest a smaller range to those who need it.'],
+    },
+    ...overrides,
+  });
+}
+
+export function agentState(overrides: Partial<AgentState> = {}): AgentState {
+  return { is_available: true, has_set: false, run: null, ...overrides };
+}
+
+export function agentRun(overrides: Partial<AgentRun> = {}): AgentRun {
+  return {
+    id: 9,
+    status: 'running',
+    wish: null,
+    started_at: '2026-12-22T16:50:00Z',
+    finished_at: null,
+    steps: [],
     ...overrides,
   };
 }

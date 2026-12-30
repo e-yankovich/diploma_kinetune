@@ -35,6 +35,7 @@ from app.services.recommendation_engine import (
     RecItem,
     Recommendation,
     recommend,
+    walk,
 )
 from tests.integration.test_plan_builder_db import rolled_back
 
@@ -286,4 +287,28 @@ def test_no_suggestion_breaks_the_plan_rules_for_any_exercise_that_can_trigger(l
                     ]
     print(f"{cases} cases, {suggestions} suggestions")
     assert cases > 5000 and suggestions > 4000
+    assert broken == []
+
+
+def test_no_allowed_choice_breaks_the_plan_rules(library):
+    """The places of a class with two reports at once, and every candidate the rules allow at each
+    place, not only the first one: whichever is chosen, the plan rules hold."""
+    kinds = [*sorted(library.checkin_areas), *ENERGY]
+    broken, choices = [], 0
+    for scenario in SCENARIOS:
+        items = plan_items(library, scenario["plan"])
+        data = (library.exercises, library.edges)
+        texts = (target_minutes(library, items), library.rule_texts, library.area_names)
+        for reports in combinations(kinds, 2):
+            c = counts(library, dict(zip(reports, (3, 5), strict=True)), 8)
+            for place in walk(items, *data, c, *texts):
+                for option in place.options:
+                    wanted = {option.plan_item_id: option.candidate_id}
+                    found = walk(items, *data, c, *texts, choices=wanted)
+                    assert all(p.refused_id is None for p in found)
+                    choices += 1
+                    recs = [p.selected for p in found]
+                    broken += [(scenario["id"], reports, wanted, p) for p in problems(library, items, recs)]
+    print(f"{choices} choices")
+    assert choices > 1000
     assert broken == []

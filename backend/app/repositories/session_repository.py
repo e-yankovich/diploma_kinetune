@@ -28,7 +28,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.library import Exercise
 from app.models.plan import Plan, v_plan_item
-from app.models.recommendation import Recommendation, RecommendationDecision, v_session_plan
+from app.models.recommendation import (
+    Recommendation,
+    RecommendationDecision,
+    v_session_plan,
+    v_used_recommendation,
+)
 from app.models.session import (
     Checkin,
     TrainingSession,
@@ -61,6 +66,7 @@ class SessionRow:
     plan_is_locked: bool
     plan_duration_sec: int
     plan_item_count: int
+    recommendation_set: str
 
 
 @dataclass(frozen=True)
@@ -162,6 +168,7 @@ class SessionRepository(Protocol):
     async def class_plan(self, session_id: int) -> list[ClassItemRow]: ...
     async def complete_ended(self, coach_id: int, ended_before: datetime) -> int: ...
     async def commit(self) -> None: ...
+    async def rollback(self) -> None: ...
 
 
 def _sessions_query(coach_id: int) -> tuple[Select, dict[str, ColumnElement]]:
@@ -219,6 +226,7 @@ def _row(r) -> SessionRow:
         plan_is_locked=r.plan_is_locked,
         plan_duration_sec=r.plan_duration_sec,
         plan_item_count=r.plan_item_count,
+        recommendation_set=s.recommendation_set,
     )
 
 
@@ -381,6 +389,7 @@ class SqlAlchemySessionRepository:
         for w in await self._session.execute(
             select(Recommendation.plan_item_id, Recommendation.pair_plan_item_id)
             .join(RecommendationDecision, RecommendationDecision.recommendation_id == Recommendation.id)
+            .join(v_used_recommendation, v_used_recommendation.c.id == Recommendation.id)
             .where(
                 Recommendation.session_id == session_id,
                 Recommendation.is_warning,
@@ -427,3 +436,6 @@ class SqlAlchemySessionRepository:
 
     async def commit(self) -> None:
         await self._session.commit()
+
+    async def rollback(self) -> None:
+        await self._session.rollback()

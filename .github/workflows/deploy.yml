@@ -107,6 +107,9 @@ jobs:
               head -c 36 /dev/urandom | base64 | tr -d '\n' > "$jwt"
               chmod 644 "$jwt"
             fi
+            # optional key of the language model: put it into this file by hand
+            openai="$deploy_dir/secrets/openai_api_key.txt"
+            [ -e "$openai" ] || { : > "$openai"; chmod 644 "$openai"; }
           fi
           # settings without secrets
           cat > "$deploy_dir/.env" <<EOF

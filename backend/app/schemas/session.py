@@ -71,12 +71,21 @@ class SessionSummary(BaseModel):
     plan: SessionPlan
 
 
+class RecommendationSet(StrEnum):
+    RULES = "rules"  # chosen and explained by the rules
+    AI = "ai"  # chosen by the agent among the exercises the rules allow, with its own texts
+
+
 class SessionDetail(SessionSummary):
     checkin_token: str = Field(
         description="Part of the participant link /c/{checkin_token}; random, 43 characters"
     )
     checkin_closed_at: datetime | None
     participants_present: int | None = Field(description="Entered when the check-in is closed")
+    recommendation_set: RecommendationSet = Field(
+        description="The set of recommendations the class uses, chosen when the preparation is "
+        "finished; rules until then"
+    )
     created_at: datetime
 
 
@@ -147,6 +156,10 @@ class PreparationFinish(_Request):
     confirm_warnings: bool = Field(
         default=False,
         description='"Finish anyway": the coach has seen the new warnings of the session plan',
+    )
+    recommendation_set: RecommendationSet = Field(
+        default=RecommendationSet.RULES,
+        description="The set the class uses; only its recommendations need decisions",
     )
 
 

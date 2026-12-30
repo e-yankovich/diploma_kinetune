@@ -6,7 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import field_validator, model_validator
+from pydantic import ValidationInfo, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -40,6 +40,20 @@ class Settings(BaseSettings):
     # accept it on http://localhost). Empty = on in production, off otherwise.
     cookie_secure: bool | None = None
 
+    # Key of the OpenAI API for the recommendation agent: OPENAI_API_KEY or, in
+    # production, a file named by OPENAI_API_KEY_FILE (Docker secret). Empty
+    # (also an empty file) = no AI: only the recommendations of the rules.
+    openai_api_key: str = ""
+    openai_api_key_file: Path | None = None
+    openai_model: str = "gpt-6.1-terra"
+    # more effort = more reasoning: slower and more expensive
+    openai_effort: Literal["none", "low", "medium", "high"] = "low"
+
+    @field_validator("openai_model", "openai_effort", mode="before")
+    @classmethod
+    def _empty_means_default(cls, value: object, info: ValidationInfo) -> object:
+        return cls.model_fields[info.field_name].default if value == "" else value
+
     @field_validator("cookie_secure", mode="before")
     @classmethod
     def _empty_means_none(cls, value: object) -> object:
@@ -61,6 +75,15 @@ class Settings(BaseSettings):
             raise ValueError("JWT_SECRET must be at least 32 characters long")
         if self.cookie_secure is None:
             self.cookie_secure = self.app_env == "production"
+        return self
+
+    @model_validator(mode="after")
+    def _openai_key_from_file(self) -> "Settings":
+        if self.openai_api_key_file is not None:
+            if self.openai_api_key:
+                raise ValueError("set OPENAI_API_KEY or OPENAI_API_KEY_FILE, not both")
+            self.openai_api_key = self.openai_api_key_file.read_text(encoding="utf-8")
+        self.openai_api_key = self.openai_api_key.strip()
         return self
 
     @model_validator(mode="after")

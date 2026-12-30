@@ -18,6 +18,8 @@ from app.models.base import SCHEMA, Base
 SESSION_STATUS = ENUM(
     "open", "closed", "reviewed", "done", name="session_status", schema=SCHEMA, create_type=False
 )
+# the set of recommendations the class uses (0011)
+RECOMMENDATION_SET = ENUM("rules", "ai", name="recommendation_set", schema=SCHEMA, create_type=False)
 # at most this many check-ins per session (decided 15 Dec 2026: the same number as the
 # load target of the NFR, 30 check-ins per session); the next participant sees "closed"
 MAX_CHECKINS = 30
@@ -39,6 +41,7 @@ class TrainingSession(Base):
     checkin_token: Mapped[str] = mapped_column(String(43))
     checkin_closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     participants_present: Mapped[int | None] = mapped_column(SmallInteger)
+    recommendation_set: Mapped[str] = mapped_column(RECOMMENDATION_SET, server_default="rules")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 

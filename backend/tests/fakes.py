@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 from app.repositories.account_repository import AccountRow, Coach, LoginAccount
+from app.repositories.agent_repository import RunJob, RunRow
 from app.repositories.checkin_repository import FormBodyArea, TokenSession
 from app.repositories.exercise_repository import BodyAreaRow, ExerciseFilter, FamilyCount
 from app.repositories.group_repository import (
@@ -24,6 +25,7 @@ from app.repositories.plan_repository import (
     PlanRow,
 )
 from app.repositories.recommendation_repository import (
+    AgentAnswerRow,
     DecisionState,
     EngineInput,
     FactorRow,
@@ -38,7 +40,7 @@ from app.repositories.session_repository import (
     SummaryRow,
 )
 from app.schemas.pagination import PageParams
-from app.schemas.session import SessionScope
+from app.schemas.session import RecommendationSet, SessionScope
 from app.services.plan_check import CheckExercise, CheckItem
 from app.services.recommendation_service import RecommendationService
 from app.services.session_service import SessionService
@@ -519,6 +521,7 @@ def make_session_row(id: int, starts_at: datetime, **fields) -> SessionRow:
         "plan_status": "reviewed",
         "plan_is_locked": False,
         "plan_item_count": 16,
+        "recommendation_set": "rules",
     }
     values.update(fields)
     return SessionRow(
@@ -547,6 +550,8 @@ class FakeSessionRepository:
     updates: list[tuple[int, dict]] = field(default_factory=list)
     deleted: list[int] = field(default_factory=list)
     commits: int = 0
+    rollbacks: int = 0
+    used_set: dict[int, str] = field(default_factory=dict)  # session.recommendation_set
     last_scope: SessionScope | None = None
     class_items: dict[int, list[ClassItemRow]] = field(default_factory=dict)
     completed: list[int] = field(default_factory=list)
@@ -589,6 +594,8 @@ class FakeSessionRepository:
 
     async def update_session(self, session_id, values):
         self.updates.append((session_id, values))
+        if "recommendation_set" in values:
+            self.used_set[session_id] = values["recommendation_set"]
         self.sessions[session_id] = replace(self.sessions[session_id], **values)
 
     async def delete_session(self, session_id):
@@ -622,6 +629,9 @@ class FakeSessionRepository:
     async def commit(self):
         self.commits += 1
 
+    async def rollback(self):
+        self.rollbacks += 1
+
 
 def demo_sessions() -> FakeSessionRepository:
     """Session 1 today 19:00 with 4 check-ins; session 2 next week, none; plans 1 ready, 5 draft."""
@@ -647,6 +657,9 @@ class FakeRecommendationRepository:
     data: EngineInput = field(default_factory=lambda: EngineInput([], None, {}, [], {}))
     rows: dict[int, list[RecommendationRow]] = field(default_factory=dict)
     inserted: list[tuple[int, list]] = field(default_factory=list)
+    ai_rows: dict[int, list[RecommendationRow]] = field(default_factory=dict)  # the AI set
+    ai_inserted: list[tuple[int, list, int]] = field(default_factory=list)
+    answer: AgentAnswerRow = field(default_factory=lambda: AgentAnswerRow(None, None, []))
     deleted: list[int] = field(default_factory=list)
     decisions: dict[int, str] = field(default_factory=dict)
     plan_check: list[CheckItem] = field(default_factory=list)  # the plan (v_plan_item)
@@ -658,24 +671,39 @@ class FakeRecommendationRepository:
     async def engine_input(self, plan_id):
         return self.data
 
-    async def insert(self, session_id, recommendations):
-        self.inserted.append((session_id, recommendations))
+    def _sets(self, only):
+        sets = {RecommendationSet.RULES: self.rows, RecommendationSet.AI: self.ai_rows}
+        return list(sets.values()) if only is None else [sets[only]]
 
-    async def delete_for_session(self, session_id):
-        self.deleted.append(session_id)
-        for r in self.rows.pop(session_id, []):
-            self.decisions.pop(r.id, None)
+    async def insert(self, session_id, recommendations, agent_run_id=None):
+        if agent_run_id is not None:
+            self.ai_inserted.append((session_id, recommendations, agent_run_id))
+        else:
+            self.inserted.append((session_id, recommendations))
 
-    async def list_for_session(self, session_id):
-        return [replace(r, decision=self.decisions.get(r.id)) for r in self.rows.get(session_id, [])]
+    async def delete_for_session(self, session_id, only=None):
+        if only is None:
+            self.deleted.append(session_id)
+        for rows in self._sets(only):
+            for r in rows.pop(session_id, []):
+                self.decisions.pop(r.id, None)
+
+    async def list_for_session(self, session_id, which=RecommendationSet.RULES):
+        (rows,) = self._sets(which)
+        return [replace(r, decision=self.decisions.get(r.id)) for r in rows.get(session_id, [])]
+
+    async def agent_answer(self, session_id):
+        return self.answer if self.ai_rows.get(session_id) else None
 
     async def target_duration(self, plan_id):
         return self.data.target_duration_min
 
     async def decision_state(self, session_id, recommendation_id):
-        if not any(r.id == recommendation_id for r in self.rows.get(session_id, [])):
-            return None
-        return DecisionState(recommendation_id, self.decisions.get(recommendation_id))
+        for which in RecommendationSet:
+            (rows,) = self._sets(which)
+            if any(r.id == recommendation_id for r in rows.get(session_id, [])):
+                return DecisionState(recommendation_id, self.decisions.get(recommendation_id), which)
+        return None
 
     async def insert_decision(self, recommendation_id, decision):
         if recommendation_id in self.decisions:
@@ -686,11 +714,12 @@ class FakeRecommendationRepository:
     async def delete_decision(self, recommendation_id):
         self.decisions.pop(recommendation_id, None)
 
-    async def has_decisions(self, session_id):
-        return any(r.id in self.decisions for r in self.rows.get(session_id, []))
+    async def has_decisions(self, session_id, only=None):
+        return any(r.id in self.decisions for rows in self._sets(only) for r in rows.get(session_id, []))
 
-    async def undecided_count(self, session_id):
-        return sum(r.id not in self.decisions for r in self.rows.get(session_id, []))
+    async def undecided_count(self, session_id, which):
+        (rows,) = self._sets(which)
+        return sum(r.id not in self.decisions for r in rows.get(session_id, []))
 
     async def plan_check_items(self, plan_id):
         return self.plan_check
@@ -839,3 +868,49 @@ class FakeCheckinRepository:
 
     async def commit(self):
         self.commits += 1
+
+
+# ---------------------------------------------------------------------
+# The recommendation agent
+# ---------------------------------------------------------------------
+
+
+@dataclass
+class FakeAgentRepository:
+    """The runs of the agent in memory; `sessions` finds the session of a run."""
+
+    sessions: FakeSessionRepository
+    runs: dict[int, RunRow] = field(default_factory=dict)
+    session_of: dict[int, int] = field(default_factory=dict)
+    wish_answers: dict[int, str | None] = field(default_factory=dict)
+    notes: dict[int, list[str]] = field(default_factory=dict)
+
+    async def create_run(self, session_id, model, wish):
+        run_id = len(self.runs) + 1
+        self.runs[run_id] = RunRow(run_id, "running", wish, NOW, None, [])
+        self.session_of[run_id] = session_id
+        return run_id
+
+    async def latest_run(self, session_id):
+        ids = [i for i, s in self.session_of.items() if s == session_id]
+        return self.runs[max(ids)] if ids else None
+
+    async def job(self, run_id):
+        session_id = self.session_of.get(run_id)
+        if session_id not in self.sessions.sessions or self.runs[run_id].status != "running":
+            return None
+        plan_id = self.sessions.sessions[session_id].plan_id
+        return RunJob(COACH.id, session_id, plan_id, self.runs[run_id].wish)
+
+    async def add_call(self, run_id, call):
+        self.runs[run_id].steps.append((call.tool, call.is_error))
+
+    async def finish_run(self, run_id, status, wish_answer=None):
+        if self.runs[run_id].status != "running":
+            return False
+        self.runs[run_id] = replace(self.runs[run_id], status=str(status), finished_at=NOW)
+        self.wish_answers[run_id] = wish_answer
+        return True
+
+    async def add_notes(self, run_id, notes):
+        self.notes[run_id] = notes

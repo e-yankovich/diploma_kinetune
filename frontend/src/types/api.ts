@@ -244,6 +244,8 @@ export interface SessionDetail extends SessionSummary {
   checkin_token: string;
   checkin_closed_at: string | null;
   participants_present: number | null;
+  /** the set the class uses; 'rules' until the preparation is finished */
+  recommendation_set: RecommendationSet;
   created_at: string;
 }
 
@@ -365,6 +367,8 @@ export interface CoachAccount {
 export type RecommendationForm = 'alternative' | 'replacement';
 export type CheckinFactor = 'discomfort' | 'low_energy' | 'poor_sleep';
 export type Decision = 'accepted' | 'declined';
+/** Two whole sets for one session, never mixed: chosen by the rules, or by AI among what they allow. */
+export type RecommendationSet = 'rules' | 'ai';
 
 export interface FactorCount {
   factor: CheckinFactor;
@@ -409,10 +413,22 @@ export interface RecommendationCard {
   explanation: string;
   explanation_source: 'template' | 'llm';
   decision: Decision | null;
+  /** AI set only: the Rules set has the same exercise here */
+  same_as_rules: boolean | null;
+  /** AI set only: what the Rules set suggests here, when it differs */
+  rules_candidate: RecommendedExercise | null;
+}
+
+/** AI set only: the answer to the coach's wish and hints that change nothing in the plan. */
+export interface AgentAnswer {
+  wish: string | null;
+  wish_answer: string | null;
+  notes: string[];
 }
 
 export interface SessionRecommendations {
   session_id: number;
+  set: RecommendationSet;
   status: SessionStatus;
   base_count: number;
   checkin_count: number;
@@ -420,6 +436,28 @@ export interface SessionRecommendations {
   most_of_main_part_affected: boolean;
   /** in class order */
   items: RecommendationCard[];
+  agent: AgentAnswer | null;
+}
+
+export type AgentRunStatus = 'running' | 'done' | 'timeout' | 'step_limit' | 'error' | 'outdated';
+
+export interface AgentRun {
+  id: number;
+  status: AgentRunStatus;
+  wish: string | null;
+  started_at: string;
+  finished_at: string | null;
+  /** the finished tool calls, in order */
+  steps: { tool: string; is_error: boolean }[];
+}
+
+/** GET /sessions/{id}/agent: polled while a run is running. */
+export interface AgentState {
+  /** false: no language model is configured, only the Rules set */
+  is_available: boolean;
+  has_set: boolean;
+  /** the latest run */
+  run: AgentRun | null;
 }
 
 export interface PreparationFinishResult {
