@@ -151,7 +151,7 @@ Limits:
 
 | Gate | Where | Effect |
 |---|---|---|
-| Coverage ≥ 80 % backend, ≥ 70 % frontend | `backend/pyproject.toml` (`fail_under = 80`, the maximum level of the backend criteria), `frontend/vite.config.ts` (thresholds 70 %) | the test job fails below the threshold (measured: backend 99 % with the database, 90 % without; frontend 92 %) |
+| Coverage ≥ 80 % backend, ≥ 70 % frontend | `backend/pyproject.toml` (`fail_under = 80`, the maximum level of the backend criteria), `frontend/vite.config.ts` (thresholds 70 %) | the test job fails below the threshold (measured: backend 99 % with the database, 91 % without; frontend 92 %) |
 | SonarCloud quality gate ("Sonar way") | `sonar-project.properties`, job SonarCloud | bugs, vulnerabilities, security hotspots, maintainability, duplication on new code; the job waits for the gate and fails with it. State on 4 Dec 2026: gate passed, 0 bugs, 0 vulnerabilities, 0 code smells, ratings A/A/A, coverage 92.8 % |
 | Ruleset for `main` | repository settings | the 12 CI jobs are required status checks, changes go through a pull request, no force push, no deletion of `main` |
 | Pull request template | `.github/pull_request_template.md` | checklist: green pipeline, tests, docs, migrations, no secrets, OpenAPI |
