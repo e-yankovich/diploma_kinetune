@@ -336,4 +336,6 @@ class TestAgent:
         body = client.get(url, params={"set": "ai"}).json()
         assert body["set"] == "ai" and body["items"][0]["same_as_rules"] is True
         client.post(f"{url}/20/decision", json={"decision": "accepted"})
-        assert client.post(finish, json={"recommendation_set": "ai"}).status_code == 200
+        finished = client.post(finish, json={"recommendation_set": "ai"})
+        assert finished.status_code == 200
+        assert finished.json()["session"]["recommendation_set"] == "ai"

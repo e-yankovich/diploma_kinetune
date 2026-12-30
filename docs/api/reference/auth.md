@@ -39,6 +39,7 @@ Decided 23 Nov 2026 and 16 Dec 2026. **No IP address** is stored, logged or used
 |---|---|---|
 | Every coach request (all operations with `cookieAuth`) | 120 per account in any 60 seconds (the live check-in counter takes 12) | `429 too_many_requests` with `Retry-After` (seconds) |
 | Failed logins, and wrong current passwords in Settings | 5 per e-mail in any 15 minutes; a successful login clears them | `429 too_many_requests` with `Retry-After`, also for the right password, until the oldest failure is 15 minutes old |
+| Runs of the recommendation agent (`POST /sessions/{id}/agent`): each one costs calls of a language model | 10 per account in an hour | `429 too_many_requests` with `Retry-After` |
 
 The public operations have no limit here: the check-in accepts answers only while it is open and at most 30 per session, and login and logout cost nothing until a failure. Anyone can lock the login of an e-mail for at most 15 minutes by failing on purpose; that is accepted for a one-coach pilot (the alternative, limits by IP address, is not allowed).
 

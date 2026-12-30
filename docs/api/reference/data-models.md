@@ -150,7 +150,7 @@ Unknown fields are refused with `422` in all of them. Details and examples: [pla
 
 ## SessionDetail
 
-All fields of SessionSummary, plus `checkin_token` (43 characters; the participant link is `/c/{checkin_token}`), `checkin_closed_at` (date-time \| null), `participants_present` (integer \| null) and `created_at`.
+All fields of SessionSummary, plus `checkin_token` (43 characters; the participant link is `/c/{checkin_token}`), `checkin_closed_at` (date-time \| null), `participants_present` (integer \| null), `recommendation_set` (`rules`, `ai`: the set the class uses, `rules` until the preparation is finished) and `created_at`.
 
 ## Session requests
 

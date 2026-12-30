@@ -126,7 +126,7 @@ Content-Type: application/json
   "plan": {"id": 6, "title": "Ankles and calves", "status": "reviewed", "display_status": "ready",
            "duration_sec": 930, "item_count": 6},
   "checkin_token": "YzW6HfzlJQIXblAEC3gQ6PF-_UJj0kJaIoICgH6jyqY",
-  "checkin_closed_at": null, "participants_present": null,
+  "checkin_closed_at": null, "participants_present": null, "recommendation_set": "rules",
   "created_at": "2026-12-15T18:40:33.948766Z"
 }
 ```
@@ -139,7 +139,7 @@ Content-Type: application/json
 
 ## GET /api/v1/sessions/{session_id}
 
-One session ([SessionDetail](data-models.md#sessiondetail)): the summary fields plus `checkin_token`, `checkin_closed_at`, `participants_present` and `created_at`. A session of another coach answers `404`, like one that does not exist.
+One session ([SessionDetail](data-models.md#sessiondetail)): the summary fields plus `checkin_token`, `checkin_closed_at`, `participants_present`, `recommendation_set` (the set the class uses; `rules` until the preparation is finished) and `created_at`. A session of another coach answers `404`, like one that does not exist.
 
 ## PATCH /api/v1/sessions/{session_id}
 

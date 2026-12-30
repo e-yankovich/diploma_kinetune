@@ -7259,6 +7259,10 @@
             "title": "Participants Present",
             "description": "Entered when the check-in is closed"
           },
+          "recommendation_set": {
+            "$ref": "#/components/schemas/RecommendationSet",
+            "description": "The set of recommendations the class uses, chosen when the preparation is finished; rules until then"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -7278,6 +7282,7 @@
           "checkin_token",
           "checkin_closed_at",
           "participants_present",
+          "recommendation_set",
           "created_at"
         ],
         "title": "SessionDetail"

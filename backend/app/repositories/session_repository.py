@@ -66,6 +66,7 @@ class SessionRow:
     plan_is_locked: bool
     plan_duration_sec: int
     plan_item_count: int
+    recommendation_set: str
 
 
 @dataclass(frozen=True)
@@ -225,6 +226,7 @@ def _row(r) -> SessionRow:
         plan_is_locked=r.plan_is_locked,
         plan_duration_sec=r.plan_duration_sec,
         plan_item_count=r.plan_item_count,
+        recommendation_set=s.recommendation_set,
     )
 
 

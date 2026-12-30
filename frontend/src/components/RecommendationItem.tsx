@@ -2,8 +2,10 @@
 // class"): the type tag, the trigger ("Knee · 3 of 8"), the original and the
 // candidate with their repetitions and sides, why it fits, and the decision. Each
 // fact is said once. A decided card collapses to one row with Undo until "Finish
-// preparation"; then the decision is final. No rule codes.
+// preparation"; then the decision is final. No rule codes. A card of the AI set says
+// that its text is AI-written and whether Rules suggest the same exercise.
 import { Fragment } from 'react';
+import sparkleIcon from '../assets/icons/sparkle.svg';
 import type { Decision, RecommendationCard } from '../types/api';
 import {
   cardKind,
@@ -113,6 +115,7 @@ export function RecommendationItem({
       <div className="rec-card__head">
         <span className="locked-item__number">{position}</span>
         <RecTag kind={kind} />
+        {card.same_as_rules && <span className="rec-card__same">Same as Rules</span>}
       </div>
       <p className="rec-card__trigger">
         {card.factors.map((f, i) => (
@@ -150,10 +153,22 @@ export function RecommendationItem({
           <p className="rec-card__reps">{originalReps}</p>
         </div>
       )}
+      {card.same_as_rules === false && (
+        <p className="rec-card__different">
+          <span className="ai-badge">
+            <img src={sparkleIcon} alt="" width={12} height={12} />
+            Different from Rules
+          </span>
+          {card.rules_candidate && <span>Rules suggest: {card.rules_candidate.name}</span>}
+        </p>
+      )}
       <div className="rec-card__why">
         {card.explanation_source === 'llm' && (
           <p className="rec-card__why-title">
-            <span className="ai-badge">✦ AI-written</span>
+            <span className="ai-badge">
+              <img src={sparkleIcon} alt="" width={12} height={12} />
+              AI-written
+            </span>
           </p>
         )}
         <p>{shortExplanation(card)}</p>

@@ -47,6 +47,7 @@
   --tag-replacement: #ffe0d3;
   --tag-alternative: #e6e4ff;
   --tag-keep-in-mind: #f1f6be;
+  --tag-ai: #e3ecfa; /* everything that comes from AI */
   --row-in-plan: #f7fbe3; /* picker row already in the plan; success text on it 5.0:1 */
 
   /* background aura colours (one fixed set for the whole app) */

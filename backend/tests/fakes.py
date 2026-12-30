@@ -521,6 +521,7 @@ def make_session_row(id: int, starts_at: datetime, **fields) -> SessionRow:
         "plan_status": "reviewed",
         "plan_is_locked": False,
         "plan_item_count": 16,
+        "recommendation_set": "rules",
     }
     values.update(fields)
     return SessionRow(
@@ -593,10 +594,9 @@ class FakeSessionRepository:
 
     async def update_session(self, session_id, values):
         self.updates.append((session_id, values))
-        row = {k: v for k, v in values.items() if k != "recommendation_set"}
-        if row != values:
+        if "recommendation_set" in values:
             self.used_set[session_id] = values["recommendation_set"]
-        self.sessions[session_id] = replace(self.sessions[session_id], **row)
+        self.sessions[session_id] = replace(self.sessions[session_id], **values)
 
     async def delete_session(self, session_id):
         self.deleted.append(session_id)

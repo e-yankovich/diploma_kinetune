@@ -151,6 +151,7 @@ class SessionService:
             checkin_token=row.checkin_token,
             checkin_closed_at=row.checkin_closed_at,
             participants_present=row.participants_present,
+            recommendation_set=row.recommendation_set,
             created_at=row.created_at,
         )
 

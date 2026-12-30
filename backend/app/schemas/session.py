@@ -71,12 +71,21 @@ class SessionSummary(BaseModel):
     plan: SessionPlan
 
 
+class RecommendationSet(StrEnum):
+    RULES = "rules"  # chosen and explained by the rules
+    AI = "ai"  # chosen by the agent among the exercises the rules allow, with its own texts
+
+
 class SessionDetail(SessionSummary):
     checkin_token: str = Field(
         description="Part of the participant link /c/{checkin_token}; random, 43 characters"
     )
     checkin_closed_at: datetime | None
     participants_present: int | None = Field(description="Entered when the check-in is closed")
+    recommendation_set: RecommendationSet = Field(
+        description="The set of recommendations the class uses, chosen when the preparation is "
+        "finished; rules until then"
+    )
     created_at: datetime
 
 
@@ -141,11 +150,6 @@ class SessionUpdate(_Request):
 
 class SessionClose(_Request):
     participants_present: Present
-
-
-class RecommendationSet(StrEnum):
-    RULES = "rules"  # chosen and explained by the rules
-    AI = "ai"  # chosen by the agent among the exercises the rules allow, with its own texts
 
 
 class PreparationFinish(_Request):
