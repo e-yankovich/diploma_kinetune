@@ -29,7 +29,7 @@ Base path: `/api/v1` · Authentication: **coach** (the same as [plans](plans.md#
 | `reviewed` | "Finish preparation": every recommendation has a decision and the session plan was checked again | Nothing (decisions and the number present are fixed) |
 | `done` | The class is over: "Finish class", or by itself 15 minutes after the planned end | Nothing |
 
-The check-in link works **from the creation of the session until the coach closes the check-in** (decided 15 Dec 2026; the thesis first planned a window from 60 to 10 minutes before the class). The database triggers check the same rules (migrations 0001, 0006); the service checks first, so the answer has a clear error code.
+The check-in link works **from the creation of the session until the coach closes the check-in**. The database triggers check the same rules (migrations 0001, 0006); the service checks first, so the answer has a clear error code.
 
 `display_status` is what the coach sees, calculated when the session is read:
 
@@ -68,14 +68,14 @@ GET /api/v1/sessions?limit=2
   "items": [
     {
       "id": 2, "group_name": "Lunch break group",
-      "starts_at": "2026-12-15T19:10:21.399905Z", "ends_at": "2026-12-15T19:50:11.399905Z",
+      "starts_at": "2027-01-05T17:00:00Z", "ends_at": "2027-01-05T18:18:00Z",
       "status": "reviewed", "display_status": "ready", "checkin_count": 2,
       "plan": {"id": 1, "title": "Hips and hamstrings", "status": "reviewed", "display_status": "locked",
                "duration_sec": 4680, "item_count": 18}
     },
     {
       "id": 3, "group_name": "Back care group",
-      "starts_at": "2026-12-15T19:25:21.399905Z", "ends_at": "2026-12-15T19:47:13.399905Z",
+      "starts_at": "2027-01-05T18:30:00Z", "ends_at": "2027-01-05T19:08:18Z",
       "status": "closed", "display_status": "checkin_closed", "checkin_count": 7,
       "plan": {"id": 2, "title": "Back care", "status": "reviewed", "display_status": "locked",
                "duration_sec": 2298, "item_count": 15}
@@ -95,9 +95,15 @@ GET /api/v1/sessions?limit=2
 
 Suggestions for the group field of the session form: the coach's group names, the most recently planned first, at most 10. Names that differ only in letter case or spaces are listed once, as written in the latest session. The group stays free text (no group table in the MVP); its history: [groups](groups.md). Parameter `q` (1–80 characters) keeps only names that contain it.
 
-```json
-["Saturday open", "Back care group", "Lunch break group", "Tuesday evening"]
+```http
+GET /api/v1/sessions/groups?q=group
 ```
+
+```json
+["Back care group", "Lunch break group"]
+```
+
+Errors: 422 (`q` empty or longer than 80 characters).
 
 ## POST /api/v1/sessions
 
@@ -115,19 +121,19 @@ The answer is the new session ([SessionDetail](data-models.md#sessiondetail)) wi
 POST /api/v1/sessions
 Content-Type: application/json
 
-{"plan_id": 6, "group_name": "Evening flow", "starts_at": "2026-12-22T19:00:00+02:00"}
+{"plan_id": 6, "group_name": "Evening flow", "starts_at": "2027-01-07T18:00:00+02:00"}
 ```
 
 ```json
 {
   "id": 8, "group_name": "Evening flow",
-  "starts_at": "2026-12-22T17:00:00Z", "ends_at": "2026-12-22T17:08:00Z",
+  "starts_at": "2027-01-07T16:00:00Z", "ends_at": "2027-01-07T16:15:30Z",
   "status": "open", "display_status": "scheduled", "checkin_count": 0,
   "plan": {"id": 6, "title": "Ankles and calves", "status": "reviewed", "display_status": "ready",
            "duration_sec": 930, "item_count": 6},
   "checkin_token": "YzW6HfzlJQIXblAEC3gQ6PF-_UJj0kJaIoICgH6jyqY",
   "checkin_closed_at": null, "participants_present": null, "recommendation_set": "rules",
-  "created_at": "2026-12-15T18:40:33.948766Z"
+  "created_at": "2027-01-05T18:40:33Z"
 }
 ```
 
@@ -140,6 +146,28 @@ Content-Type: application/json
 ## GET /api/v1/sessions/{session_id}
 
 One session ([SessionDetail](data-models.md#sessiondetail)): the summary fields plus `checkin_token`, `checkin_closed_at`, `participants_present`, `recommendation_set` (the set the class uses; `rules` until the preparation is finished) and `created_at`. A session of another coach answers `404`, like one that does not exist.
+
+```http
+GET /api/v1/sessions/8
+```
+
+```json
+{
+  "id": 8, "group_name": "Evening flow",
+  "starts_at": "2027-01-07T16:00:00Z", "ends_at": "2027-01-07T16:15:30Z",
+  "status": "open", "display_status": "scheduled", "checkin_count": 0,
+  "plan": {"id": 6, "title": "Ankles and calves", "status": "reviewed", "display_status": "ready",
+           "duration_sec": 930, "item_count": 6},
+  "checkin_token": "YzW6HfzlJQIXblAEC3gQ6PF-_UJj0kJaIoICgH6jyqY",
+  "checkin_closed_at": null, "participants_present": null, "recommendation_set": "rules",
+  "created_at": "2027-01-05T18:40:33Z"
+}
+```
+
+| Status | When |
+|---|---|
+| 200 | The session |
+| 404 | Unknown session or another coach's |
 
 ## PATCH /api/v1/sessions/{session_id}
 
@@ -154,11 +182,19 @@ Only the fields sent change; `null` is refused (every field of a session is requ
 | `confirm_recalculation` | Not stored: the coach confirmed that the decisions are deleted (default `false`) |
 
 ```http
-PATCH /api/v1/sessions/4
+PATCH /api/v1/sessions/8
 Content-Type: application/json
 
-{"starts_at": "2026-12-18T10:00:00+02:00"}
+{"starts_at": "2027-01-07T18:30:00+02:00"}
 ```
+
+The answer is the whole session after the change (shortened):
+
+```json
+{"id": 8, "group_name": "Evening flow", "starts_at": "2027-01-07T16:30:00Z", "status": "open", "display_status": "scheduled", "checkin_count": 0}
+```
+
+The same change of session 4, which already has check-ins and is planned for another day:
 
 ```json
 {"error": {"code": "session_date_fixed",
@@ -170,12 +206,16 @@ Content-Type: application/json
 |---|---|
 | 200 | The session after the change |
 | 404 | Unknown session or another coach's |
-| 409 | `session_not_editable` (the status does not allow the change), `session_date_fixed`, `plan_not_ready` |
+| 409 | `session_not_editable` (the status does not allow the change), `session_date_fixed`, `plan_not_ready`, `decisions_exist` (a new number of people would delete the decisions; send `confirm_recalculation: true`) |
 | 422 | Invalid value, `null`, unknown plan |
 
 ## DELETE /api/v1/sessions/{session_id}
 
 Only while `open` and nobody has checked in. Later the session is class history (check-ins, recommendations, KPIs).
+
+```http
+DELETE /api/v1/sessions/8
+```
 
 | Status | When |
 |---|---|
@@ -199,29 +239,52 @@ Content-Type: application/json
 {"participants_present": 6}
 ```
 
-The answer is the session with `status: "closed"`, `participants_present: 6` and `checkin_closed_at` set.
+The answer is the session after the change:
+
+```json
+{
+  "id": 8, "group_name": "Evening flow",
+  "starts_at": "2027-01-07T16:00:00Z", "ends_at": "2027-01-07T16:15:30Z",
+  "status": "closed", "display_status": "checkin_closed", "checkin_count": 5,
+  "plan": {"id": 6, "title": "Ankles and calves", "status": "reviewed", "display_status": "locked",
+           "duration_sec": 930, "item_count": 6},
+  "checkin_token": "YzW6HfzlJQIXblAEC3gQ6PF-_UJj0kJaIoICgH6jyqY",
+  "checkin_closed_at": "2027-01-07T15:52:10Z", "participants_present": 6, "recommendation_set": "rules",
+  "created_at": "2027-01-05T18:40:33Z"
+}
+```
 
 | Status | When |
 |---|---|
 | 200 | Closed |
 | 404 | Unknown session or another coach's |
 | 409 `checkin_closed` | Already closed |
-| 409 `plan_not_ready` | The plan was edited after the session was created and is not ready again: finish the plan first (decided 15 Dec 2026, also `completed` is refused) |
+| 409 `plan_not_ready` | The plan was edited after the session was created and is not ready again: finish the plan first (also `completed` is refused) |
 | 422 | Missing or out-of-range `participants_present` |
 
 ## GET /api/v1/sessions/{session_id}/checkins/count
 
 The live counter of the session screen and the full-screen QR: only the number of check-ins and the status, never the answers.
 
+```http
+GET /api/v1/sessions/4/checkins/count
+```
+
 ```json
 {"count": 2, "status": "open"}
 ```
 
-**Polling, not SSE or WebSocket** (decided 10 Dec 2026). The coach's screen asks every 5 seconds while it is open and the browser tab is visible, and stops when the status is no longer `open`; on a network error it keeps the last number and asks again. A class has at most 30 check-ins, so a 5-second delay is enough; polling works through every proxy, needs no open connection per screen and no extra server code. The per-coach rate limit (120 requests a minute, [authentication](auth.md#rate-limits)) leaves room for these 12 requests a minute.
+Errors: 404 `not_found` (unknown session or another coach's).
+
+**Polling, not SSE or WebSocket**. The coach's screen asks every 5 seconds while it is open and the browser tab is visible, and stops when the status is no longer `open`; on a network error it keeps the last number and asks again. A class has at most 30 check-ins, so a 5-second delay is enough; polling works through every proxy, needs no open connection per screen and no extra server code. The per-coach rate limit (120 requests a minute, [authentication](auth.md#rate-limits)) leaves room for these 12 requests a minute.
 
 ## GET /api/v1/sessions/{session_id}/checkins/summary
 
-Aggregated answers (US3.4): counts only, never a single check-in. Every body part of the check-in form is listed, also with 0.
+Aggregated answers (US3.4): counts only, never a single check-in. Every body part of the check-in form is listed, also with 0. Errors: 404 `not_found`.
+
+```http
+GET /api/v1/sessions/3/checkins/summary
+```
 
 ```json
 {
@@ -247,23 +310,27 @@ Aggregated answers (US3.4): counts only, never a single check-in. Every body par
 
 The recommendations of the session (US4.1–US4.3), in class order. Query parameter `set`: `rules` (default) or `ai`, the set chosen by the agent ([below](#get--post-apiv1sessionssession_idagent)). A session without an AI set answers 404 for `set=ai`. They are calculated when the check-in is closed and again when the number of participants present changes; reading them never calculates anything. While the check-in is open, and after a class without check-ins, `items` is empty.
 
+```http
+GET /api/v1/sessions/3/recommendations
+```
+
 ```json
 {
   "session_id": 3, "set": "rules", "status": "closed", "base_count": 7, "checkin_count": 7,
   "most_of_main_part_affected": false,
   "items": [
     {
-      "id": 12, "rule_id": 9, "form": "alternative", "is_warning": false,
+      "id": 8, "rule_id": 9, "form": "alternative", "is_warning": false,
       "place": {
-        "plan_item_id": 207, "pair_plan_item_id": null, "phase": "main", "side": "both",
-        "exercise": {"id": 41, "name": "Bow Pose – Prone – Dynamic", "is_symmetric": true},
+        "plan_item_id": 209, "pair_plan_item_id": null, "phase": "main", "side": "both",
+        "exercise": {"id": 66, "name": "Bow Pose – Prone – Dynamic", "is_symmetric": true},
         "reps_count": 10, "pair_reps_count": null
       },
-      "candidate": {"id": 57, "name": "Cobra Stretch – Dynamic", "is_symmetric": true},
+      "candidate": {"id": 64, "name": "Thoracic Extension – Prone on Forearms – Dynamic", "is_symmetric": true},
       "candidate_reps_count": 10, "pair_candidate_reps_count": null,
       "affected_count": 3,
       "factors": [{"factor": "discomfort", "body_area_id": 6, "body_area_name": "Lower back", "count": 3}],
-      "explanation": "3 of 7 participants (43%) reported discomfort in the lower back. \"Cobra Stretch – Dynamic\" is offered next to \"Bow Pose – Prone – Dynamic\" for those who need it: same target muscle, a lower difficulty, a lower load on the lower back.",
+      "explanation": "3 of 7 participants (43%) reported discomfort in the lower back. \"Thoracic Extension – Prone on Forearms – Dynamic\" is offered next to \"Bow Pose – Prone – Dynamic\" for those who need it: no load on the lower back.",
       "explanation_source": "template",
       "decision": null
     }
@@ -302,6 +369,13 @@ Content-Type: application/json
 {"decision": "accepted"}
 ```
 
+```json
+{
+  "session_id": 3, "set": "rules", "status": "closed", "base_count": 7,
+  "items": [{"id": 8, "rule_id": 9, "form": "alternative", "decision": "accepted", "...": "RecommendationCard"}]
+}
+```
+
 | `decision` | Card | Meaning |
 |---|---|---|
 | `accepted` | replacement, alternative | The concrete plan of the session uses the candidate (replacement) or shows it next to the original (alternative); the plan itself never changes |
@@ -321,7 +395,7 @@ Content-Type: application/json
 
 The recommendation agent (US4.4, US4.5): a second set of recommendations for the same places. The rules decide where a change is needed, in which form, and which exercises are allowed; the agent chooses among the allowed ones and writes the texts. The server checks its set with the same rules before it is saved. The language model gets only totals of the group, the exercises and the coach's wish.
 
-`POST` starts a run in the background and answers `202` at once:
+`POST` starts a run in the background and answers `202` at once, with the same object as `GET` below (`status: "running"`, no steps yet):
 
 ```http
 POST /api/v1/sessions/3/agent
@@ -343,7 +417,7 @@ Content-Type: application/json
   "has_set": false,
   "run": {
     "id": 5, "status": "running", "wish": "Everyone stays on the mat",
-    "started_at": "2027-01-12T16:02:11Z", "finished_at": null,
+    "started_at": "2027-01-07T15:32:11Z", "finished_at": null,
     "steps": [{"tool": "get_group_report", "is_error": false}, {"tool": "get_class_plan", "is_error": false}]
   }
 }
@@ -364,7 +438,14 @@ Content-Type: application/json
 
 ## POST /api/v1/sessions/{session_id}/finish-preparation
 
-"Finish preparation" (the class starts): `closed` → `reviewed`. `recommendation_set` (`rules` by default, or `ai`) is the set the class uses. Every recommendation of this set needs a decision, warnings too; the other set does not count. Then the concrete plan of the session (the plan with the accepted replacements) is checked by BR1–BR8 once more, as a safety net. Body: `{"recommendation_set": "rules", "confirm_warnings": false}` (both optional).
+"Finish preparation" (the class starts): `closed` → `reviewed`. `recommendation_set` (`rules` by default, or `ai`) is the set the class uses. Every recommendation of this set needs a decision, warnings too; the other set does not count. Then the concrete plan of the session (the plan with the accepted replacements) is checked by BR1–BR8 once more, as a safety net. Both fields of the body are optional.
+
+```http
+POST /api/v1/sessions/3/finish-preparation
+Content-Type: application/json
+
+{"recommendation_set": "rules", "confirm_warnings": false}
+```
 
 ```json
 {
@@ -384,7 +465,11 @@ Content-Type: application/json
 
 ## GET /api/v1/sessions/{session_id}/plan
 
-The plan of the class (Figma "10 · Class view", US5.2) in class order: warm-up, main part, cool-down. It is the view `v_session_plan`: the plan items with the coach's accepted decisions. Opens in any session status; before the check-in is closed it is simply the plan. No participant data.
+The plan of the class (US5.2) in class order: warm-up, main part, cool-down. It is the view `v_session_plan`: the plan items with the coach's accepted decisions. Opens in any session status; before the check-in is closed it is simply the plan. No participant data.
+
+```http
+GET /api/v1/sessions/3/plan
+```
 
 ```json
 {
@@ -422,9 +507,20 @@ The plan of the class (Figma "10 · Class view", US5.2) in class order: warm-up,
 
 ## POST /api/v1/sessions/{session_id}/finish
 
-"Finish class" (Figma "Finish class · confirm sheet"): `reviewed` → `done`. It cannot be undone; the answer is the [SessionDetail](data-models.md#sessiondetail) with `display_status: completed`. Body: `{}`.
+"Finish class" (US5.2): `reviewed` → `done`. It cannot be undone; the answer is the [SessionDetail](data-models.md#sessiondetail) with `display_status: completed`.
 
-A class **without check-ins** that is still `open` sends the number of people who came, `{"participants_present": 6}` (1–200): the session goes `open` → `closed` → `reviewed` → `done` in one transaction (no check-ins, so no recommendations to decide). The database trigger allows one step at a time, so these are three updates in the same transaction (decided 10 Dec 2026).
+```http
+POST /api/v1/sessions/2/finish
+Content-Type: application/json
+
+{}
+```
+
+```json
+{"id": 2, "group_name": "Lunch break group", "status": "done", "display_status": "completed", "participants_present": 2, "...": "SessionDetail"}
+```
+
+A class **without check-ins** that is still `open` sends the number of people who came, `{"participants_present": 6}` (1–200): the session goes `open` → `closed` → `reviewed` → `done` in one transaction (no check-ins, so no recommendations to decide). The database trigger allows one step at a time, so these are three updates in the same transaction.
 
 | Error | When |
 |---|---|

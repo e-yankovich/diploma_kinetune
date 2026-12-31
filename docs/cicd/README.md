@@ -68,7 +68,7 @@ The infrastructure linters are installed from their GitHub releases with pinned 
 | API specification | regenerates `openapi.json` from the code and compares it with the committed file; Redocly lint | the published API documentation always matches the code | the document is out of date or invalid |
 | Dependency audit | `pip-audit` on the three lock files, `npm audit --audit-level=high` | known vulnerable packages never reach an image | a known vulnerability (npm: high or critical) |
 | Build frontend | `tsc` + `vite build` | the SPA builds; the result is kept as an artifact | a build error |
-| Backend tests | pytest: unit and API tests, coverage in Cobertura XML | business logic and the HTTP layer work | a failing test or coverage below 80 % |
+| Backend tests | pytest: unit, API and contract tests (answers against the OpenAPI document), coverage in Cobertura XML | business logic and the HTTP layer work | a failing test or coverage below 80 % |
 | Frontend tests | Vitest: unit, component and page tests, coverage | the SPA works | a failing test or coverage below 70 % |
 | SonarCloud | static analysis of backend and frontend with the coverage of the test jobs; waits for the quality gate | bugs, vulnerabilities, code smells and duplication are checked on every change | the quality gate fails |
 | Integration tests | `scripts/test-in-docker.sh`: database (DDL smoke, privileges, data quality), backend with PostgreSQL, frontend — in containers, throw-away database, random passwords | the parts work together on the real database | any suite fails |

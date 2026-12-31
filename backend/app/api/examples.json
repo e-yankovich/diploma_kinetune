@@ -1,0 +1,1301 @@
+{
+  "GET /health": {
+    "response": {
+      "status": "ok"
+    }
+  },
+  "POST /auth/login": {
+    "request": {
+      "email": "laura@kinetune.test",
+      "password": "Test-Only-2026!"
+    },
+    "response": {
+      "id": 2,
+      "email": "laura@kinetune.test",
+      "display_name": "Laura (demo coach)"
+    }
+  },
+  "GET /auth/me": {
+    "response": {
+      "id": 2,
+      "email": "laura@kinetune.test",
+      "display_name": "Laura (demo coach)"
+    }
+  },
+  "PUT /auth/me/password": {
+    "request": {
+      "current_password": "Test-Only-2026!",
+      "new_password": "a new long password"
+    }
+  },
+  "PATCH /auth/me": {
+    "request": {
+      "display_name": "Laura"
+    },
+    "response": {
+      "id": 2,
+      "email": "laura@kinetune.test",
+      "display_name": "Laura"
+    }
+  },
+  "GET /exercises": {
+    "response": {
+      "items": [
+        {
+          "id": 22,
+          "name": "Calf Stretch – Standing Forward Fold – Static (Single-Leg)",
+          "mode": "static",
+          "starting_pose": "standing",
+          "difficulty": 1,
+          "is_symmetric": false,
+          "rep_duration_sec": 30,
+          "is_active": true,
+          "families": [
+            "calf flexibility",
+            "forward fold"
+          ]
+        },
+        {
+          "id": 91,
+          "name": "Child's Pose – Static",
+          "mode": "static",
+          "starting_pose": "kneeling",
+          "difficulty": 1,
+          "is_symmetric": true,
+          "rep_duration_sec": 30,
+          "is_active": true,
+          "families": [
+            "relaxation",
+            "spinal flexion"
+          ]
+        }
+      ],
+      "total": 23,
+      "limit": 2,
+      "offset": 0
+    }
+  },
+  "GET /exercises/{exercise_id}": {
+    "response": {
+      "id": 1,
+      "name": "Ankle Circles – Standing",
+      "mode": "dynamic",
+      "starting_pose": "balance",
+      "difficulty": 1,
+      "is_symmetric": false,
+      "rep_duration_sec": 6,
+      "is_active": true,
+      "families": [
+        "ankle mobility"
+      ],
+      "description": "Rotation of foot in circular motions from the ankle joint standing on one leg.",
+      "joints": [
+        {
+          "joint": "ankle",
+          "is_primary": true,
+          "load_level": "medium"
+        }
+      ],
+      "muscles": [
+        {
+          "muscle": "calves",
+          "is_primary": true
+        },
+        {
+          "muscle": "shin",
+          "is_primary": true
+        }
+      ],
+      "compensations": [],
+      "variations": [
+        {
+          "id": 2,
+          "name": "Ankle Circles – Seated",
+          "difficulty": 1,
+          "level": "easier"
+        },
+        {
+          "id": 3,
+          "name": "Ankle Flexion and Extension – Seated",
+          "difficulty": 1,
+          "level": "easier"
+        }
+      ],
+      "regressions": [
+        {
+          "id": 2,
+          "name": "Ankle Circles – Seated",
+          "difficulty": 1
+        },
+        {
+          "id": 3,
+          "name": "Ankle Flexion and Extension – Seated",
+          "difficulty": 1
+        }
+      ],
+      "progressions": []
+    }
+  },
+  "GET /families": {
+    "response": [
+      {
+        "id": 1,
+        "name": "ankle mobility",
+        "exercise_count": 13,
+        "first_exercises": [
+          "Ankle Circles – Seated",
+          "Ankle Circles – Standing"
+        ]
+      },
+      {
+        "id": 3,
+        "name": "calf flexibility",
+        "exercise_count": 17,
+        "first_exercises": [
+          "Calf Stretch – Quadruped – Dynamic",
+          "Calf Stretch – Quadruped – Static"
+        ]
+      }
+    ]
+  },
+  "GET /body-areas": {
+    "response": [
+      {
+        "id": 1,
+        "code": "head_neck",
+        "name": "Head and neck",
+        "joint_count": 1
+      },
+      {
+        "id": 2,
+        "code": "shoulder_girdle",
+        "name": "Shoulder girdle",
+        "joint_count": 1
+      }
+    ]
+  },
+  "POST /plans": {
+    "request": {
+      "title": "Morning flow",
+      "target_duration_min": 30
+    },
+    "response": {
+      "id": 9,
+      "title": "Morning flow",
+      "status": "draft",
+      "display_status": "draft",
+      "is_locked": false,
+      "target_duration_min": 30,
+      "duration_sec": 0,
+      "item_count": 0,
+      "used_count": 0,
+      "last_used_at": null,
+      "updated_at": "2026-12-31T12:26:01.177298Z",
+      "notes": null,
+      "created_at": "2026-12-31T12:26:01.177298Z",
+      "version": "1798719961177298",
+      "items": []
+    }
+  },
+  "POST /plans/{plan_id}/items": {
+    "request": {
+      "exercise_id": 2,
+      "phase": "warm_up",
+      "reps_count": 10
+    },
+    "response": {
+      "id": 9,
+      "title": "Morning flow",
+      "status": "draft",
+      "display_status": "draft",
+      "is_locked": false,
+      "target_duration_min": 30,
+      "duration_sec": 60,
+      "item_count": 1,
+      "used_count": 0,
+      "last_used_at": null,
+      "updated_at": "2026-12-31T12:26:01.196640Z",
+      "notes": null,
+      "created_at": "2026-12-31T12:26:01.177298Z",
+      "version": "1798719961196640",
+      "items": [
+        {
+          "id": 806,
+          "phase": "warm_up",
+          "position": 1,
+          "side": "both",
+          "reps_count": 10,
+          "duration_sec": 60,
+          "exercise": {
+            "id": 2,
+            "name": "Ankle Circles – Seated",
+            "mode": "dynamic",
+            "difficulty": 1,
+            "is_symmetric": true,
+            "rep_duration_sec": 6,
+            "is_active": true
+          }
+        }
+      ]
+    }
+  },
+  "PATCH /plans/{plan_id}/items/{item_id}": {
+    "request": {
+      "reps_count": 12
+    },
+    "response": {
+      "id": 9,
+      "title": "Morning flow",
+      "status": "draft",
+      "display_status": "draft",
+      "is_locked": false,
+      "target_duration_min": 30,
+      "duration_sec": 72,
+      "item_count": 1,
+      "used_count": 0,
+      "last_used_at": null,
+      "updated_at": "2026-12-31T12:26:01.207877Z",
+      "notes": null,
+      "created_at": "2026-12-31T12:26:01.177298Z",
+      "version": "1798719961207877",
+      "items": [
+        {
+          "id": 806,
+          "phase": "warm_up",
+          "position": 1,
+          "side": "both",
+          "reps_count": 12,
+          "duration_sec": 72,
+          "exercise": {
+            "id": 2,
+            "name": "Ankle Circles – Seated",
+            "mode": "dynamic",
+            "difficulty": 1,
+            "is_symmetric": true,
+            "rep_duration_sec": 6,
+            "is_active": true
+          }
+        }
+      ]
+    }
+  },
+  "PATCH /plans/{plan_id}": {
+    "request": {
+      "target_duration_min": 35
+    },
+    "response": {
+      "id": 9,
+      "title": "Morning flow",
+      "status": "draft",
+      "display_status": "draft",
+      "is_locked": false,
+      "target_duration_min": 35,
+      "duration_sec": 72,
+      "item_count": 1,
+      "used_count": 0,
+      "last_used_at": null,
+      "updated_at": "2026-12-31T12:26:01.216135Z",
+      "notes": null,
+      "created_at": "2026-12-31T12:26:01.177298Z",
+      "version": "1798719961216135",
+      "items": [
+        {
+          "id": 806,
+          "phase": "warm_up",
+          "position": 1,
+          "side": "both",
+          "reps_count": 12,
+          "duration_sec": 72,
+          "exercise": {
+            "id": 2,
+            "name": "Ankle Circles – Seated",
+            "mode": "dynamic",
+            "difficulty": 1,
+            "is_symmetric": true,
+            "rep_duration_sec": 6,
+            "is_active": true
+          }
+        }
+      ]
+    }
+  },
+  "GET /plans/{plan_id}": {
+    "response": {
+      "id": 9,
+      "title": "Morning flow",
+      "status": "draft",
+      "display_status": "draft",
+      "is_locked": false,
+      "target_duration_min": 35,
+      "duration_sec": 72,
+      "item_count": 1,
+      "used_count": 0,
+      "last_used_at": null,
+      "updated_at": "2026-12-31T12:26:01.216135Z",
+      "notes": null,
+      "created_at": "2026-12-31T12:26:01.177298Z",
+      "version": "1798719961216135",
+      "items": [
+        {
+          "id": 806,
+          "phase": "warm_up",
+          "position": 1,
+          "side": "both",
+          "reps_count": 12,
+          "duration_sec": 72,
+          "exercise": {
+            "id": 2,
+            "name": "Ankle Circles – Seated",
+            "mode": "dynamic",
+            "difficulty": 1,
+            "is_symmetric": true,
+            "rep_duration_sec": 6,
+            "is_active": true
+          }
+        }
+      ]
+    }
+  },
+  "GET /plans/{plan_id}/check": {
+    "response": {
+      "plan_id": 9,
+      "version": "1798719961216135",
+      "warnings": [
+        {
+          "rule_id": 1,
+          "message": "The plan needs a warm-up, a main part and a cool-down, in this order: the main part and cool-down are missing.",
+          "item_ids": []
+        },
+        {
+          "rule_id": 8,
+          "message": "The plan lasts 1 min; the target is 35 min (allowed difference: 5 min).",
+          "item_ids": []
+        }
+      ]
+    }
+  },
+  "POST /plans/{plan_id}/finish": {
+    "request": {
+      "confirm_warnings": true
+    },
+    "response": {
+      "plan": {
+        "id": 9,
+        "title": "Morning flow",
+        "status": "reviewed",
+        "display_status": "ready",
+        "is_locked": false,
+        "target_duration_min": 35,
+        "duration_sec": 72,
+        "item_count": 1,
+        "used_count": 0,
+        "last_used_at": null,
+        "updated_at": "2026-12-31T12:26:01.242147Z",
+        "notes": null,
+        "created_at": "2026-12-31T12:26:01.177298Z",
+        "version": "1798719961242147",
+        "items": [
+          {
+            "id": 806,
+            "phase": "warm_up",
+            "position": 1,
+            "side": "both",
+            "reps_count": 12,
+            "duration_sec": 72,
+            "exercise": {
+              "id": 2,
+              "name": "Ankle Circles – Seated",
+              "mode": "dynamic",
+              "difficulty": 1,
+              "is_symmetric": true,
+              "rep_duration_sec": 6,
+              "is_active": true
+            }
+          }
+        ]
+      },
+      "warnings": [
+        {
+          "rule_id": 1,
+          "message": "The plan needs a warm-up, a main part and a cool-down, in this order: the main part and cool-down are missing.",
+          "item_ids": []
+        },
+        {
+          "rule_id": 8,
+          "message": "The plan lasts 1 min; the target is 35 min (allowed difference: 5 min).",
+          "item_ids": []
+        }
+      ]
+    }
+  },
+  "DELETE /plans/{plan_id}/items/{item_id}": {
+    "response": {
+      "id": 9,
+      "title": "Morning flow",
+      "status": "draft",
+      "display_status": "draft",
+      "is_locked": false,
+      "target_duration_min": 35,
+      "duration_sec": 0,
+      "item_count": 0,
+      "used_count": 0,
+      "last_used_at": null,
+      "updated_at": "2026-12-31T12:26:01.254971Z",
+      "notes": null,
+      "created_at": "2026-12-31T12:26:01.177298Z",
+      "version": "1798719961254971",
+      "items": []
+    }
+  },
+  "POST /plans/{plan_id}/copies": {
+    "request": {
+      "title": "Hips and hamstrings v2"
+    },
+    "response": {
+      "id": 10,
+      "title": "Hips and hamstrings v2",
+      "status": "draft",
+      "display_status": "draft",
+      "is_locked": false,
+      "target_duration_min": 78,
+      "duration_sec": 4680,
+      "item_count": 18,
+      "used_count": 0,
+      "last_used_at": null,
+      "updated_at": "2026-12-31T12:26:01.262774Z",
+      "notes": "Main demo plan; used by sessions 1 and 2 (locked)",
+      "created_at": "2026-12-31T12:26:01.262774Z",
+      "version": "1798719961262774",
+      "items": [
+        {
+          "id": 807,
+          "phase": "warm_up",
+          "position": 1,
+          "side": "both",
+          "reps_count": 20,
+          "duration_sec": 120,
+          "exercise": {
+            "id": 84,
+            "name": "Neck Circles – Dynamic",
+            "mode": "dynamic",
+            "difficulty": 1,
+            "is_symmetric": false,
+            "rep_duration_sec": 6,
+            "is_active": true
+          }
+        },
+        {
+          "id": 808,
+          "phase": "warm_up",
+          "position": 2,
+          "side": "both",
+          "reps_count": 20,
+          "duration_sec": 120,
+          "exercise": {
+            "id": 68,
+            "name": "Spinal Flexion and Extension – Standing – Dynamic",
+            "mode": "dynamic",
+            "difficulty": 1,
+            "is_symmetric": true,
+            "rep_duration_sec": 6,
+            "is_active": true
+          }
+        }
+      ]
+    }
+  },
+  "GET /plans": {
+    "response": {
+      "items": [
+        {
+          "id": 2,
+          "title": "Back care",
+          "status": "reviewed",
+          "display_status": "locked",
+          "is_locked": true,
+          "target_duration_min": 38,
+          "duration_sec": 2298,
+          "item_count": 15,
+          "used_count": 2,
+          "last_used_at": "2026-12-28T20:00:00Z",
+          "updated_at": "2026-12-31T12:25:59.817779Z"
+        },
+        {
+          "id": 3,
+          "title": "Full body flow",
+          "status": "reviewed",
+          "display_status": "locked",
+          "is_locked": true,
+          "target_duration_min": 38,
+          "duration_sec": 2304,
+          "item_count": 16,
+          "used_count": 1,
+          "last_used_at": "2026-12-24T17:00:00Z",
+          "updated_at": "2026-12-31T12:25:59.817779Z"
+        }
+      ],
+      "total": 9,
+      "limit": 2,
+      "offset": 0
+    }
+  },
+  "DELETE /sessions/{session_id}": {},
+  "POST /sessions": {
+    "request": {
+      "plan_id": 1,
+      "group_name": "Evening flow",
+      "starts_at": "2027-01-07T16:00:00+00:00"
+    },
+    "response": {
+      "id": 9,
+      "group_name": "Evening flow",
+      "starts_at": "2027-01-07T16:00:00Z",
+      "ends_at": "2027-01-07T17:18:00Z",
+      "status": "open",
+      "display_status": "scheduled",
+      "checkin_count": 0,
+      "plan": {
+        "id": 1,
+        "title": "Hips and hamstrings",
+        "status": "reviewed",
+        "display_status": "locked",
+        "duration_sec": 4680,
+        "item_count": 18
+      },
+      "checkin_token": "YzW6HfzlJQIXblAEC3gQ6PF-_UJj0kJaIoICgH6jyqY",
+      "checkin_closed_at": null,
+      "participants_present": null,
+      "recommendation_set": "rules",
+      "created_at": "2026-12-31T12:26:01.447603Z"
+    }
+  },
+  "PATCH /sessions/{session_id}": {
+    "request": {
+      "starts_at": "2027-01-07T16:30:00+00:00"
+    },
+    "response": {
+      "id": 9,
+      "group_name": "Evening flow",
+      "starts_at": "2027-01-07T16:30:00Z",
+      "ends_at": "2027-01-07T17:48:00Z",
+      "status": "open",
+      "display_status": "scheduled",
+      "checkin_count": 0,
+      "plan": {
+        "id": 1,
+        "title": "Hips and hamstrings",
+        "status": "reviewed",
+        "display_status": "locked",
+        "duration_sec": 4680,
+        "item_count": 18
+      },
+      "checkin_token": "YzW6HfzlJQIXblAEC3gQ6PF-_UJj0kJaIoICgH6jyqY",
+      "checkin_closed_at": null,
+      "participants_present": null,
+      "recommendation_set": "rules",
+      "created_at": "2026-12-31T12:26:01.447603Z"
+    }
+  },
+  "GET /sessions/groups": {
+    "response": [
+      "Evening flow",
+      "Saturday open"
+    ]
+  },
+  "GET /checkin/{token}": {
+    "response": {
+      "status": "open",
+      "coach_name": "Laura",
+      "starts_at": "2027-01-07T16:30:00Z",
+      "body_areas": [
+        {
+          "id": 1,
+          "code": "head_neck",
+          "name_en": "Head and neck",
+          "name_ru": "Голова и шея"
+        },
+        {
+          "id": 2,
+          "code": "shoulder_girdle",
+          "name_en": "Shoulder girdle",
+          "name_ru": "Плечевой пояс"
+        }
+      ]
+    }
+  },
+  "POST /checkin/{token}": {
+    "request": {
+      "energy": "normal",
+      "poor_sleep": false,
+      "discomfort": [
+        9
+      ],
+      "language": "en"
+    }
+  },
+  "GET /sessions/{session_id}/checkins/count": {
+    "response": {
+      "count": 5,
+      "status": "open"
+    }
+  },
+  "POST /sessions/{session_id}/close": {
+    "request": {
+      "participants_present": 6
+    },
+    "response": {
+      "id": 9,
+      "group_name": "Evening flow",
+      "starts_at": "2027-01-07T16:30:00Z",
+      "ends_at": "2027-01-07T17:48:00Z",
+      "status": "closed",
+      "display_status": "checkin_closed",
+      "checkin_count": 5,
+      "plan": {
+        "id": 1,
+        "title": "Hips and hamstrings",
+        "status": "reviewed",
+        "display_status": "locked",
+        "duration_sec": 4680,
+        "item_count": 18
+      },
+      "checkin_token": "YzW6HfzlJQIXblAEC3gQ6PF-_UJj0kJaIoICgH6jyqY",
+      "checkin_closed_at": "2026-12-31T12:26:01.526326Z",
+      "participants_present": 6,
+      "recommendation_set": "rules",
+      "created_at": "2026-12-31T12:26:01.447603Z"
+    }
+  },
+  "GET /sessions/{session_id}": {
+    "response": {
+      "id": 9,
+      "group_name": "Evening flow",
+      "starts_at": "2027-01-07T16:30:00Z",
+      "ends_at": "2027-01-07T17:48:00Z",
+      "status": "closed",
+      "display_status": "checkin_closed",
+      "checkin_count": 5,
+      "plan": {
+        "id": 1,
+        "title": "Hips and hamstrings",
+        "status": "reviewed",
+        "display_status": "locked",
+        "duration_sec": 4680,
+        "item_count": 18
+      },
+      "checkin_token": "YzW6HfzlJQIXblAEC3gQ6PF-_UJj0kJaIoICgH6jyqY",
+      "checkin_closed_at": "2026-12-31T12:26:01.526326Z",
+      "participants_present": 6,
+      "recommendation_set": "rules",
+      "created_at": "2026-12-31T12:26:01.447603Z"
+    }
+  },
+  "GET /sessions/{session_id}/checkins/summary": {
+    "response": {
+      "session_id": 9,
+      "status": "closed",
+      "checkin_count": 5,
+      "participants_present": 6,
+      "base_count": 6,
+      "checkins_exceed_present": false,
+      "low_energy_count": 0,
+      "poor_sleep_count": 0,
+      "discomfort": [
+        {
+          "body_area_id": 1,
+          "code": "head_neck",
+          "name": "Head and neck",
+          "count": 0
+        },
+        {
+          "body_area_id": 2,
+          "code": "shoulder_girdle",
+          "name": "Shoulder girdle",
+          "count": 0
+        },
+        {
+          "body_area_id": 4,
+          "code": "wrists_hands",
+          "name": "Wrists and hands",
+          "count": 0
+        },
+        {
+          "body_area_id": 6,
+          "code": "lower_back",
+          "name": "Lower back",
+          "count": 0
+        },
+        {
+          "body_area_id": 8,
+          "code": "pelvis_hips",
+          "name": "Pelvis and hips",
+          "count": 0
+        },
+        {
+          "body_area_id": 9,
+          "code": "knee",
+          "name": "Knee",
+          "count": 3
+        },
+        {
+          "body_area_id": 10,
+          "code": "ankle_foot",
+          "name": "Ankle and foot",
+          "count": 0
+        }
+      ]
+    }
+  },
+  "GET /sessions/{session_id}/recommendations": {
+    "response": {
+      "session_id": 9,
+      "set": "rules",
+      "status": "closed",
+      "base_count": 6,
+      "checkin_count": 5,
+      "most_of_main_part_affected": false,
+      "items": [
+        {
+          "id": 10,
+          "rule_id": 10,
+          "form": "replacement",
+          "is_warning": false,
+          "place": {
+            "plan_item_id": 110,
+            "pair_plan_item_id": null,
+            "phase": "main",
+            "side": "both",
+            "exercise": {
+              "id": 35,
+              "name": "Quadriceps Stretch – Half-Kneeling – Dynamic",
+              "is_symmetric": false
+            },
+            "reps_count": 40,
+            "pair_reps_count": null
+          },
+          "candidate": {
+            "id": 39,
+            "name": "High Lunge – Dynamic",
+            "is_symmetric": false
+          },
+          "candidate_reps_count": 40,
+          "pair_candidate_reps_count": null,
+          "affected_count": 3,
+          "factors": [
+            {
+              "factor": "discomfort",
+              "body_area_id": 9,
+              "body_area_name": "Knee",
+              "count": 3
+            }
+          ],
+          "explanation": "3 of 6 participants (50%) reported discomfort in the knee. Replacing \"Quadriceps Stretch – Half-Kneeling – Dynamic\" with \"High Lunge – Dynamic\" for the whole group is suggested: same target muscle, a lower difficulty, a lower load on the knee.",
+          "explanation_source": "template",
+          "decision": null,
+          "same_as_rules": null,
+          "rules_candidate": null
+        },
+        {
+          "id": 11,
+          "rule_id": 10,
+          "form": "replacement",
+          "is_warning": false,
+          "place": {
+            "plan_item_id": 111,
+            "pair_plan_item_id": null,
+            "phase": "main",
+            "side": "both",
+            "exercise": {
+              "id": 36,
+              "name": "Quadriceps Stretch – Half-Kneeling – Static",
+              "is_symmetric": false
+            },
+            "reps_count": 12,
+            "pair_reps_count": null
+          },
+          "candidate": {
+            "id": 40,
+            "name": "High Lunge – Static",
+            "is_symmetric": false
+          },
+          "candidate_reps_count": 12,
+          "pair_candidate_reps_count": null,
+          "affected_count": 3,
+          "factors": [
+            {
+              "factor": "discomfort",
+              "body_area_id": 9,
+              "body_area_name": "Knee",
+              "count": 3
+            }
+          ],
+          "explanation": "3 of 6 participants (50%) reported discomfort in the knee. Replacing \"Quadriceps Stretch – Half-Kneeling – Static\" with \"High Lunge – Static\" for the whole group is suggested: same target muscle, a lower difficulty, a lower load on the knee.",
+          "explanation_source": "template",
+          "decision": null,
+          "same_as_rules": null,
+          "rules_candidate": null
+        }
+      ],
+      "agent": null
+    }
+  },
+  "POST /sessions/{session_id}/recommendations/{recommendation_id}/decision": {
+    "request": {
+      "decision": "accepted"
+    },
+    "response": {
+      "session_id": 9,
+      "set": "rules",
+      "status": "closed",
+      "base_count": 6,
+      "checkin_count": 5,
+      "most_of_main_part_affected": false,
+      "items": [
+        {
+          "id": 10,
+          "rule_id": 10,
+          "form": "replacement",
+          "is_warning": false,
+          "place": {
+            "plan_item_id": 110,
+            "pair_plan_item_id": null,
+            "phase": "main",
+            "side": "both",
+            "exercise": {
+              "id": 35,
+              "name": "Quadriceps Stretch – Half-Kneeling – Dynamic",
+              "is_symmetric": false
+            },
+            "reps_count": 40,
+            "pair_reps_count": null
+          },
+          "candidate": {
+            "id": 39,
+            "name": "High Lunge – Dynamic",
+            "is_symmetric": false
+          },
+          "candidate_reps_count": 40,
+          "pair_candidate_reps_count": null,
+          "affected_count": 3,
+          "factors": [
+            {
+              "factor": "discomfort",
+              "body_area_id": 9,
+              "body_area_name": "Knee",
+              "count": 3
+            }
+          ],
+          "explanation": "3 of 6 participants (50%) reported discomfort in the knee. Replacing \"Quadriceps Stretch – Half-Kneeling – Dynamic\" with \"High Lunge – Dynamic\" for the whole group is suggested: same target muscle, a lower difficulty, a lower load on the knee.",
+          "explanation_source": "template",
+          "decision": "accepted",
+          "same_as_rules": null,
+          "rules_candidate": null
+        },
+        {
+          "id": 11,
+          "rule_id": 10,
+          "form": "replacement",
+          "is_warning": false,
+          "place": {
+            "plan_item_id": 111,
+            "pair_plan_item_id": null,
+            "phase": "main",
+            "side": "both",
+            "exercise": {
+              "id": 36,
+              "name": "Quadriceps Stretch – Half-Kneeling – Static",
+              "is_symmetric": false
+            },
+            "reps_count": 12,
+            "pair_reps_count": null
+          },
+          "candidate": {
+            "id": 40,
+            "name": "High Lunge – Static",
+            "is_symmetric": false
+          },
+          "candidate_reps_count": 12,
+          "pair_candidate_reps_count": null,
+          "affected_count": 3,
+          "factors": [
+            {
+              "factor": "discomfort",
+              "body_area_id": 9,
+              "body_area_name": "Knee",
+              "count": 3
+            }
+          ],
+          "explanation": "3 of 6 participants (50%) reported discomfort in the knee. Replacing \"Quadriceps Stretch – Half-Kneeling – Static\" with \"High Lunge – Static\" for the whole group is suggested: same target muscle, a lower difficulty, a lower load on the knee.",
+          "explanation_source": "template",
+          "decision": null,
+          "same_as_rules": null,
+          "rules_candidate": null
+        }
+      ],
+      "agent": null
+    }
+  },
+  "DELETE /sessions/{session_id}/recommendations/{recommendation_id}/decision": {
+    "response": {
+      "session_id": 9,
+      "set": "rules",
+      "status": "closed",
+      "base_count": 6,
+      "checkin_count": 5,
+      "most_of_main_part_affected": false,
+      "items": [
+        {
+          "id": 10,
+          "rule_id": 10,
+          "form": "replacement",
+          "is_warning": false,
+          "place": {
+            "plan_item_id": 110,
+            "pair_plan_item_id": null,
+            "phase": "main",
+            "side": "both",
+            "exercise": {
+              "id": 35,
+              "name": "Quadriceps Stretch – Half-Kneeling – Dynamic",
+              "is_symmetric": false
+            },
+            "reps_count": 40,
+            "pair_reps_count": null
+          },
+          "candidate": {
+            "id": 39,
+            "name": "High Lunge – Dynamic",
+            "is_symmetric": false
+          },
+          "candidate_reps_count": 40,
+          "pair_candidate_reps_count": null,
+          "affected_count": 3,
+          "factors": [
+            {
+              "factor": "discomfort",
+              "body_area_id": 9,
+              "body_area_name": "Knee",
+              "count": 3
+            }
+          ],
+          "explanation": "3 of 6 participants (50%) reported discomfort in the knee. Replacing \"Quadriceps Stretch – Half-Kneeling – Dynamic\" with \"High Lunge – Dynamic\" for the whole group is suggested: same target muscle, a lower difficulty, a lower load on the knee.",
+          "explanation_source": "template",
+          "decision": null,
+          "same_as_rules": null,
+          "rules_candidate": null
+        },
+        {
+          "id": 11,
+          "rule_id": 10,
+          "form": "replacement",
+          "is_warning": false,
+          "place": {
+            "plan_item_id": 111,
+            "pair_plan_item_id": null,
+            "phase": "main",
+            "side": "both",
+            "exercise": {
+              "id": 36,
+              "name": "Quadriceps Stretch – Half-Kneeling – Static",
+              "is_symmetric": false
+            },
+            "reps_count": 12,
+            "pair_reps_count": null
+          },
+          "candidate": {
+            "id": 40,
+            "name": "High Lunge – Static",
+            "is_symmetric": false
+          },
+          "candidate_reps_count": 12,
+          "pair_candidate_reps_count": null,
+          "affected_count": 3,
+          "factors": [
+            {
+              "factor": "discomfort",
+              "body_area_id": 9,
+              "body_area_name": "Knee",
+              "count": 3
+            }
+          ],
+          "explanation": "3 of 6 participants (50%) reported discomfort in the knee. Replacing \"Quadriceps Stretch – Half-Kneeling – Static\" with \"High Lunge – Static\" for the whole group is suggested: same target muscle, a lower difficulty, a lower load on the knee.",
+          "explanation_source": "template",
+          "decision": null,
+          "same_as_rules": null,
+          "rules_candidate": null
+        }
+      ],
+      "agent": null
+    }
+  },
+  "POST /sessions/{session_id}/finish-preparation": {
+    "request": {
+      "recommendation_set": "rules",
+      "confirm_warnings": false
+    },
+    "response": {
+      "session": {
+        "id": 9,
+        "group_name": "Evening flow",
+        "starts_at": "2027-01-07T16:30:00Z",
+        "ends_at": "2027-01-07T17:48:00Z",
+        "status": "reviewed",
+        "display_status": "ready",
+        "checkin_count": 5,
+        "plan": {
+          "id": 1,
+          "title": "Hips and hamstrings",
+          "status": "reviewed",
+          "display_status": "locked",
+          "duration_sec": 4680,
+          "item_count": 18
+        },
+        "checkin_token": "YzW6HfzlJQIXblAEC3gQ6PF-_UJj0kJaIoICgH6jyqY",
+        "checkin_closed_at": "2026-12-31T12:26:01.526326Z",
+        "participants_present": 6,
+        "recommendation_set": "rules",
+        "created_at": "2026-12-31T12:26:01.447603Z"
+      },
+      "warnings": []
+    }
+  },
+  "GET /sessions/{session_id}/plan": {
+    "response": {
+      "session_id": 9,
+      "status": "reviewed",
+      "duration_sec": 4680,
+      "items": [
+        {
+          "plan_item_id": 101,
+          "phase": "warm_up",
+          "position": 1,
+          "side": "both",
+          "exercise": {
+            "id": 84,
+            "name": "Neck Circles – Dynamic",
+            "is_symmetric": false
+          },
+          "reps_count": 20,
+          "duration_sec": 120,
+          "replaced_exercise": null,
+          "alternatives": [],
+          "keep_in_mind": false
+        },
+        {
+          "plan_item_id": 102,
+          "phase": "warm_up",
+          "position": 2,
+          "side": "both",
+          "exercise": {
+            "id": 68,
+            "name": "Spinal Flexion and Extension – Standing – Dynamic",
+            "is_symmetric": true
+          },
+          "reps_count": 20,
+          "duration_sec": 120,
+          "replaced_exercise": null,
+          "alternatives": [],
+          "keep_in_mind": false
+        }
+      ]
+    }
+  },
+  "POST /sessions/{session_id}/finish": {
+    "request": {},
+    "response": {
+      "id": 9,
+      "group_name": "Evening flow",
+      "starts_at": "2027-01-07T16:30:00Z",
+      "ends_at": "2027-01-07T17:48:00Z",
+      "status": "done",
+      "display_status": "completed",
+      "checkin_count": 5,
+      "plan": {
+        "id": 1,
+        "title": "Hips and hamstrings",
+        "status": "reviewed",
+        "display_status": "locked",
+        "duration_sec": 4680,
+        "item_count": 18
+      },
+      "checkin_token": "YzW6HfzlJQIXblAEC3gQ6PF-_UJj0kJaIoICgH6jyqY",
+      "checkin_closed_at": "2026-12-31T12:26:01.526326Z",
+      "participants_present": 6,
+      "recommendation_set": "rules",
+      "created_at": "2026-12-31T12:26:01.447603Z"
+    }
+  },
+  "GET /sessions": {
+    "response": {
+      "items": [
+        {
+          "id": 2,
+          "group_name": "Lunch break group",
+          "starts_at": "2026-12-31T12:55:59.817779Z",
+          "ends_at": "2026-12-31T14:13:59.817779Z",
+          "status": "reviewed",
+          "display_status": "ready",
+          "checkin_count": 2,
+          "plan": {
+            "id": 1,
+            "title": "Hips and hamstrings",
+            "status": "reviewed",
+            "display_status": "locked",
+            "duration_sec": 4680,
+            "item_count": 18
+          }
+        },
+        {
+          "id": 3,
+          "group_name": "Back care group",
+          "starts_at": "2026-12-31T13:10:59.817779Z",
+          "ends_at": "2026-12-31T13:49:17.817779Z",
+          "status": "closed",
+          "display_status": "checkin_closed",
+          "checkin_count": 7,
+          "plan": {
+            "id": 2,
+            "title": "Back care",
+            "status": "reviewed",
+            "display_status": "locked",
+            "duration_sec": 2298,
+            "item_count": 15
+          }
+        }
+      ],
+      "total": 3,
+      "limit": 2,
+      "offset": 0
+    }
+  },
+  "GET /groups": {
+    "response": {
+      "items": [
+        {
+          "group_name": "Evening flow",
+          "class_count": 1,
+          "last_class_at": "2027-01-07T16:30:00Z",
+          "next_session_at": null
+        },
+        {
+          "group_name": "Saturday open",
+          "class_count": 0,
+          "last_class_at": null,
+          "next_session_at": "2027-01-02T10:00:00Z"
+        }
+      ],
+      "total": 5,
+      "limit": 2,
+      "offset": 0
+    }
+  },
+  "GET /groups/summary": {
+    "response": {
+      "group_name": "Evening flow",
+      "class_count": 1,
+      "average_present": 6.0,
+      "checkin_share": 0.833,
+      "recent_class_count": 1,
+      "factors": [
+        {
+          "factor": "discomfort",
+          "body_area_id": 9,
+          "name": "Knee",
+          "class_count": 1
+        }
+      ]
+    }
+  },
+  "GET /groups/sessions": {
+    "response": {
+      "items": [
+        {
+          "id": 9,
+          "starts_at": "2027-01-07T16:30:00Z",
+          "plan": {
+            "id": 1,
+            "title": "Hips and hamstrings"
+          },
+          "participants_present": 6,
+          "checkin_count": 5,
+          "base_count": 6,
+          "low_energy_count": 0,
+          "poor_sleep_count": 0,
+          "discomfort": [
+            {
+              "body_area_id": 9,
+              "code": "knee",
+              "name": "Knee",
+              "count": 3
+            }
+          ],
+          "accepted_changes": [
+            {
+              "kind": "replacement",
+              "exercise_name": "Quadriceps Stretch – Half-Kneeling – Dynamic",
+              "new_exercise_name": "High Lunge – Dynamic"
+            },
+            {
+              "kind": "replacement",
+              "exercise_name": "Quadriceps Stretch – Half-Kneeling – Static",
+              "new_exercise_name": "High Lunge – Static"
+            }
+          ]
+        }
+      ],
+      "total": 1,
+      "limit": 20,
+      "offset": 0
+    }
+  },
+  "POST /auth/logout": {},
+  "POST /sessions/{session_id}/agent": {
+    "request": {
+      "wish": "Everyone stays on the mat",
+      "confirm_replace": false
+    },
+    "response": {
+      "is_available": true,
+      "has_set": false,
+      "run": {
+        "id": 5,
+        "status": "running",
+        "wish": "Everyone stays on the mat",
+        "started_at": "2027-01-07T15:32:11Z",
+        "finished_at": null,
+        "steps": []
+      }
+    }
+  },
+  "GET /sessions/{session_id}/agent": {
+    "response": {
+      "is_available": true,
+      "has_set": true,
+      "run": {
+        "id": 5,
+        "status": "done",
+        "wish": "Everyone stays on the mat",
+        "started_at": "2027-01-07T15:32:11Z",
+        "finished_at": "2027-01-07T15:32:21Z",
+        "steps": [
+          {
+            "tool": "get_group_report",
+            "is_error": false
+          },
+          {
+            "tool": "get_class_plan",
+            "is_error": false
+          },
+          {
+            "tool": "get_allowed_exercises",
+            "is_error": false
+          },
+          {
+            "tool": "submit_set",
+            "is_error": false
+          }
+        ]
+      }
+    }
+  }
+}

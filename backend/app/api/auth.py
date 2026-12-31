@@ -47,7 +47,7 @@ SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 def check_same_origin(request: Request) -> None:
     """Refuses a state-changing request whose Origin is another host (403).
 
-    Browsers send Origin with every POST, PATCH and DELETE; tools such as curl
+    Browsers send Origin with every POST, PUT, PATCH and DELETE; tools such as curl
     send none, and they carry no browser cookie to abuse, so a missing Origin
     is allowed. "null" (sandboxed pages, some redirects) is refused.
     """

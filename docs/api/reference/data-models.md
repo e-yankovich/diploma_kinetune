@@ -79,6 +79,15 @@ One page of a list endpoint (same format for every paginated list; [strategy](..
 | `name` | string | English name, e.g. `Knee` |
 | `joint_count` | integer | Number of joints of the area (0 for `abdomen`) |
 
+## Account models
+
+- **LoginRequest** (`POST /auth/login`): `email`, `password`.
+- **CoachAccount** (answer of the login and of `GET`, `PATCH /auth/me`): `id`, `email`, `display_name`.
+- **AccountUpdate** (`PATCH /auth/me`): `display_name` (1–80 characters).
+- **PasswordChange** (`PUT /auth/me/password`): `current_password`, `new_password` (10–256 characters).
+
+Rules and examples: [authentication](auth.md).
+
 ## PlanSummary
 
 One plan in `GET /plans` ([plans](plans.md)).
@@ -109,8 +118,8 @@ All fields of PlanSummary, plus `notes` (string \| null), `created_at` (date-tim
 | `phase` | [Phase](#phase) | Part of the class |
 | `position` | integer ≥ 1 | Order within the phase |
 | `side` | [Side](#side) | `both`, or one side of an asymmetric exercise |
-| `reps_count` | integer > 0 | Per side for an asymmetric exercise, total for a symmetric one |
-| `duration_sec` | integer | Calculated: reps × repetition duration, × 2 for an asymmetric exercise with `side: both` |
+| `reps_count` | integer > 0 | Total of the item. `side: both` of an asymmetric exercise means alternating sides, so the number is even; `left` or `right` counts its own side |
+| `duration_sec` | integer | Calculated: `reps_count` × repetition duration |
 | `exercise` | [PlanExercise](#planexercise) | The exercise |
 
 ## PlanExercise
@@ -146,7 +155,7 @@ Unknown fields are refused with `422` in all of them. Details and examples: [pla
 | `status` | [SessionStatus](#sessionstatus) | Stored status |
 | `display_status` | [SessionDisplayStatus](#sessiondisplaystatus) | What the coach sees |
 | `checkin_count` | integer ≥ 0 | Number of check-ins received (only the count) |
-| `plan` | object | `id`, `title`, `status`, `display_status`, `duration_sec`, `item_count` of the session's plan |
+| `plan` | SessionPlan | `id`, `title`, `status`, `display_status`, `duration_sec`, `item_count` of the session's plan |
 
 ## SessionDetail
 
@@ -163,13 +172,14 @@ All fields of SessionSummary, plus `checkin_token` (43 characters; the participa
 ## CheckinCount, CheckinSummary
 
 - **CheckinCount**: `count`, `status`.
-- **CheckinSummary**: `session_id`, `status`, `checkin_count`, `participants_present`, `base_count`, `checkins_exceed_present`, `low_energy_count`, `poor_sleep_count`, `discomfort` (`body_area_id`, `code`, `name`, `count` for every body part of the check-in form). Counts only, never a single answer.
+- **CheckinSummary**: `session_id`, `status`, `checkin_count`, `participants_present`, `base_count`, `checkins_exceed_present`, `low_energy_count`, `poor_sleep_count`, `discomfort` (DiscomfortCount: `body_area_id`, `code`, `name`, `count` for every body part of the check-in form). Counts only, never a single answer.
 
 ## SessionRecommendations, RecommendationCard
 
 - **SessionRecommendations** (`GET /sessions/{id}/recommendations`): `session_id`, `set` (`rules`, `ai`), `status`, `base_count`, `checkin_count`, `most_of_main_part_affected`, `items` (RecommendationCard, class order, not paginated), `agent` (AgentAnswer: `wish`, `wish_answer`, `notes`; AI set only).
-- **AgentState** (`GET`, `POST /sessions/{id}/agent`): `is_available`, `has_set`, `run` (AgentRunInfo: `id`, `status`, `wish`, `started_at`, `finished_at`, `steps` with `tool` and `is_error`).
-- **RecommendationCard**: `id`, `rule_id` (9, 10, 11), `form` ([RecommendationForm](#recommendationform)), `is_warning`, `place` (RecommendedPlace), `candidate` (RecommendedExercise or null for a warning), `candidate_reps_count`, `pair_candidate_reps_count`, `affected_count`, `factors` (FactorCount, strongest first), `explanation`, `explanation_source` (`template`, `llm`), `decision` ([Decision](#decision) or null).
+- **AgentStart** (`POST /sessions/{id}/agent`): `wish` (≤ 300 characters or null), `confirm_replace` (boolean, default false).
+- **AgentState** (`GET`, `POST /sessions/{id}/agent`): `is_available`, `has_set`, `run` (AgentRunInfo: `id`, `status`, `wish`, `started_at`, `finished_at`, `steps`: AgentStep with `tool` and `is_error`).
+- **RecommendationCard**: `id`, `rule_id` (9, 10, 11), `form` ([RecommendationForm](#recommendationform)), `is_warning`, `place` (RecommendedPlace), `candidate` (RecommendedExercise or null for a warning), `candidate_reps_count`, `pair_candidate_reps_count`, `affected_count`, `factors` (FactorCount, strongest first), `explanation`, `explanation_source` (`template`, `llm`), `decision` ([Decision](#decision) or null); AI set only: `same_as_rules` (boolean) and `rules_candidate` (the exercise of the Rules set, if it differs), else null.
 - **RecommendedPlace**: `plan_item_id`, `pair_plan_item_id` (the other side of a left/right pair or null), `phase`, `side`, `exercise` (RecommendedExercise), `reps_count`, `pair_reps_count`.
 - **RecommendedExercise**: `id`, `name`, `is_symmetric` (`false`: with `side: both` the sides alternate).
 - **FactorCount**: `factor` ([CheckinFactor](#checkinfactor)), `body_area_id` and `body_area_name` (only for discomfort), `count`.
@@ -177,7 +187,7 @@ All fields of SessionSummary, plus `checkin_token` (43 characters; the participa
 ## DecisionCreate, PreparationFinish, PreparationFinishResult
 
 - **DecisionCreate**: `decision` ([Decision](#decision)). Unknown fields are refused.
-- **PreparationFinish**: `confirm_warnings` (boolean, default false: "Finish anyway").
+- **PreparationFinish**: `recommendation_set` (`rules` by default, or `ai`: the set the class uses), `confirm_warnings` (boolean, default false: "Finish anyway").
 - **PreparationFinishResult**: `session` ([SessionDetail](#sessiondetail): `reviewed` when finished, still `closed` when not), `warnings` (PlanWarning: the new warnings of the session plan).
 
 ## SessionClassPlan, ClassItem, ClassFinish
@@ -193,17 +203,17 @@ All fields of SessionSummary, plus `checkin_token` (43 characters; the participa
 - **GroupListItem** (`GET /groups`, paginated): `group_name`, `class_count`, `last_class_at` (date-time or null), `next_session_at` (date-time or null).
 - **GroupSummary** (`GET /groups/summary`): `group_name`, `class_count`, `average_present` (number or null), `checkin_share` (0–1 or null), `recent_class_count`, `factors` (GroupFactor, most frequent first).
 - **GroupFactor**: `factor` (`discomfort`, `low_energy`, `poor_sleep`), `body_area_id` and `name` (only for discomfort), `class_count`.
-- **GroupSession** (`GET /groups/sessions`, paginated): `id`, `starts_at`, `plan` (`id`, `title`), `participants_present`, `checkin_count`, `base_count`, `low_energy_count`, `poor_sleep_count`, `discomfort` (only reported body parts), `accepted_changes` (AcceptedChange, class order).
+- **GroupSession** (`GET /groups/sessions`, paginated): `id`, `starts_at`, `plan` (GroupSessionPlan: `id`, `title`), `participants_present`, `checkin_count`, `base_count`, `low_energy_count`, `poor_sleep_count`, `discomfort` (only reported body parts), `accepted_changes` (AcceptedChange, class order).
 - **AcceptedChange**: `kind` (`replacement`, `alternative`, `advice`), `exercise_name`, `new_exercise_name` (null for an advice).
 
 ## CheckinForm, CheckinCreate (public)
 
-- **CheckinForm** (`GET /checkin/{token}`): `status` (`open`, `closed`), `coach_name`, `starts_at`, `body_areas` (`id`, `code`, `name_en`, `name_ru`). No group name, no session id, no counts.
+- **CheckinForm** (`GET /checkin/{token}`): `status` (`open`, `closed`), `coach_name`, `starts_at`, `body_areas` (CheckinBodyArea: `id`, `code`, `name_en`, `name_ru`). No group name, no session id, no counts.
 - **CheckinCreate** (`POST /checkin/{token}`): `energy` ([Energy](#energy)), `poor_sleep` (boolean), `discomfort` (body area ids, ≤ 10, default empty), `language` (`en`, `ru`). Unknown fields are refused.
 
 ## ErrorResponse
 
-See [errors](errors.md).
+**ErrorResponse** has one field `error` (**ErrorBody**: `code`, `message`, `details`, `request_id`); `details` is a list of **ErrorDetail** (`location`, `message`). Meaning and codes: [errors](errors.md).
 
 ## Enumerations
 
@@ -236,6 +246,12 @@ See [errors](errors.md).
 
 ### SessionDisplayStatus
 `scheduled`, `checkin_open`, `checkin_closed`, `ready`, `completed`, `not_completed`
+
+### RecommendationSet
+`rules`, `ai`
+
+### AgentRunStatus
+`running`, `done`, `timeout`, `step_limit`, `error`, `outdated`
 
 ### SessionScope
 `upcoming`, `past`

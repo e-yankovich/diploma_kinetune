@@ -1,7 +1,7 @@
 [project]
 name = "kinetune-backend"
 version = "0.1.0"
-description = "Kinetune API (prototype slice: exercise library)"
+description = "Kinetune API"
 requires-python = ">=3.12"
 
 [tool.ruff]

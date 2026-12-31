@@ -13,7 +13,7 @@ Base path: `/api/v1` · Authentication: **none** (public) · All responses are J
 - **No IP address** is stored, logged or used (NFR7, LR1). The token in the path is written as `***` in the nginx and backend logs.
 - **Repeated answers** from the same phone are prevented by the form with a flag in the browser (localStorage), not by the server: the server has nothing that could recognise a person.
 - **The token is the only key.** It is random (32 bytes, 43 characters), created with the session and printed as the QR code. An unknown token answers `404` with the same message for every token.
-- **No limit per address** (decided 23 Nov 2026). Instead: answers are accepted only while the check-in is open (from the creation of the session until the coach closes it), at most **30 per session** (decided 15 Dec 2026, the same number as the NFR load target), and every field is validated. The 31st participant sees the form as closed.
+- **No limit per address**. Instead: answers are accepted only while the check-in is open (from the creation of the session until the coach closes it), at most **30 per session** (the same number as the NFR load target), and every field is validated. The 31st participant sees the form as closed.
 - **Concurrent answers** are written one after another: the session row is locked first (`SELECT … FOR UPDATE`), so the limit holds also when many participants send at the same second (checked: 35 parallel requests → 30 × `204`, 5 × `409 checkin_full`).
 
 ## GET /api/v1/checkin/{token}
@@ -40,7 +40,7 @@ GET /api/v1/checkin/YzW6HfzlJQIXblAEC3gQ6PF-_UJj0kJaIoICgH6jyqY
 }
 ```
 
-`status` is `open` while answers are accepted, `closed` when the coach has closed the check-in or the session already has 30 answers. `coach_name` is the display name of the coach; with `starts_at` it tells the participant which class the form is for. `body_areas` are the body parts of the check-in form (`is_in_checkin`), in body order, with names in both form languages. There is no group name (participants do not see it, decided 15 Dec 2026), no session id and no count in the answer.
+`status` is `open` while answers are accepted, `closed` when the coach has closed the check-in or the session already has 30 answers. `coach_name` is the display name of the coach; with `starts_at` it tells the participant which class the form is for. `body_areas` are the body parts of the check-in form (`is_in_checkin`), in body order, with names in both form languages. There is no group name (participants do not see it), no session id and no count in the answer.
 
 | Status | When |
 |---|---|

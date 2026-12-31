@@ -38,7 +38,7 @@ class CheckinBodyArea(BaseModel):
 
 class CheckinForm(BaseModel):
     """What the participant's form shows: the coach and the start of the class.
-    No group name (decided 15 Dec 2026), no session id, no counts."""
+    No group name, no session id, no counts."""
 
     status: CheckinFormStatus
     coach_name: str = Field(description="Display name of the coach")

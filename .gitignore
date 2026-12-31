@@ -240,3 +240,6 @@ requirements/
 
 documentation/rules-v2.md
 docs/business-rules.md
+
+# session cookie of the API guides (docs/api/guides)
+cookies.txt

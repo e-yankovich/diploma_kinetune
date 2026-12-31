@@ -16,6 +16,10 @@ Base path: `/api/v1` · Authentication: **coach** (the same as [plans](plans.md#
 
 Every group name used in a session of the coach, the most recently used first; `limit` and `offset` as in every list.
 
+```http
+GET /api/v1/groups?limit=20
+```
+
 ```json
 {
   "items": [
@@ -65,6 +69,10 @@ GET /api/v1/groups/summary?group_name=Tuesday%20evening
 ## GET /api/v1/groups/sessions
 
 Latest first; `limit` and `offset` as in every list ([pagination](../strategy.md#pagination)).
+
+```http
+GET /api/v1/groups/sessions?group_name=Tuesday%20evening
+```
 
 ```json
 {

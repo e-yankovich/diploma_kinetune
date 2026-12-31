@@ -25,15 +25,15 @@ Base path: `/api/v1` · All responses are JSON.
 - The session lasts **7 days** from login, then the coach logs in again (no "remember me", no refresh token).
 - Logout removes the cookie in this browser. A token is not stored on the server, so it cannot be revoked one by one; other devices stay logged in until the token expires or the password is changed.
 
-**Why a JWT and not a server-side session table** (decided 16 Dec 2026): the account row is read on every request anyway, so the password-change rule and deactivation work without a session table and without a migration; several backend instances can check a token without shared state. The cost is that logout cannot revoke a stolen token on the server; the `HttpOnly` cookie makes stealing it hard. Changing the signing key (`JWT_SECRET`) logs out every coach.
+**Why a JWT and not a server-side session table**: the account row is read on every request anyway, so the password-change rule and deactivation work without a session table and without a migration; several backend instances can check a token without shared state. The cost is that logout cannot revoke a stolen token on the server; the `HttpOnly` cookie makes stealing it hard. Changing the signing key (`JWT_SECRET`) logs out every coach.
 
 ### Cross-site requests (CSRF)
 
-The cookie is `SameSite=Strict`: browsers never send it with a request started by another site. As a second layer, every `POST`, `PATCH` and `DELETE` that carries an `Origin` header must come from the host it is sent to; otherwise `403 origin_not_allowed`. A request without `Origin` (curl, scripts) is allowed: it has no browser cookie to abuse.
+The cookie is `SameSite=Strict`: browsers never send it with a request started by another site. As a second layer, every `POST`, `PUT`, `PATCH` and `DELETE` that carries an `Origin` header must come from the host it is sent to; otherwise `403 origin_not_allowed`. A request without `Origin` (curl, scripts) is allowed: it has no browser cookie to abuse.
 
 ### Rate limits
 
-Decided 23 Nov 2026 and 16 Dec 2026. **No IP address** is stored, logged or used as a key (NFR7, LR1); the keys are the coach account and the login e-mail.
+**No IP address** is stored, logged or used as a key (NFR7, LR1); the keys are the coach account and the login e-mail.
 
 | What | Limit | Answer over the limit |
 |---|---|---|
@@ -45,11 +45,11 @@ The public operations have no limit here: the check-in accepts answers only whil
 
 The per-coach limit can be raised with `RATE_LIMIT_COACH_PER_MINUTE` only for test stacks: the end-to-end tests run 12 flows in parallel as one coach account (`docker-compose.test.yml` sets 2000); every other stack keeps 120.
 
-The counters live in the memory of the backend process (one process serves the prototype): a restart clears them, and several backend instances would need a shared store such as Redis.
+The counters live in the memory of the backend process (one process serves the platform): a restart clears them, and several backend instances would need a shared store such as Redis.
 
 ### Development
 
-There is no development shortcut: the local stack also needs a login. The test data has coach accounts (`laura@kinetune.test` is the demo coach, password `Test-Only-2026!`, [test data](../../database/test_data.md)); a real account is made with the account script ([backend → account script](../../backend/README.md#account-script)). The development fallback `DEV_COACH_ID` of API 0.9.0 was removed with the login page of the frontend (plan step 6.3); an old `.env` that still sets it is ignored.
+There is no development shortcut: the local stack also needs a login. The test data has coach accounts (`laura@kinetune.test` is the demo coach, password `Test-Only-2026!`, [test data](../../database/test_data.md)); a real account is made with the account script ([backend → account script](../../backend/README.md#account-script)).
 
 The frontend logs in through `POST /auth/login` on its login page, learns on start whether a session exists from `GET /auth/me`, and goes back to the login page on any `401` ([frontend → authentication](../../frontend/architecture.md#authentication)).
 
@@ -108,7 +108,11 @@ Coach. The frontend asks this on start to learn whether the coach is logged in (
 curl -b cookies.txt http://localhost:8000/api/v1/auth/me
 ```
 
-`200 OK`: the same object as the login answer.
+`200 OK`:
+
+```json
+{"id": 2, "email": "laura@kinetune.test", "display_name": "Laura (demo coach)"}
+```
 
 | Status | When |
 |---|---|
@@ -130,7 +134,11 @@ curl -b cookies.txt -X PATCH http://localhost:8000/api/v1/auth/me \
   -H 'Content-Type: application/json' -d '{"display_name": "Laura"}'
 ```
 
-`200 OK`: the account with the new name.
+`200 OK`:
+
+```json
+{"id": 2, "email": "laura@kinetune.test", "display_name": "Laura"}
+```
 
 | Status | When |
 |---|---|

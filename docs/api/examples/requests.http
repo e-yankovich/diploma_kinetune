@@ -1,7 +1,10 @@
 # Runnable examples (VS Code "REST Client" or JetBrains HTTP client).
-# Start the stack first: docs/api/guides/getting-started.md
+# Start the stack with the library and the test data first: docs/api/guides/getting-started.md
+# The ids belong to fresh test data. Some requests change data: a second run gives other answers.
 
 @base = http://localhost:8000
+# start of a new session: any time from today to 366 days ahead
+@start = 2027-05-20T19:00:00+03:00
 
 ### Health
 GET {{base}}/health
@@ -52,7 +55,7 @@ GET {{base}}/api/v1/exercises/9999
 ### Error: invalid filter (422 validation_error)
 GET {{base}}/api/v1/exercises?difficulty=7
 
-### Error: correlate with your own request id
+### Error: correlate with your own request id (422 validation_error)
 GET {{base}}/api/v1/exercises?mode=yoga
 X-Request-ID: my-test-request-1
 
@@ -80,6 +83,9 @@ Content-Type: application/json
 
 {"title": "Morning flow", "target_duration_min": 30}
 
+### Error: finish without a target duration (409 target_duration_missing)
+POST {{base}}/api/v1/plans/4/finish
+
 ### Plan builder: change the target duration (If-Match = the ETag of the last answer)
 PATCH {{base}}/api/v1/plans/4
 Content-Type: application/json
@@ -92,13 +98,13 @@ Content-Type: application/json
 
 {"exercise_id": 2, "phase": "main", "reps_count": 20}
 
-### Plan builder: move item 401 to the main part, first place
+### Plan builder: move the item with id 401 to the main part, first place
 PATCH {{base}}/api/v1/plans/4/items/401
 Content-Type: application/json
 
 {"phase": "main", "position": 1}
 
-### Plan builder: remove item 402
+### Plan builder: remove the item with id 402
 DELETE {{base}}/api/v1/plans/4/items/402
 
 ### Copy a locked plan into a new draft
@@ -132,9 +138,6 @@ Content-Type: application/json
 
 {"confirm_warnings": true}
 
-### Error: finish without a target duration (409 target_duration_missing)
-POST {{base}}/api/v1/plans/4/finish
-
 ### Sessions: the next sessions first
 GET {{base}}/api/v1/sessions
 
@@ -148,13 +151,13 @@ GET {{base}}/api/v1/sessions/groups
 POST {{base}}/api/v1/sessions
 Content-Type: application/json
 
-{"plan_id": 6, "group_name": "Evening flow", "starts_at": "2026-12-22T19:00:00+02:00"}
+{"plan_id": 6, "group_name": "Evening flow", "starts_at": "{{start}}"}
 
 ### Error: a draft plan (409 plan_not_ready)
 POST {{base}}/api/v1/sessions
 Content-Type: application/json
 
-{"plan_id": 4, "group_name": "Evening flow", "starts_at": "2026-12-22T19:00:00+02:00"}
+{"plan_id": 4, "group_name": "Evening flow", "starts_at": "{{start}}"}
 
 ### Live counter of session 4
 GET {{base}}/api/v1/sessions/4/checkins/count
@@ -163,7 +166,16 @@ GET {{base}}/api/v1/sessions/4/checkins/count
 PATCH {{base}}/api/v1/sessions/4
 Content-Type: application/json
 
-{"starts_at": "2026-12-18T10:00:00+02:00"}
+{"starts_at": "{{start}}"}
+
+### Create a second session, only to delete it
+POST {{base}}/api/v1/sessions
+Content-Type: application/json
+
+{"plan_id": 6, "group_name": "Evening flow", "starts_at": "{{start}}"}
+
+### Delete a session without check-ins (204): the id of the second session
+DELETE {{base}}/api/v1/sessions/9
 
 ### Close the check-in of a session (use the id of the session created above)
 POST {{base}}/api/v1/sessions/8/close
@@ -202,13 +214,16 @@ Content-Type: application/json
 {"confirm_warnings": false}
 
 ### Groups of the coach
-GET {{baseUrl}}/groups
+GET {{base}}/api/v1/groups
 
 ### History of a group (US6.2): completed classes only, counts only
-GET {{baseUrl}}/groups/summary?group_name=Tuesday%20evening
+GET {{base}}/api/v1/groups/summary?group_name=Tuesday%20evening
 
-###
-GET {{baseUrl}}/groups/sessions?group_name=Tuesday%20evening&limit=5
+### Completed classes of a group
+GET {{base}}/api/v1/groups/sessions?group_name=Tuesday%20evening&limit=5
+
+### Error: delete a session with check-ins (409 session_has_checkins)
+DELETE {{base}}/api/v1/sessions/4
 
 ### Class view: the plan of the class with the decisions (any status)
 GET {{base}}/api/v1/sessions/2/plan
