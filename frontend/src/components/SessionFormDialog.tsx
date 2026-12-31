@@ -7,8 +7,8 @@
 // date is fixed and only the time on the same day can change.
 import { useEffect, useMemo, useState } from 'react';
 import { ApiError } from '../api/client';
-import { listGroupNames, type SessionFields } from '../api/sessions';
-import type { PlanSummary, SessionDetail } from '../types/api';
+import { listGroupNames } from '../api/sessions';
+import type { PlanSummary, SessionCreate, SessionDetail } from '../types/api';
 import { formatDay, formatMinutes } from '../utils/format';
 import { GROUP_SUGGESTIONS, sameGroup } from '../utils/groupText';
 import { formatTime, studioInputs, studioIso } from '../utils/sessionTime';
@@ -30,7 +30,7 @@ interface Props {
   session?: SessionDetail;
   /** preselected plan of a new session ("Schedule" on a plan) */
   plan?: FormPlan | null;
-  onSubmit: (fields: Partial<SessionFields>) => Promise<void>;
+  onSubmit: (fields: Partial<SessionCreate>) => Promise<void>;
   onClose: () => void;
 }
 
@@ -104,13 +104,13 @@ export function SessionFormDialog({ session, plan: preselected, onSubmit, onClos
     setFormError(null);
     if (Object.keys(found).length > 0 || !plan) return;
 
-    const fields: SessionFields = {
+    const fields: SessionCreate = {
       plan_id: plan.id,
       group_name: group.trim(),
       starts_at: studioIso(date, time),
     };
     // when editing, send only what changed (an unchanged session writes nothing)
-    let change: Partial<SessionFields> = fields;
+    let change: Partial<SessionCreate> = fields;
     if (session) {
       change = {};
       if (fields.plan_id !== session.plan.id) change.plan_id = fields.plan_id;

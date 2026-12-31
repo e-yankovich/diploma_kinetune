@@ -9,10 +9,12 @@ import type {
   PreparationFinishResult,
   RecommendationSet,
   SessionClassPlan,
+  SessionCreate,
   SessionDetail,
   SessionRecommendations,
   SessionScope,
   SessionSummary,
+  SessionUpdate,
 } from '../types/api';
 import { apiDelete, apiGet, apiPatch, apiPost } from './client';
 import { PAGE_SIZE } from './exercises';
@@ -33,25 +35,12 @@ export function getSession(id: number): Promise<SessionDetail> {
   return apiGet<SessionDetail>(`/sessions/${id}`);
 }
 
-export interface SessionFields {
-  plan_id: number;
-  group_name: string;
-  /** with a time zone offset, e.g. 2026-12-22T19:00:00+02:00 */
-  starts_at: string;
-}
-
-export function createSession(fields: SessionFields): Promise<SessionDetail> {
+/** `starts_at` with a time zone offset, e.g. 2026-12-22T19:00:00+02:00 */
+export function createSession(fields: SessionCreate): Promise<SessionDetail> {
   return apiPost<SessionDetail>('/sessions', fields);
 }
 
-export function updateSession(
-  id: number,
-  change: Partial<SessionFields> & {
-    participants_present?: number;
-    /** the coach confirmed that a new number deletes the decisions (409 decisions_exist without it) */
-    confirm_recalculation?: boolean;
-  },
-): Promise<SessionDetail> {
+export function updateSession(id: number, change: SessionUpdate): Promise<SessionDetail> {
   return apiPatch<SessionDetail>(`/sessions/${id}`, change);
 }
 
@@ -71,7 +60,6 @@ export function getCheckinCount(id: number): Promise<CheckinCount> {
   return apiGet<CheckinCount>(`/sessions/${id}/checkins/count`);
 }
 
-/** Plans a session can use (ready or locked) for the plan picker. */
 /** Aggregated answers (counts only); shown after the check-in is closed. */
 export function getCheckinSummary(id: number): Promise<CheckinSummary> {
   return apiGet<CheckinSummary>(`/sessions/${id}/checkins/summary`);
@@ -151,6 +139,7 @@ export function finishClass(id: number, participantsPresent?: number): Promise<S
   );
 }
 
+/** Plans a session can use (ready or locked) for the plan picker. */
 export function listSchedulablePlans(
   q: string,
   sort: 'recently_used' | 'title' | 'duration',

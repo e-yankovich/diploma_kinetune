@@ -1,17 +1,23 @@
 // /library/exercises — the library list: search, instant filters, sorting and
 // "Show more" (20 exercises at a time). The filters live in the global state,
 // so they are kept when the coach opens an exercise and comes back.
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Button } from '../components/Button';
 import { ExerciseFilterBar } from '../components/ExerciseFilterBar';
 import { ExerciseTable } from '../components/ExerciseTable';
 import { LibraryHeader } from '../components/LibraryHeader';
+import { PillSelect } from '../components/PillSelect';
 import { SkeletonRows } from '../components/Skeleton';
 import { StateMessage } from '../components/StateMessage';
 import { useBodyAreas, useExercises, useFamilies } from '../hooks/useLibrary';
 import { hasActiveFilters, useAppState } from '../state/appState';
 import type { ExerciseSort } from '../types/api';
 import { plural } from '../utils/format';
+
+const SORT_OPTIONS: { value: ExerciseSort; label: string }[] = [
+  { value: 'name', label: 'Name' },
+  { value: 'difficulty', label: 'Difficulty' },
+];
 
 export function ExerciseListPage() {
   const { state, setFilters, resetFilters } = useAppState();
@@ -22,9 +28,10 @@ export function ExerciseListPage() {
   // a new key clears the search box together with the filters
   const [resetCount, setResetCount] = useState(0);
 
-  function changeSort(sort: ExerciseSort) {
-    setFilters({ ...filters, sort });
-  }
+  const changeSort = useCallback(
+    (sort: ExerciseSort) => setFilters({ ...filters, sort }),
+    [filters, setFilters],
+  );
 
   function reset() {
     resetFilters();
@@ -53,6 +60,17 @@ export function ExerciseListPage() {
             Reset filters
           </button>
         )}
+        {/* phones: the list has no table header, so the sort is chosen here */}
+        <div className="list-meta__sort">
+          <PillSelect
+            kind="choice"
+            compact
+            label="Sort"
+            value={filters.sort}
+            options={SORT_OPTIONS}
+            onChange={(v) => changeSort(v as ExerciseSort)}
+          />
+        </div>
       </div>
       {exercises.loading && <SkeletonRows />}
       {!exercises.loading && exercises.error && (

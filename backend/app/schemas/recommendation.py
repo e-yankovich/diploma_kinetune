@@ -5,6 +5,7 @@ from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.schemas.plan import Phase, Side
 from app.schemas.session import RecommendationSet, SessionStatus
 
 
@@ -53,8 +54,8 @@ class RecommendedPlace(BaseModel):
 
     plan_item_id: int
     pair_plan_item_id: int | None = Field(description="The other side of a left/right pair")
-    phase: str
-    side: str = Field(description="Side of the first item: both, left or right")
+    phase: Phase
+    side: Side = Field(description="Side of the first item: both, left or right")
     exercise: RecommendedExercise
     reps_count: int = Field(description="Repetitions of the first item in the plan")
     pair_reps_count: int | None

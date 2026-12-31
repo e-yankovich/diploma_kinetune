@@ -3,7 +3,7 @@
 // exercise to the chosen phase with the default reps and sides. Inactive exercises are
 // not offered (the library list returns only active ones; decided 15 Dec 2026).
 // Desktop: a side panel; phone: inside a full-screen dialog.
-import { useCallback, useState } from 'react';
+import { memo, useCallback, useState } from 'react';
 import { listExercises, PAGE_SIZE } from '../api/exercises';
 import { useBodyAreas, useFamilies } from '../hooks/useLibrary';
 import { usePagedList } from '../hooks/usePagedList';
@@ -28,7 +28,14 @@ interface Props {
   inPlan?: ReadonlyMap<number, Phase[]>;
 }
 
-export function ExercisePicker({ phase, onPhase, onAdd, idPrefix, inPlan }: Props) {
+/** Drawn again only when its props change, not while the plan is dragged or saved. */
+export const ExercisePicker = memo(function ExercisePicker({
+  phase,
+  onPhase,
+  onAdd,
+  idPrefix,
+  inPlan,
+}: Props) {
   const [filters, setFilters] = useState<ExerciseFilters>(DEFAULT_FILTERS);
   const [added, setAdded] = useState('');
   const families = useFamilies();
@@ -148,4 +155,4 @@ export function ExercisePicker({ phase, onPhase, onAdd, idPrefix, inPlan }: Prop
       )}
     </div>
   );
-}
+});

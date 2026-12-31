@@ -1,6 +1,7 @@
 // Exercise list as a table with sortable columns. On small screens each row is
 // laid out as a card (name, chips, families): one markup, no horizontal scroll.
 // The whole row opens the exercise card (the name link covers the row).
+import { memo } from 'react';
 import { Link } from 'react-router-dom';
 import type { ExerciseSort, ExerciseSummary } from '../types/api';
 import { poseLabel } from '../utils/format';
@@ -32,7 +33,8 @@ function SortButton({
   );
 }
 
-export function ExerciseTable({ exercises, sort, onSort }: Props) {
+/** Up to 100 rows: drawn again only when the list or the sort changes, not for a toast. */
+export const ExerciseTable = memo(function ExerciseTable({ exercises, sort, onSort }: Props) {
   return (
     <div className="table-wrap">
       <table className="table exercise-table">
@@ -82,4 +84,4 @@ export function ExerciseTable({ exercises, sort, onSort }: Props) {
       </table>
     </div>
   );
-}
+});

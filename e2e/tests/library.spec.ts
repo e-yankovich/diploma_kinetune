@@ -65,17 +65,22 @@ test.describe('Exercise library', () => {
     await expect(page.getByRole('button', { name: /^Show more/ })).toBeVisible();
   });
 
-  test('the coach filters by difficulty and opens a family', async ({ page }) => {
+  test('the coach sorts, filters by difficulty and opens a family', async ({ page, isMobile }) => {
     // the old address still works
     await page.goto('/exercises');
     await expect(page).toHaveURL(/\/library\/exercises$/);
 
+    // easy exercises first: the table header, on a phone the "Sort" pill
+    const difficulties = page.locator('tbody td[data-label="Difficulty"]');
+    const shown = async () => [...new Set(await difficulties.allTextContents())];
+    await expect.poll(async () => (await shown()).length).toBeGreaterThan(1);
+    if (isMobile) await page.getByLabel('Sort').selectOption('difficulty');
+    else await page.getByRole('button', { name: 'Difficulty' }).click();
+    await expect.poll(shown).toEqual(['Easy']);
+
     // only hard exercises after the filter, applied at once
     await page.getByLabel('Difficulty').selectOption('3');
-    const difficulties = page.locator('tbody td[data-label="Difficulty"]');
-    await expect
-      .poll(async () => [...new Set(await difficulties.allTextContents())])
-      .toEqual(['Hard']);
+    await expect.poll(shown).toEqual(['Hard']);
 
     // families tab of the library, then the exercises of one family
     await page

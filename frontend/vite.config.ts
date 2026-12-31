@@ -11,6 +11,15 @@ export default defineConfig({
       '/api': process.env.API_PROXY_TARGET ?? 'http://localhost:8000',
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        // screens share many small modules; without this a screen is made of about
+        // twenty files of 1 KB, and every request costs time on a phone network
+        experimentalMinChunkSize: 20_000,
+      },
+    },
+  },
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],

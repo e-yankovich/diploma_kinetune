@@ -49,6 +49,23 @@ describe('ExerciseListPage', () => {
     );
   });
 
+  it('sorts with the pill of the phone layout and marks the same column', async () => {
+    const fetchMock = libraryApi(() => jsonResponse(pageOf(exercises)));
+    renderAt(PATH, PATH, <ExerciseListPage />);
+    await screen.findByText('2 exercises');
+    await userEvent.selectOptions(screen.getByLabelText('Sort'), 'Difficulty');
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/v1/exercises?sort=difficulty&limit=20&offset=0',
+        expect.anything(),
+      ),
+    );
+    expect(await screen.findByRole('columnheader', { name: /Difficulty/ })).toHaveAttribute(
+      'aria-sort',
+      'ascending',
+    );
+  });
+
   it('shows more exercises on request and appends them', async () => {
     const fetchMock = libraryApi(() => {
       const calls = fetchMock.mock.calls;

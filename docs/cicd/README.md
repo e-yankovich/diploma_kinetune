@@ -22,7 +22,7 @@ flowchart LR
     trigger([push / pull request / manual]) --> checks
     subgraph checks[1. code checks]
         lb[lint backend<br/>ruff, lock files]
-        lf[lint frontend<br/>ESLint, Prettier, tsc]
+        lf[lint frontend<br/>ESLint, Prettier, tsc,<br/>API types up to date]
         li[lint infrastructure<br/>shellcheck, hadolint,<br/>compose, actionlint]
         api[API spec<br/>up to date, Redocly]
         sec[dependency audit<br/>pip-audit, npm audit]
@@ -61,7 +61,7 @@ Other tools (GitLab CI, Jenkins) would need a second platform or a server to run
 | Stage / job | What it does | Why | Fails when |
 |---|---|---|---|
 | Lint backend | `ruff check`, `ruff format --check`; lock files match the requirements (`scripts/lock-deps.sh --check`) | one code style, common mistakes found before review; the images get exactly the tested package versions | a lint or format error; a requirements file changed without its lock file |
-| Lint frontend | ESLint, Prettier check, TypeScript type check | the same for the SPA | any error |
+| Lint frontend | ESLint, Prettier check, TypeScript type check, generated API types match the OpenAPI document | the same for the SPA | any error |
 | Lint infrastructure | shellcheck (all shell scripts), hadolint (all Dockerfiles), `docker compose config` for every environment, actionlint | broken scripts, Dockerfiles, Compose files or workflows are found before they run | any error (hadolint from level warning) |
 
 The infrastructure linters are installed from their GitHub releases with pinned versions and SHA-256 checksums (`scripts/ci/install-lint-tools.sh`), and `scripts/lock-deps.sh` takes the official Python image through the AWS ECR Public mirror (`public.ecr.aws/docker/library/…`, the same digest as on Docker Hub). Reason (16 Dec 2026): anonymous pulls from Docker Hub on the GitHub-hosted runners failed (`docker run` exit code 125) and stopped the pipeline although the code was fine. The other jobs still pull base images from Docker Hub (PostgreSQL, Python, nginx); if the limit hits them too, the next step is an authenticated Docker Hub login in CI (a token as a repository secret) or the same ECR mirror for those images.

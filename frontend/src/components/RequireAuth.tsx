@@ -3,6 +3,7 @@
 // address, so the login returns to the same screen.
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../state/auth';
+import { PageFallback } from './PageFallback';
 import { StateMessage } from './StateMessage';
 
 export interface LoginState {
@@ -31,6 +32,5 @@ export function RequireAuth() {
       </main>
     );
   }
-  // checking: a short moment on the first load; an empty page avoids a flash
-  return <main className="auth-wait" id="main" aria-busy="true" />;
+  return <PageFallback />; // checking
 }
