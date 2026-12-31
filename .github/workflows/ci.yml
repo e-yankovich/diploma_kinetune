@@ -101,6 +101,10 @@ jobs:
         id: tsc
         if: always() && steps.eslint.outcome != 'skipped'
         run: npm run typecheck
+      - name: API types match the API specification
+        id: apitypes
+        if: always() && steps.eslint.outcome != 'skipped'
+        run: npm run api-types:check
       - name: Summary
         if: always()
         run: |
@@ -111,6 +115,7 @@ jobs:
             echo "| ESLint | ${{ steps.eslint.outcome }} |"
             echo "| Prettier --check | ${{ steps.prettier.outcome }} |"
             echo "| tsc | ${{ steps.tsc.outcome }} |"
+            echo "| API types up to date | ${{ steps.apitypes.outcome }} |"
           } >> "$GITHUB_STEP_SUMMARY"
 
   lint-infra:

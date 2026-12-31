@@ -3,13 +3,15 @@
 // the whole plan. Writes send the version the coach saw (If-Match).
 import type {
   Page,
-  Phase,
   PlanCheck,
+  PlanCreate,
   PlanDetail,
   PlanFilters,
   PlanFinishResult,
+  PlanItemCreate,
+  PlanItemUpdate,
   PlanSummary,
-  Side,
+  PlanUpdate,
 } from '../types/api';
 import { apiDelete, apiGet, apiPatch, apiPost } from './client';
 import { PAGE_SIZE } from './exercises';
@@ -36,43 +38,26 @@ export function getPlan(id: number): Promise<PlanDetail> {
   return apiGet<PlanDetail>(`/plans/${id}`);
 }
 
-export interface PlanFields {
-  title?: string;
-  notes?: string | null;
-  target_duration_min?: number | null;
-}
-
-export function createPlan(fields: PlanFields & { title: string }): Promise<PlanDetail> {
+export function createPlan(fields: PlanCreate): Promise<PlanDetail> {
   return apiPost<PlanDetail>('/plans', fields);
 }
 
-export function updatePlan(id: number, fields: PlanFields, version: string): Promise<PlanDetail> {
+export function updatePlan(id: number, fields: PlanUpdate, version: string): Promise<PlanDetail> {
   return apiPatch<PlanDetail>(`/plans/${id}`, fields, { ifMatch: version });
 }
 
-export interface NewItem {
-  exercise_id: number;
-  phase: Phase;
-  position?: number;
-  side?: Side;
-  reps_count: number;
-}
-
-export function addItem(planId: number, item: NewItem, version: string): Promise<PlanDetail> {
+export function addItem(
+  planId: number,
+  item: PlanItemCreate,
+  version: string,
+): Promise<PlanDetail> {
   return apiPost<PlanDetail>(`/plans/${planId}/items`, item, { ifMatch: version });
-}
-
-export interface ItemChange {
-  phase?: Phase;
-  position?: number;
-  side?: Side;
-  reps_count?: number;
 }
 
 export function updateItem(
   planId: number,
   itemId: number,
-  change: ItemChange,
+  change: PlanItemUpdate,
   version: string,
 ): Promise<PlanDetail> {
   return apiPatch<PlanDetail>(`/plans/${planId}/items/${itemId}`, change, { ifMatch: version });

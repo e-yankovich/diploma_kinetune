@@ -1,8 +1,31 @@
 // Modal dialog: a bottom sheet on phones, a centred dialog on wider screens
 // (design: "Bottom sheets on mobile ... on desktop the same content is a
 // centred dialog"). The page behind is dimmed; Escape and the backdrop close
-// it; the focus moves into the dialog and back to where it was on close.
+// it. The focus moves into the dialog, Tab stays inside it, and on close the focus
+// goes back to where it was.
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+
+const FOCUSABLE =
+  'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
+
+/** Tab after the last control goes to the first one, Shift+Tab before the first to the last. */
+function keepFocusInside(box: HTMLElement, event: KeyboardEvent): void {
+  const controls = [...box.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+    (el) => el.checkVisibility?.() ?? true,
+  );
+  const first = controls[0];
+  const last = controls[controls.length - 1];
+  if (!first) return;
+  const active = document.activeElement;
+  const outside = !box.contains(active);
+  if (event.shiftKey && (outside || active === first || active === box)) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && (outside || active === last)) {
+    event.preventDefault();
+    first.focus();
+  }
+}
 
 interface Props {
   title: string;
@@ -25,6 +48,7 @@ export function Dialog({ title, onClose, children, fullScreen = false, titleExtr
     box.current?.focus();
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onCloseRef.current();
+      if (event.key === 'Tab' && box.current) keepFocusInside(box.current, event);
     };
     document.addEventListener('keydown', onKey);
     return () => {

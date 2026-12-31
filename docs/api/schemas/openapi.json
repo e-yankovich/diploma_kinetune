@@ -8291,12 +8291,10 @@
             "description": "The other side of a left/right pair"
           },
           "phase": {
-            "type": "string",
-            "title": "Phase"
+            "$ref": "#/components/schemas/Phase"
           },
           "side": {
-            "type": "string",
-            "title": "Side",
+            "$ref": "#/components/schemas/Side",
             "description": "Side of the first item: both, left or right"
           },
           "exercise": {

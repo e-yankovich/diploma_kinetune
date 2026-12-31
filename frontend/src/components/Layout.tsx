@@ -3,10 +3,12 @@
 // Mobile: top bar with Kinetune and the gear, and a floating bottom tab bar on the
 // main sections; inner screens (exercise card, Settings, About) show a Back button
 // instead and no tab bar.
+import { Suspense } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import backIcon from '../assets/icons/back.svg';
 import settingsIcon from '../assets/icons/settings.svg';
 import { isInSection, MAIN_SECTIONS, parentPath } from './navigation';
+import { SkeletonRows } from './Skeleton';
 import { Toasts } from './Toasts';
 
 function BackButton() {
@@ -70,7 +72,10 @@ export function Layout({ inner = false }: { inner?: boolean }) {
         </NavLink>
       </header>
       <main className="layout__main" id="main" tabIndex={-1}>
-        <Outlet />
+        {/* the shell stays while the file of a screen is loading */}
+        <Suspense fallback={<SkeletonRows />}>
+          <Outlet />
+        </Suspense>
       </main>
       {!inner && (
         <nav aria-label="Main navigation" className="tabbar">

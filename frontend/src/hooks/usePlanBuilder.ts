@@ -19,9 +19,6 @@ import {
   getPlan,
   updateItem,
   updatePlan,
-  type ItemChange,
-  type NewItem,
-  type PlanFields,
 } from '../api/plans';
 import { useAppState } from '../state/appState';
 import type {
@@ -29,6 +26,9 @@ import type {
   Phase,
   PlanDetail,
   PlanFinishResult,
+  PlanItemCreate,
+  PlanItemUpdate,
+  PlanUpdate,
   PlanWarning,
 } from '../types/api';
 import { moveLocally, newItemDefaults, UNTITLED } from '../utils/planBuilder';
@@ -46,7 +46,7 @@ export interface PlanBuilder {
   rename: (title: string) => void;
   setTarget: (minutes: number | null) => void;
   add: (exercise: ExerciseSummary, phase: Phase) => void;
-  change: (itemId: number, change: ItemChange) => void;
+  change: (itemId: number, change: PlanItemUpdate) => void;
   move: (itemId: number, phase: Phase, position: number) => void;
   remove: (itemId: number) => void;
   /** null when the request failed (the error was shown) */
@@ -175,7 +175,7 @@ export function usePlanBuilder(
   );
 
   const writeFields = useCallback(
-    (fields: PlanFields, firstTitle?: string) =>
+    (fields: PlanUpdate, firstTitle?: string) =>
       run((current) => updatePlan(current.id, fields, current.version), { firstTitle }),
     [run],
   );
@@ -202,14 +202,18 @@ export function usePlanBuilder(
 
   const add = useCallback(
     (exercise: ExerciseSummary, phase: Phase) => {
-      const item: NewItem = { exercise_id: exercise.id, phase, ...newItemDefaults(exercise) };
+      const item: PlanItemCreate = {
+        exercise_id: exercise.id,
+        phase,
+        ...newItemDefaults(exercise),
+      };
       void run((current) => addItem(current.id, item, current.version));
     },
     [run],
   );
 
   const change = useCallback(
-    (itemId: number, itemChange: ItemChange) => {
+    (itemId: number, itemChange: PlanItemUpdate) => {
       void run((current) => updateItem(current.id, itemId, itemChange, current.version));
     },
     [run],

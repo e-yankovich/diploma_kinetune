@@ -1,12 +1,12 @@
 // Pure helpers of the plan builder (no React): phases, times, the local move
 // shown at once while the request runs, the target bar and the warning titles.
-import type { NewItem } from '../api/plans';
 import {
   PHASES,
   type ExerciseSummary,
   type Phase,
   type PlanDetail,
   type PlanItem,
+  type PlanItemCreate,
 } from '../types/api';
 
 /** Reps of an exercise added from the library (author, 15 Dec 2026). */
@@ -21,7 +21,7 @@ export const DEFAULT_REPS_HELD = 2;
  */
 export function newItemDefaults(
   exercise: Pick<ExerciseSummary, 'mode' | 'is_symmetric'>,
-): Pick<NewItem, 'side' | 'reps_count'> {
+): Pick<PlanItemCreate, 'side' | 'reps_count'> {
   const reps_count = exercise.mode === 'static' ? DEFAULT_REPS_HELD : DEFAULT_REPS;
   const oneSideFirst = exercise.mode !== 'dynamic' && !exercise.is_symmetric;
   return oneSideFirst ? { side: 'left', reps_count } : { reps_count };

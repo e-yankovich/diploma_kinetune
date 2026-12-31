@@ -6,7 +6,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { getPlan } from '../api/plans';
-import { createSession, listSessions, type SessionFields } from '../api/sessions';
+import { createSession, listSessions } from '../api/sessions';
 import { Button } from '../components/Button';
 import { GroupList } from '../components/GroupList';
 import { NextSessionCard } from '../components/NextSessionCard';
@@ -18,7 +18,7 @@ import { StateMessage } from '../components/StateMessage';
 import { useAsync } from '../hooks/useAsync';
 import { useSessions } from '../hooks/useSessions';
 import { useAppState } from '../state/appState';
-import type { SessionScope } from '../types/api';
+import type { SessionCreate, SessionScope } from '../types/api';
 
 type Tab = SessionScope | 'groups';
 
@@ -60,8 +60,8 @@ export function SessionsPage() {
     }
   }, [search, setSearch]);
 
-  async function create(fields: Partial<SessionFields>) {
-    const created = await createSession(fields as SessionFields);
+  async function create(fields: Partial<SessionCreate>) {
+    const created = await createSession(fields as SessionCreate);
     notify('Session created', 'info');
     navigate(`/sessions/${created.id}`);
   }

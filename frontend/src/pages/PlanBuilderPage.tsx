@@ -15,7 +15,7 @@ import {
   type DragEndEvent,
 } from '@dnd-kit/core';
 import { sortableKeyboardCoordinates } from '@dnd-kit/sortable';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Button } from '../components/Button';
 import { buttonClass } from '../components/buttonClass';
@@ -161,12 +161,16 @@ function Builder({ planId }: { planId: number | null }) {
       }
     return phases;
   }, [plan]);
-  function addFromPicker(exercise: ExerciseSummary) {
-    if (inPlan.has(exercise.id))
-      notify(`${exercise.name} is already in this plan. It was added again.`, 'info');
-    builder.add(exercise, pickerPhase);
-  }
   const [pickerPhase, setPickerPhase] = useState<Phase>('main');
+  const { add } = builder;
+  const addFromPicker = useCallback(
+    (exercise: ExerciseSummary) => {
+      if (inPlan.has(exercise.id))
+        notify(`${exercise.name} is already in this plan. It was added again.`, 'info');
+      add(exercise, pickerPhase);
+    },
+    [inPlan, notify, add, pickerPhase],
+  );
   const [pickerOpen, setPickerOpen] = useState(false);
   const [checkOpen, setCheckOpen] = useState(false);
   const [finishWarnings, setFinishWarnings] = useState<PlanWarning[] | null>(null);

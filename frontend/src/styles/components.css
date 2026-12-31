@@ -214,6 +214,13 @@
   margin: 0;
 }
 
+/* wider screens sort with the table header */
+@media (min-width: 48em) {
+  .list-meta__sort {
+    display: none;
+  }
+}
+
 .link-button {
   min-height: var(--touch-target);
   padding: 0;

@@ -70,7 +70,7 @@ describe('App routes', () => {
     expect(screen.getByRole('region', { name: 'Main part' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Back' }));
     await userEvent.click(await screen.findByRole('link', { name: /New plan/ }));
-    expect(screen.getByRole('heading', { name: 'New plan', level: 1 })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'New plan', level: 1 })).toBeInTheDocument();
     expect(screen.getByLabelText('Plan name')).toHaveFocus();
   });
 
@@ -78,10 +78,12 @@ describe('App routes', () => {
     loggedIn([[/\/sessions\?/, () => jsonResponse(pageOf([]))]]);
     renderApp('/sessions');
     await userEvent.click(await screen.findByRole('link', { name: 'Settings' }));
-    expect(screen.getByRole('heading', { name: 'Settings', level: 1 })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Settings', level: 1 })).toBeInTheDocument();
     expect(screen.getByLabelText('Email')).toHaveValue('laura@kinetune.test');
     await userEvent.click(screen.getByRole('link', { name: /About Kinetune/ }));
-    expect(screen.getByRole('heading', { name: 'About Kinetune', level: 1 })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'About Kinetune', level: 1 }),
+    ).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'How a class works' })).toBeInTheDocument();
     expect(screen.queryByText(/version \d/i)).not.toBeInTheDocument();
   });
@@ -92,7 +94,7 @@ describe('App routes', () => {
     await screen.findByRole('heading', { name: 'Sessions', level: 1 });
     const [topNav] = screen.getAllByRole('navigation', { name: 'Main navigation' });
     await userEvent.click(within(topNav).getByRole('link', { name: 'Rules' }));
-    expect(screen.getByRole('heading', { name: 'Rules', level: 1 })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Rules', level: 1 })).toBeInTheDocument();
     const main = screen.getByRole('main');
     // every rule of the plan check has its title and a text
     expect(main.querySelectorAll('[aria-label="Plan check rules"] dt')).toHaveLength(8);
@@ -297,6 +299,8 @@ describe('Login', () => {
     ]);
     renderApp('/login');
     await userEvent.click(await screen.findByRole('link', { name: 'About Kinetune' }));
-    expect(screen.getByRole('heading', { name: 'About Kinetune', level: 1 })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'About Kinetune', level: 1 }),
+    ).toBeInTheDocument();
   });
 });

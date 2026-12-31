@@ -28,7 +28,6 @@ import {
   getSession,
   undoDecision,
   updateSession,
-  type SessionFields,
 } from '../api/sessions';
 import { AiCard } from '../components/AiCard';
 import { Button } from '../components/Button';
@@ -53,6 +52,7 @@ import type {
   RecommendationCard,
   RecommendationSet,
   SessionDetail,
+  SessionUpdate,
   SessionRecommendations,
 } from '../types/api';
 import { plural } from '../utils/format';
@@ -342,7 +342,7 @@ export function SessionPage() {
     }
   }
 
-  async function save(change: Partial<SessionFields>) {
+  async function save(change: SessionUpdate) {
     if (Object.keys(change).length === 0) {
       setSheet(null);
       return;
