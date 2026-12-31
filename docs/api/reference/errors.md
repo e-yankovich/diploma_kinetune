@@ -24,6 +24,8 @@ Every error response — whatever the endpoint — has the same JSON body and a 
 | `details` | only for `validation_error` | One entry per invalid field: `location` (`query.x`, `path.x`, `body.x`) and `message` |
 | `request_id` | yes | Same value as the `X-Request-ID` response header; quote it when reporting a problem |
 
+`405` and `500` can happen on any path, so the specification does not repeat them for every operation.
+
 The API never returns `200` for an error, and never returns stack traces or SQL to the client; details are logged on the server.
 
 ## Codes
@@ -33,7 +35,7 @@ The API never returns `200` for an error, and never returns stack traces or SQL 
 | 401 | `unauthorized` | A coach endpoint without a valid session cookie: none, invalid, expired (7 days), older than the last password change, or the account is inactive | Log in again (`POST /auth/login`) |
 | 401 | `invalid_credentials` | Login with a wrong e-mail or password (one message for both) | Check the e-mail and password |
 | 429 | `too_many_requests` | More than 120 coach requests a minute for one account, or 5 failed logins (or wrong current passwords) for one e-mail in 15 minutes, or 10 runs of the recommendation agent in an hour | Wait the seconds in the `Retry-After` header |
-| 403 | `origin_not_allowed` | A `POST`, `PATCH` or `DELETE` whose `Origin` header names another site (CSRF protection) | Send the request from the app itself |
+| 403 | `origin_not_allowed` | A `POST`, `PUT`, `PATCH` or `DELETE` whose `Origin` header names another site (CSRF protection) | Send the request from the app itself |
 | 404 | `not_found` | The resource does not exist, belongs to another coach, or the URL is unknown | Check the id or path; reload lists |
 | 405 | `http_error` | Method not allowed (e.g. `POST /api/v1/exercises`) | Use the documented method |
 | 409 | `plan_locked` | A change of a locked plan (a session that uses it has its check-in closed) | Copy the plan (`POST /plans/{id}/copies`) and change the copy |
@@ -47,7 +49,7 @@ The API never returns `200` for an error, and never returns stack traces or SQL 
 | 409 | `nothing_to_recommend` | The agent is asked, but the rules found no place that needs a change | Nothing to do |
 | 409 | `agent_running` | The agent is already working on this session | Follow the run with `GET …/agent` |
 | 409 | `ai_set_missing` | "Finish preparation" with the AI set, but there is none | Use the Rules set or ask the agent |
-| 409 | `decisions_exist` | A new number of participants present would delete the coach's decisions | Send the change again with `confirm_recalculation: true` |
+| 409 | `decisions_exist` | A new number of participants present, or a new run of the agent, would delete the coach's decisions | Send the request again with `confirm_recalculation: true` (number) or `confirm_replace: true` (agent) |
 | 409 | `checkin_closed` | Closing a check-in that is already closed; a participant's answer after the check-in was closed | Coach: reload the session. Participant: nothing to do |
 | 409 | `checkin_full` | A participant's answer to a session that already has 30 check-ins | Nothing to do; the form shows it as closed |
 | 409 | `conflict` | A rule of the database refused the change (message from the database rule), or a value is already used | Reload; the message says what is not allowed |

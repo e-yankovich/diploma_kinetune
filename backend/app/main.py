@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.api import health
+from app.api.openapi import use_examples
 from app.api.v1 import auth, checkin, exercises, groups, plans, sessions
 from app.core.config import get_settings
 from app.core.error_handlers import register_error_handlers
@@ -40,12 +41,11 @@ def create_app() -> FastAPI:
         title="Kinetune API",
         version="0.18.0",
         description=(
-            "Hybrid recommendation system for adapting group training plans. "
-            "Prototype slice: coach login and account settings, the exercise library (read-only) "
-            "and the coach's plans (plan builder and plan check) and sessions (create, check-in "
-            "link, close the check-in, aggregated check-in counts), and the public anonymous "
-            "check-in form. "
-            "Guides and examples: docs/api/ in the repository."
+            "Hybrid recommendation system for adapting group training plans. For the coach (login "
+            "needed): account settings, the exercise library, training plans with the plan check, "
+            "sessions with aggregated check-in counts, recommendations by rules and by the agent, "
+            "the class plan and the group history. For participants (public): the anonymous "
+            "check-in form. Guides and more examples: docs/api/ in the repository."
         ),
         openapi_tags=[
             {"name": "Authentication", "description": "Coach login and logout (session cookie)"},
@@ -54,7 +54,10 @@ def create_app() -> FastAPI:
                 "description": "Exercises, families and the two exercise graphs (coach only)",
             },
             {"name": "Plans", "description": "The coach's training plans (coach only)"},
-            {"name": "Sessions", "description": "Classes and their check-in (coach only)"},
+            {
+                "name": "Sessions",
+                "description": "Classes: check-in, recommendations and the class plan (coach only)",
+            },
             {
                 "name": "Groups",
                 "description": "History of a group, counts only (coach only)",
@@ -80,6 +83,7 @@ def create_app() -> FastAPI:
     app.include_router(checkin.router, prefix=API_PREFIX)
     # Prometheus metrics: operational endpoint, not part of the public API
     app.add_route(METRICS_PATH, metrics_endpoint, methods=["GET"], include_in_schema=False)
+    use_examples(app, API_PREFIX)
     APP_INFO.labels(app.version).set(1)
     return app
 

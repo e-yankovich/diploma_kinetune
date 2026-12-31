@@ -6,6 +6,8 @@ apis:
     root: ./schemas/openapi.json
 rules:
   operation-4xx-response: error
+  # the licence of the project is in the repository, not in the API document
   info-license: off
+  # the address depends on the environment (local, test, production)
   no-server-example.com: off
   no-empty-servers: off

@@ -1,8 +1,8 @@
 # Reference: exercise library
 
-Read-only endpoints over the coach's exercise library (US1.2). The library is loaded from the author's spreadsheet by the import script; the API never changes it.
+Read-only endpoints over the coach's exercise library (US1.2). The library is loaded from a spreadsheet by the import script; the API never changes it.
 
-Base path: `/api/v1` · Authentication: **coach** ([session cookie](auth.md); without it `401`) · All responses are JSON.
+Base path: `/api/v1` · Authentication: **coach** ([session cookie](auth.md); without it `401`) · All responses are JSON. The examples send the cookie file of the login (`-b cookies.txt`). Every operation also answers `401` without a login and `429` over the [rate limit](auth.md#rate-limits).
 
 - [GET /api/v1/exercises](#get-apiv1exercises) — list exercises with filters, sorting and pagination
 - [GET /api/v1/exercises/{exercise_id}](#get-apiv1exercisesexercise_id) — one exercise with joints, muscles and graphs
@@ -37,7 +37,7 @@ Filters combine with AND; `total` counts the exercises that match the filters on
 Static exercises that load the knee (US1.2, AC1: "joint: knee" and "type: static"), first two:
 
 ```bash
-curl -s "http://localhost:8000/api/v1/exercises?body_area_id=9&mode=static&limit=2"
+curl -s -b cookies.txt "http://localhost:8000/api/v1/exercises?body_area_id=9&mode=static&limit=2"
 ```
 
 ### Example response — 200 OK
@@ -57,7 +57,7 @@ curl -s "http://localhost:8000/api/v1/exercises?body_area_id=9&mode=static&limit
       "families": ["calf flexibility", "forward fold"]
     },
     {
-      "id": 90,
+      "id": 91,
       "name": "Child's Pose – Static",
       "mode": "static",
       "starting_pose": "kneeling",
@@ -112,7 +112,7 @@ One exercise with everything the coach needs to judge it: joints with load level
 ### Example request
 
 ```bash
-curl -s http://localhost:8000/api/v1/exercises/1
+curl -s -b cookies.txt http://localhost:8000/api/v1/exercises/1
 ```
 
 ### Example response — 200 OK (lists shortened)
@@ -165,7 +165,7 @@ How the lists are built:
 ### Example response — 404 Not Found
 
 ```bash
-curl -s http://localhost:8000/api/v1/exercises/9999
+curl -s -b cookies.txt http://localhost:8000/api/v1/exercises/9999
 ```
 
 ```json
@@ -196,7 +196,7 @@ Lists exercise families with the number of their active exercises and the first 
 ### Example request
 
 ```bash
-curl -s http://localhost:8000/api/v1/families
+curl -s -b cookies.txt http://localhost:8000/api/v1/families
 ```
 
 ### Example response — 200 OK (shortened)
@@ -244,7 +244,7 @@ Lists the 10 body areas, from head to foot: the options of the body-area filter.
 ### Example request
 
 ```bash
-curl -s http://localhost:8000/api/v1/body-areas
+curl -s -b cookies.txt http://localhost:8000/api/v1/body-areas
 ```
 
 ### Example response — 200 OK (shortened)

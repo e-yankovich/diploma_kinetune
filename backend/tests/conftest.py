@@ -4,7 +4,6 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
-from fastapi.testclient import TestClient
 
 from app.api.auth import SESSION_COOKIE
 from app.api.deps import (
@@ -29,6 +28,7 @@ from app.services.checkin_service import CheckinService
 from app.services.exercise_service import ExerciseService
 from app.services.group_service import GroupService
 from app.services.plan_service import PlanService
+from tests.contract import ContractClient
 from tests.fakes import (
     COACH,
     NOW,
@@ -139,10 +139,11 @@ def with_agent(app) -> list[int]:
 
 
 @pytest.fixture
-def client(app) -> TestClient:
-    """Logged in as the demo coach (id 2): a valid session cookie, as after POST /auth/login.
+def client(app) -> ContractClient:
+    """Every answer is checked against the OpenAPI document (tests/contract.py).
+    Logged in as the demo coach (id 2): a valid session cookie, as after POST /auth/login.
     Tests of a request without a session call client.cookies.clear()."""
     # raise_server_exceptions=False: unhandled errors are returned as 500 like in production
-    test_client = TestClient(app, raise_server_exceptions=False)
+    test_client = ContractClient(app, raise_server_exceptions=False)
     test_client.cookies.set(SESSION_COOKIE, issue_token(COACH.id, TEST_JWT_SECRET, datetime.now(UTC)))
     return test_client

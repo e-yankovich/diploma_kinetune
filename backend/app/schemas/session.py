@@ -22,7 +22,7 @@ Present = Annotated[
 ]
 StartsAt = Annotated[
     AwareDatetime,
-    Field(description="Start of the class with a time zone offset, e.g. 2026-12-22T19:00:00+02:00"),
+    Field(description="Start of the class with a time zone offset, e.g. 2027-01-07T18:00:00+02:00"),
 ]
 
 

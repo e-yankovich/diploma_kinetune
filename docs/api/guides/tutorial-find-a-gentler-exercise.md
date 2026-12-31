@@ -2,14 +2,30 @@
 
 **Goal:** a participant reports knee discomfort; the coach looks for a gentler exercise for the same stretch. This tutorial shows how a client (for example the coach's frontend) walks the exercise graphs with the API.
 
-Background (business rules v2): a **variation** is another execution of the same movement — the two exercises share a family. A **regression** is an easier version (a progression followed backwards). One pair can be both: then it is "a gentler version of the same stretch".
+Background: a **variation** is another execution of the same movement — the two exercises share a family. A **regression** is an easier version (a progression followed backwards). One pair can be both: then it is "a gentler version of the same stretch".
 
-Prerequisite: the stack runs and the library is imported ([getting started](getting-started.md)).
+Prerequisite: the stack runs with the library and the test data ([getting started](getting-started.md), step 2). The answers are shortened; ids and totals depend on the imported library.
+
+## Step 0: log in
+
+The library is open only to a logged-in coach. The login sets a session cookie; `-c` saves it in a file and `-b` sends it back:
+
+```bash
+curl -s -c cookies.txt -X POST http://localhost:8000/api/v1/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email": "laura@kinetune.test", "password": "Test-Only-2026!"}'
+```
+
+```json
+{"id": 2, "email": "laura@kinetune.test", "display_name": "Laura (demo coach)"}
+```
+
+A request without the cookie answers `401 unauthorized` ([authentication](../reference/auth.md)).
 
 ## Step 1 — list the families
 
 ```bash
-curl -s http://localhost:8000/api/v1/families
+curl -s -b cookies.txt http://localhost:8000/api/v1/families
 ```
 
 ```json
@@ -34,7 +50,7 @@ Pick a family id for the filter in the next step (here `1`, "ankle mobility").
 ## Step 2 — list the exercises of the family
 
 ```bash
-curl -s "http://localhost:8000/api/v1/exercises?family_id=1&sort=difficulty"
+curl -s -b cookies.txt "http://localhost:8000/api/v1/exercises?family_id=1&sort=difficulty"
 ```
 
 The list is sorted by difficulty, then by name, and comes as a page: the exercises are in `items`, and `total` (13) is the size of the whole family. Each item has the `id` you need for step 3.
@@ -44,7 +60,7 @@ The list is sorted by difficulty, then by name, and comes as a page: the exercis
 Suppose the plan contains "Ankle Circles – Standing" (`id` 1):
 
 ```bash
-curl -s http://localhost:8000/api/v1/exercises/1
+curl -s -b cookies.txt http://localhost:8000/api/v1/exercises/1
 ```
 
 Shortened response:
@@ -79,7 +95,7 @@ Here "Ankle Circles – Seated" (`easier`) removes the balance and lowers the an
 ## Step 5 — check the candidate
 
 ```bash
-curl -s http://localhost:8000/api/v1/exercises/2
+curl -s -b cookies.txt http://localhost:8000/api/v1/exercises/2
 ```
 
 Compare the joints and their `load_level` with the original. A candidate for a participant with discomfort should not load the reported joint more.
@@ -88,8 +104,9 @@ Compare the joints and their `load_level` with the original. A candidate for a p
 
 | Situation | Status | `error.code` | What to do |
 |---|---|---|---|
+| No cookie, or the session is older than 7 days | 401 | `unauthorized` | Log in again |
 | The id does not exist (e.g. a stale link) | 404 | `not_found` | Reload the list |
 | Wrong filter value (e.g. `difficulty=7`) | 422 | `validation_error` | Show `error.details[].message` next to the field |
 | Database restarting | 503 | `service_unavailable` | Retry after a few seconds |
 
-In the full product this search runs on the server (the recommendation engine, BR9–BR11), and the coach only accepts or declines the result.
+In the platform this search runs on the server: the rules BR9–BR11 find the candidate, and the coach only accepts or declines it. The next tutorial shows it: [from a plan to a finished class](tutorial-one-class.md).

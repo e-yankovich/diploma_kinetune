@@ -70,6 +70,9 @@ async def list_exercises(
     "/exercises/{exercise_id}",
     response_model=ExerciseDetail,
     summary="Get one exercise",
+    description="With its joints and their load, muscles, compensating exercises and both graphs: "
+    "`variations` (same family, each with a `level`), `regressions` (one step easier) and "
+    "`progressions` (one step harder). Inactive exercises are returned too.",
     responses=NOT_FOUND,
 )
 async def get_exercise(
@@ -78,7 +81,13 @@ async def get_exercise(
     return await service.get_exercise(exercise_id)
 
 
-@router.get("/families", response_model=list[FamilyOut], summary="List exercise families")
+@router.get(
+    "/families",
+    response_model=list[FamilyOut],
+    summary="List exercise families",
+    description="Every family with the number of its active exercises and the first three names. Use "
+    "the `id` as `family_id` in the list of exercises. Not paginated: about 20 rows.",
+)
 async def list_families(service: ExerciseServiceDep) -> list[FamilyOut]:
     # not paginated on purpose: about 20 rows of reference data (docs/api/strategy.md)
     return await service.list_families()

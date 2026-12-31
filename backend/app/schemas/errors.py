@@ -28,7 +28,7 @@ UNAUTHORIZED = {401: {"model": ErrorResponse, "description": "No valid coach aut
 FORBIDDEN = {
     403: {
         "model": ErrorResponse,
-        "description": "POST, PATCH or DELETE sent by a page of another site (origin_not_allowed)",
+        "description": "POST, PUT, PATCH or DELETE sent by a page of another site (origin_not_allowed)",
     }
 }
 CONFLICT = {

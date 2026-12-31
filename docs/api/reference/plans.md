@@ -17,7 +17,7 @@ Base path: `/api/v1` · Authentication: **coach** (see [below](#authentication))
 
 ## Authentication
 
-Plan endpoints are **coach endpoints**: the specification marks them with the `cookieAuth` scheme, and every request acts for the logged-in coach (session cookie from `POST /api/v1/auth/login`; without it `401 unauthorized`). A coach only ever sees their own plans; another coach's plan answers `404`. Details: [authentication](auth.md).
+Plan endpoints are **coach endpoints**: the specification marks them with the `cookieAuth` scheme, and every request acts for the logged-in coach (session cookie from `POST /api/v1/auth/login`; without it `401 unauthorized`). A coach only ever sees their own plans; another coach's plan answers `404`. Details: [authentication](auth.md). The examples send the cookie file of the login: `-b cookies.txt`.
 
 ## Plan statuses
 
@@ -82,7 +82,7 @@ Every order ends with the plan id, so pages never overlap.
 ### Example request
 
 ```bash
-curl -s "http://localhost:8000/api/v1/plans?limit=2"
+curl -s -b cookies.txt "http://localhost:8000/api/v1/plans?limit=2"
 ```
 
 ### Example response — 200 OK
@@ -147,12 +147,20 @@ Creates an empty plan with status `draft`.
 Unknown fields are refused (`422`).
 
 ```bash
-curl -s -X POST http://localhost:8000/api/v1/plans \
+curl -s -b cookies.txt -X POST http://localhost:8000/api/v1/plans \
   -H 'Content-Type: application/json' \
   -d '{"title": "Morning flow", "target_duration_min": 30}'
 ```
 
-Answer: `201 Created`, the [plan](#get-apiv1plansplan_id) with `items: []`, headers `Location: /api/v1/plans/{id}` and `ETag`.
+Answer: `201 Created`, the [plan](#get-apiv1plansplan_id) with `items: []`, headers `Location: /api/v1/plans/{id}` and `ETag` (shortened):
+
+```json
+{
+  "id": 9, "title": "Morning flow", "status": "draft", "display_status": "draft", "is_locked": false,
+  "target_duration_min": 30, "duration_sec": 0, "item_count": 0, "version": "1798719645565244",
+  "items": []
+}
+```
 
 ---
 
@@ -171,7 +179,7 @@ The items come in class order: warm-up, main part, cool-down, and by `position` 
 ### Example request
 
 ```bash
-curl -s "http://localhost:8000/api/v1/plans/6"
+curl -s -b cookies.txt "http://localhost:8000/api/v1/plans/6"
 ```
 
 ### Example response — 200 OK (shortened: 2 of 6 items)
@@ -198,8 +206,8 @@ curl -s "http://localhost:8000/api/v1/plans/6"
       "phase": "warm_up",
       "position": 1,
       "side": "both",
-      "reps_count": 10,
-      "duration_sec": 60,
+      "reps_count": 30,
+      "duration_sec": 180,
       "exercise": {
         "id": 2,
         "name": "Ankle Circles – Seated",
@@ -248,12 +256,23 @@ curl -s "http://localhost:8000/api/v1/plans/6"
 Changes the fields sent; the others stay. `null` clears `notes` or `target_duration_min`; `title` cannot be `null`. An empty body is refused.
 
 ```bash
-curl -s -X PATCH http://localhost:8000/api/v1/plans/4 \
+curl -s -b cookies.txt -X PATCH http://localhost:8000/api/v1/plans/4 \
   -H 'Content-Type: application/json' -H 'If-Match: "1797344110200620"' \
-  -d '{"target_duration_min": 30}'
+  -d '{"target_duration_min": 35}'
 ```
 
-Answer: `200`, the whole plan.
+Answer: `200`, the whole plan (shortened):
+
+```json
+{
+  "id": 9, "title": "Morning flow", "status": "draft", "display_status": "draft", "is_locked": false,
+  "target_duration_min": 35, "duration_sec": 60, "item_count": 1, "version": "1798719645604368",
+  "items": [{"id": 806, "phase": "warm_up", "position": 1, "side": "both", "reps_count": 10, "duration_sec": 60,
+             "exercise": {"id": 2, "name": "Ankle Circles – Seated", "...": "PlanExercise"}}]
+}
+```
+
+Send `If-Match` with the `version` of the plan ([how the builder saves](#how-the-builder-saves)). Errors: [status codes of the write operations](#status-codes-of-the-write-operations).
 
 ---
 
@@ -270,7 +289,7 @@ Adds an exercise of the library to a phase.
 | `reps_count` | integer | yes | 1–200, the total of the item; even for an asymmetric exercise with side `both` (alternating sides) |
 
 ```bash
-curl -s -X POST http://localhost:8000/api/v1/plans/9/items \
+curl -s -b cookies.txt -X POST http://localhost:8000/api/v1/plans/9/items \
   -H 'Content-Type: application/json' \
   -d '{"exercise_id": 58, "phase": "main", "side": "left", "reps_count": 3}'
 ```
@@ -284,6 +303,8 @@ Answer: `201 Created`, the whole plan. Main part of the example plan afterwards 
 ]
 ```
 
+Send `If-Match` with the `version` of the plan ([how the builder saves](#how-the-builder-saves)). Errors: [status codes of the write operations](#status-codes-of-the-write-operations).
+
 ---
 
 ## PATCH /api/v1/plans/{plan_id}/items/{item_id}
@@ -296,7 +317,23 @@ Changes one item. Send at least one field; `null` is not allowed.
 | `side` | `both` → `left` adds `right` right after it (and the other way round). `left` → `both` or `left` → `right` changes only this item: the pair item stays |
 | `phase`, `position` | Moves the item: to `position` in `phase` (default: the current phase; empty position = end of the phase) |
 
-Answer: `200`, the whole plan.
+```bash
+curl -s -b cookies.txt -X PATCH http://localhost:8000/api/v1/plans/9/items/806 \
+  -H 'Content-Type: application/json' -d '{"reps_count": 12}'
+```
+
+Answer: `200`, the whole plan (shortened):
+
+```json
+{
+  "id": 9, "title": "Morning flow", "status": "draft", "display_status": "draft", "is_locked": false,
+  "target_duration_min": 35, "duration_sec": 72, "item_count": 1, "version": "1798719645595545",
+  "items": [{"id": 806, "phase": "warm_up", "position": 1, "side": "both", "reps_count": 12, "duration_sec": 72,
+             "exercise": {"id": 2, "name": "Ankle Circles – Seated", "...": "PlanExercise"}}]
+}
+```
+
+Send `If-Match` with the `version` of the plan ([how the builder saves](#how-the-builder-saves)). Errors: [status codes of the write operations](#status-codes-of-the-write-operations).
 
 ---
 
@@ -304,22 +341,45 @@ Answer: `200`, the whole plan.
 
 Removes the item; the items after it move up. The other item of a left/right pair stays. Answer: `200`, the whole plan (not `204`, so the client gets the new durations and version in the same request).
 
+```bash
+curl -s -b cookies.txt -X DELETE http://localhost:8000/api/v1/plans/9/items/806
+```
+
+```json
+{
+  "id": 9, "title": "Morning flow", "status": "draft", "display_status": "draft", "is_locked": false,
+  "target_duration_min": 35, "duration_sec": 0, "item_count": 0, "version": "1798719645640074",
+  "items": []
+}
+```
+
+Send `If-Match` with the `version` of the plan ([how the builder saves](#how-the-builder-saves)). Errors: [status codes of the write operations](#status-codes-of-the-write-operations).
+
 ---
 
 ## POST /api/v1/plans/{plan_id}/copies
 
 Copies a plan with all its items into a new `draft` that is not locked. Any plan of the coach can be copied; this is how a locked plan gets a new version. Body optional: `{"title": "..."}`; without it the title gets ` (copy)` at the end.
 
-Answer: `201 Created`, the new plan, header `Location: /api/v1/plans/{new_id}`.
+```bash
+curl -s -b cookies.txt -X POST http://localhost:8000/api/v1/plans/1/copies \
+  -H 'Content-Type: application/json' -d '{"title": "Hips and hamstrings v2"}'
+```
+
+Answer: `201 Created`, the new plan, header `Location: /api/v1/plans/{new_id}` (shortened, without the 18 items):
+
+```json
+{"id": 10, "title": "Hips and hamstrings v2", "status": "draft", "display_status": "draft", "is_locked": false, "target_duration_min": 78, "duration_sec": 4680, "item_count": 18}
+```
 
 ---
 
 ## GET /api/v1/plans/{plan_id}/check
 
-Checks the plan against the training rules BR1–BR8 and returns the warnings. Read only: the plan does not change, and a locked plan can be checked too. The builder calls it after every change and shows the warnings live (decided 15 Dec 2026). All results are **warnings**: the coach decides, nothing is blocked.
+Checks the plan against the training rules BR1–BR8 and returns the warnings. Read only: the plan does not change, and a locked plan can be checked too. The builder calls it after every change and shows the warnings live. All results are **warnings**: the coach decides, nothing is blocked.
 
 ```bash
-curl -s http://localhost:8000/api/v1/plans/5/check
+curl -s -b cookies.txt http://localhost:8000/api/v1/plans/5/check
 ```
 
 ### Example response — 200 OK (plan 5 of the test data, shortened)
@@ -352,7 +412,7 @@ curl -s http://localhost:8000/api/v1/plans/5/check
 
 ### What each rule checks
 
-The rules are those of the `rule` table; the details the rule texts leave open were decided by the author on 15 Dec 2026.
+The rules are those of the `rule` table; the table adds the details.
 
 | Rule | Warning when | Details |
 |---|---|---|
@@ -361,7 +421,7 @@ The rules are those of the `rule` table; the details the rule texts leave open w
 | BR3 | A difficulty-3 exercise is in the warm-up or the cool-down | |
 | BR4 | No earlier dynamic exercise for the body part of a static exercise | The body parts of the static exercise's **main** joints and muscles; at least one earlier dynamic exercise (earlier phase, or earlier in the same phase) must involve one of them with any of its joints or muscles. Stato-dynamic does not count as dynamic. Exercises of the family "relaxation" are not checked (also when they belong to other families): a resting pose needs no warming up |
 | BR5 | Static exercises are more than 65 % of the main part | A left/right pair counts as one exercise; stato-dynamic is not static |
-| BR6 | No compensating exercise follows | Any one of the exercise's compensating exercises satisfies the rule, however far it comes (since migration 0007); for a left/right pair it must follow the second item. The message lists the options |
+| BR6 | No compensating exercise follows | Any one of the exercise's compensating exercises satisfies the rule, however far it comes; for a left/right pair it must follow the second item. The message lists the options |
 | BR7 | An asymmetric exercise is only on the left (or only on the right) side in a phase | `both` satisfies the rule by itself; reps and the number of items are not compared |
 | BR8 | The calculated duration differs from the target by more than 5 minutes | Skipped while the target is empty |
 
@@ -382,12 +442,21 @@ Performance (NFR2, ≤ 1 s for 20 exercises): the check reads the plan in a fixe
 Body (optional): `{"confirm_warnings": true}`. Send `If-Match` with the version the coach saw the warnings for: if the plan changed meanwhile, the answer is `412` and the coach sees the new warnings first. The plan needs a target duration: without it the answer is `409 target_duration_missing`. A locked plan answers `409 plan_locked`. Any later change moves the plan back to `draft`.
 
 ```bash
-curl -s -X POST http://localhost:8000/api/v1/plans/5/finish \
+curl -s -b cookies.txt -X POST http://localhost:8000/api/v1/plans/5/finish \
   -H 'Content-Type: application/json' -H 'If-Match: "1797344110200620"' \
   -d '{"confirm_warnings": true}'
 ```
 
-Answer: `200`, `{"plan": { ...the whole plan... }, "warnings": [ ... ]}` and the `ETag` of the plan.
+Answer: `200` with the `ETag` of the plan (shortened):
+
+```json
+{
+  "plan": {"id": 5, "status": "reviewed", "display_status": "ready", "...": "PlanDetail"},
+  "warnings": [
+    {"rule_id": 8, "message": "The plan lasts 13 min; the target is 45 min (allowed difference: 5 min).", "item_ids": []}
+  ]
+}
+```
 
 ---
 

@@ -14,6 +14,10 @@ Changed:
 - The class plan, the group history and the undecided count look only at the chosen set.
 - A changed number of participants present deletes both sets.
 
+Documentation (no change of behaviour):
+- The specification has an example request and answer for every operation, a description of every operation, and `PUT` in the text of `403`.
+- The answers of the API are compared with the specification in the tests (contract tests).
+
 ## 0.17.0 — 2026-12-29
 
 Changed (migration 0010; no field added or removed):
@@ -23,7 +27,7 @@ Changed (migration 0010; no field added or removed):
 ## 0.16.0 — 2026-12-28
 
 Changed (migration 0008):
-- `side: both` of an asymmetric exercise means alternating sides. `reps_count` of the item (and `candidate_reps_count` of a recommendation) is the total of both sides, not per side, and `duration_sec` is no longer doubled. Existing plans were converted: 10 per side became 20 in total, the durations are the same.
+- **Breaking:** `side: both` of an asymmetric exercise means alternating sides. `reps_count` of the item (and `candidate_reps_count` of a recommendation) is the total of both sides, not per side, and `duration_sec` is no longer doubled. Existing plans were converted: 10 per side became 20 in total, the durations are the same.
 - `POST` and `PATCH /plans/{id}/items`: an odd `reps_count` for alternating sides answers 422 at `body.reps_count`.
 - `PATCH /plans/{id}/items/{item_id}` with only `side`: `both` to `left`/`right` gives each side half of the repetitions, `left`/`right` to `both` doubles them.
 - Plan check BR5 (`GET /plans/{id}/check`, `POST /plans/{id}/finish`) and the recommendations: static exercises may be up to 65 % of the main part instead of 40 % (migration 0009).
@@ -95,7 +99,7 @@ Added (coach login, NFR5):
 
 Changed:
 - **Breaking:** the security scheme `bearerAuth` is replaced by `cookieAuth`; the `Authorization` header is not used.
-- **Breaking:** the exercise library (`/exercises`, `/exercises/{id}`, `/families`, `/body-areas`) needs a coach login (decided 10 Dec 2026).
+- **Breaking:** the exercise library (`/exercises`, `/exercises/{id}`, `/families`, `/body-areas`) needs a coach login.
 - A token issued before the last password change, or of an inactive account, answers `401`.
 
 ## 0.8.0 — 2026-12-16
@@ -155,7 +159,7 @@ Added:
 
 ## 0.1.0 — 2026-11-25
 
-Added (prototype slice):
+Added:
 - `GET /api/v1/exercises` with filters (`q`, `mode`, `starting_pose`, `difficulty`, `family_id`, `include_inactive`) and sorting.
 - `GET /api/v1/exercises/{exercise_id}` with joints, muscles, compensations, variations (with level), regressions and progressions.
 - `GET /api/v1/families`.
